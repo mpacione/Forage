@@ -1,0 +1,57 @@
+from pydantic_settings import BaseSettings
+
+
+class Neo4jSettings(BaseSettings):
+    uri: str = "bolt://localhost:7687"
+    user: str = "neo4j"
+    password: str = "forage-dev-password"
+
+    model_config = {"env_prefix": "NEO4J_"}
+
+
+class LLMSettings(BaseSettings):
+    default_model: str = "claude-haiku-4-20250414"
+    long_context_model: str = "gemini/gemini-2.5-flash"
+    verification_model: str = "claude-sonnet-4-20250514"
+    implications_model: str = "claude-sonnet-4-20250514"
+
+    anthropic_api_key: str = ""
+    openai_api_key: str = ""
+    google_api_key: str = ""
+
+    structuring_timeout_seconds: int = 60
+    entity_extraction_timeout_seconds: int = 120
+
+    model_config = {"env_prefix": "LLM_"}
+
+
+class WorkerSettings(BaseSettings):
+    poll_interval_seconds: float = 2.0
+    max_retries: int = 4
+    dlq_sweep_interval_seconds: float = 300.0
+
+    model_config = {"env_prefix": "WORKER_"}
+
+
+class PipelineSettings(BaseSettings):
+    verification_threshold_words: int = 100
+    global_quality_floor_words: int = 30
+    content_dedup_word_count: int = 500
+    community_detection_signal_threshold: int = 100
+    edge_pruning_signal_count_low: int = 1000
+    edge_pruning_signal_count_high: int = 10000
+    max_cluster_size: int = 10
+    entity_similarity_threshold: float = 0.85
+
+    model_config = {"env_prefix": "PIPELINE_"}
+
+
+class Settings(BaseSettings):
+    neo4j: Neo4jSettings = Neo4jSettings()
+    llm: LLMSettings = LLMSettings()
+    worker: WorkerSettings = WorkerSettings()
+    pipeline: PipelineSettings = PipelineSettings()
+
+    debug: bool = False
+    log_level: str = "INFO"
+    extracted_content_path: str = "/data/extracted"

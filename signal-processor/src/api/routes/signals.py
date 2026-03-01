@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import hashlib
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from src.api.schemas.requests import CreateSignalRequest
+from src.api.schemas.responses import (
+    CreateSignalResponse,
+    ErrorDetail,
+    ErrorResponse,
+    SignalDetailResponse,
+)
+from src.models.signal import ProcessingStatus, Signal
+
+router = APIRouter()
+
+
+def _is_valid_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+        return bool(parsed.scheme in ("http", "https") and parsed.netloc)
+    except Exception:
+        return False
+
+
+def _extract_domain(url: str) -> str:
+    parsed = urlparse(url)
+    netloc = parsed.netloc.lower()
+    if netloc.startswith("www."):
+        netloc = netloc[4:]
+    return netloc
+
+
+def _compute_content_fingerprint(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()[:16]
+
+
+@router.post("/signals", status_code=201, response_model=None)
+async def create_signal(
+    body: CreateSignalRequest,
+    request: Request,
+) -> CreateSignalResponse | JSONResponse:
+    signal_repo = request.app.state.signal_repo
+
+    if not _is_valid_url(body.url):
+        return JSONResponse(
+            status_code=400,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="INVALID_URL",
+                    message="URL must start with http:// or https:// and have a valid domain",
+                )
+            ).model_dump(),
+        )
+
+    existing = await signal_repo.get_by_url(body.url)
+    if existing is not None:
+        return JSONResponse(
+            status_code=409,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="DUPLICATE_URL",
+                    message="This URL has already been processed",
+                    existing_signal_id=existing.id,
+                )
+            ).model_dump(),
+        )
+
+    signal = Signal(
+        url=body.url,
+        domain=_extract_domain(body.url),
+        raw_markdown="",
+        raw_word_count=0,
+        raw_token_count=0,
+        content_fingerprint=_compute_content_fingerprint(body.url),
+        processing_status=ProcessingStatus.EXTRACTED,
+    )
+
+    signal_id = await signal_repo.create(signal)
+
+    return CreateSignalResponse(
+        signal_id=signal_id,
+        processing_status=signal.processing_status.value,
+    )
+
+
+@router.get("/signals/{signal_id}", response_model=None)
+async def get_signal(
+    signal_id: str,
+    request: Request,
+) -> SignalDetailResponse | JSONResponse:
+    signal_repo = request.app.state.signal_repo
+
+    signal = await signal_repo.get_by_id(signal_id)
+    if signal is None:
+        return JSONResponse(
+            status_code=404,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="SIGNAL_NOT_FOUND",
+                    message=f"No signal found with ID '{signal_id}'",
+                )
+            ).model_dump(),
+        )
+
+    return SignalDetailResponse(
+        signal_id=signal.id or signal_id,
+        processing_status=signal.processing_status.value,
+        card=signal.card.model_dump() if signal.card else None,
+    )

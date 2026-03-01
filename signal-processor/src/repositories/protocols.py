@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from typing import Protocol
+
+from src.models.dead_letter import DeadLetterEntry
+from src.models.entity import Entity
+from src.models.signal import Signal
+
+
+class SignalFilters:
+    def __init__(
+        self,
+        topic: str | None = None,
+        status: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> None:
+        self.topic = topic
+        self.status = status
+        self.limit = limit
+        self.offset = offset
+
+
+class PaginatedResult:
+    def __init__(
+        self,
+        items: list[Signal],
+        total: int,
+        limit: int,
+        offset: int,
+    ) -> None:
+        self.items = items
+        self.total = total
+        self.limit = limit
+        self.offset = offset
+
+
+class SignalRepository(Protocol):
+    async def create(self, signal: Signal) -> str: ...
+
+    async def get_by_id(self, signal_id: str) -> Signal | None: ...
+
+    async def get_by_url(self, url: str) -> Signal | None: ...
+
+    async def get_by_content_fingerprint(
+        self, fingerprint: str
+    ) -> Signal | None: ...
+
+    async def update_status(
+        self, signal_id: str, status: str
+    ) -> None: ...
+
+    async def set_failure_info(
+        self,
+        signal_id: str,
+        failure_stage: str,
+        failure_message: str,
+    ) -> None: ...
+
+    async def list_signals(
+        self, filters: SignalFilters
+    ) -> PaginatedResult: ...
+
+    async def fetch_next_actionable(self) -> Signal | None: ...
+
+
+class EntityRepository(Protocol):
+    async def create(self, entity: Entity) -> str: ...
+
+    async def find_by_name(self, name: str) -> Entity | None: ...
+
+    async def find_similar_by_embedding(
+        self, embedding: list[float], threshold: float
+    ) -> list[Entity]: ...
+
+    async def merge_descriptions(
+        self, entity_id: str, new_description: str
+    ) -> None: ...
+
+
+class LLMResponse:
+    def __init__(self, content: str, model: str, usage: dict | None = None) -> None:
+        self.content = content
+        self.model = model
+        self.usage = usage or {}
+
+
+class BatchRequest:
+    def __init__(self, model: str, messages: list[dict], custom_id: str) -> None:
+        self.model = model
+        self.messages = messages
+        self.custom_id = custom_id
+
+
+class LLMClient(Protocol):
+    async def complete(
+        self,
+        model: str,
+        messages: list[dict],
+        response_format: type | None = None,
+    ) -> LLMResponse: ...
+
+    async def complete_batch(
+        self, requests: list[BatchRequest]
+    ) -> str: ...
+
+    async def get_batch_results(
+        self, batch_id: str
+    ) -> list[LLMResponse] | None: ...
+
+
+class DeadLetterRepository(Protocol):
+    async def create(self, entry: DeadLetterEntry) -> str: ...
+
+    async def list_retryable(self) -> list[DeadLetterEntry]: ...
+
+    async def mark_retried(self, entry_id: str) -> None: ...
