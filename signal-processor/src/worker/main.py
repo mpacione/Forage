@@ -18,6 +18,7 @@ from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.driver import create_async_driver
+from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
@@ -145,15 +146,16 @@ async def run() -> None:
     logger.info("Starting signal-processor worker")
 
     components = create_worker_components(settings)
+    driver = components["driver"]
     worker: PollingWorker = components["worker"]
+
+    await ensure_schema(driver)
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, worker.request_shutdown)
 
     await worker.run()
-
-    driver = components["driver"]
     await driver.close()
 
     logger.info("Worker shutdown complete")

@@ -173,22 +173,27 @@ Minor fixes needed to make everything work together:
 
 ## What's next — Prioritized roadmap
 
-### Priority 1: Content Fetching Integration
+### Priority 1: Content Fetching Integration ✅
 
-`POST /signals` currently creates a signal with empty `raw_markdown`. The spec's on-demand mode requires the worker (or API) to call the web-extractor to fetch + extract content before structuring. Without this, the pipeline has no input. This is the critical path to an end-to-end working system.
+Completed in `4edef3a`. Signals now start as PENDING (no content). The worker fetches content as the first pipeline stage before structuring.
 
-- [ ] Wire web-extractor into the signal-processor (HTTP call or direct import)
-- [ ] Worker fetches content for signals in EXTRACTED status before structuring
-- [ ] Handle extraction failures (timeouts, blocked sites, empty content)
+- [x] Added PENDING and EXTRACTING statuses to ProcessingStatus enum
+- [x] Added ContentFetcher protocol and FetchedContent dataclass
+- [x] Built `HttpxContentFetcher` (httpx + trafilatura + tiktoken) — lightweight, no Playwright needed
+- [x] Built `ContentFetchingService` pipeline stage (PENDING → EXTRACTED)
+- [x] Wired into worker dispatcher and updated API to create signals as PENDING
+- [x] Updated save_content() on SignalRepository protocol and Neo4j implementation
 
-### Priority 2: Neo4j Schema & Indexes
+### Priority 2: Neo4j Schema & Indexes ✅
 
-The spec (Section 7) defines constraints, performance indexes, a full-text index, and a vector index. None are applied on startup. Needed for correctness (unique constraints) and performance (query indexes).
+Schema initialized on worker startup via `ensure_schema()`.
 
-- [ ] Apply uniqueness constraints (Signal.id, Entity.id)
-- [ ] Create performance indexes (Signal.processing_status, Entity.name)
-- [ ] Full-text index on Entity.name + Entity.description
-- [ ] Schema initialization on worker/API startup
+- [x] Uniqueness constraints: Signal.id, Signal.url, Entity.id, DeadLetter.id
+- [x] Performance indexes: Signal.processing_status, Signal.content_fingerprint, Signal.extracted_at, Entity.name
+- [x] All statements use IF NOT EXISTS for idempotent initialization
+- [x] Worker calls `ensure_schema(driver)` before starting the polling loop
+- [ ] Full-text index on Signal title/description/implications (deferred — needs populated data)
+- [ ] Vector index on Entity.embedding (deferred — needs embedding pipeline)
 
 ### Priority 3: Prompt Templates (File-based)
 

@@ -201,3 +201,42 @@ class TestCreatePollingWorker:
         )
 
         assert worker._dispatcher is dispatcher
+
+
+class TestRun:
+    async def test_calls_ensure_schema_before_worker_run(self) -> None:
+        from src.worker.main import run
+
+        call_order: list[str] = []
+
+        mock_ensure_schema = AsyncMock(
+            side_effect=lambda _: call_order.append("ensure_schema")
+        )
+        mock_worker = MagicMock()
+        mock_worker.run = AsyncMock(
+            side_effect=lambda: call_order.append("worker_run")
+        )
+        mock_worker.request_shutdown = MagicMock()
+
+        mock_driver = MagicMock()
+        mock_driver.close = AsyncMock()
+
+        mock_components = {
+            "driver": mock_driver,
+            "worker": mock_worker,
+        }
+
+        mock_settings = MagicMock()
+        mock_settings.log_level = "INFO"
+
+        with (
+            patch("src.worker.main.Settings", return_value=mock_settings),
+            patch("src.worker.main.create_worker_components", return_value=mock_components),
+            patch("src.worker.main.ensure_schema", mock_ensure_schema),
+            patch("asyncio.get_running_loop") as mock_loop,
+        ):
+            mock_loop.return_value.add_signal_handler = MagicMock()
+            await run()
+
+        mock_ensure_schema.assert_called_once_with(mock_driver)
+        assert call_order == ["ensure_schema", "worker_run"]
