@@ -125,6 +125,7 @@ class Signal(BaseModel):
     failure_stage: str | None = None
     failure_message: str | None = None
     alternate_urls: list[str] = Field(default_factory=list)
+    entity_ids: list[str] = Field(default_factory=list)
     card: SignalCard | None = None
     extracted_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     structured_at: datetime | None = None

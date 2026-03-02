@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from src.models.dead_letter import DeadLetterEntry
-from src.models.entity import Entity
+from src.models.entity import Entity, EntityRelationship
 from src.models.signal import Signal
 
 
@@ -67,6 +67,8 @@ class SignalRepository(Protocol):
 class EntityRepository(Protocol):
     async def create(self, entity: Entity) -> str: ...
 
+    async def get_by_ids(self, entity_ids: list[str]) -> list[Entity]: ...
+
     async def find_by_name(self, name: str) -> Entity | None: ...
 
     async def find_similar_by_embedding(
@@ -76,6 +78,14 @@ class EntityRepository(Protocol):
     async def merge_descriptions(
         self, entity_id: str, new_description: str
     ) -> None: ...
+
+
+class RelationshipRepository(Protocol):
+    async def create(self, relationship: EntityRelationship) -> str: ...
+
+    async def find_by_entity(
+        self, entity_id: str
+    ) -> list[EntityRelationship]: ...
 
 
 class LLMResponse:
