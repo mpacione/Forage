@@ -4,21 +4,10 @@ import structlog
 
 from src.llm.json_utils import extract_json
 from src.pipeline.entities.service import ExtractedEntity
+from src.prompts.loader import load_prompt
 from src.repositories.protocols import LLMClient
 
 logger = structlog.get_logger()
-
-ENTITY_EXTRACTION_PROMPT = """Extract named entities from the following text.
-
-Entity types to extract: {entity_types}
-
-Return a JSON object with a single key "entities" containing an array of objects.
-Each object must have: "name" (string), "type" (one of the entity types above), "confidence" (float 0-1).
-
-Only include entities you are confident about (confidence >= 0.7).
-
-Text:
-{text}"""
 
 
 class LLMEntityExtractor:
@@ -29,7 +18,8 @@ class LLMEntityExtractor:
     async def extract(
         self, text: str, entity_types: list[str]
     ) -> list[ExtractedEntity]:
-        prompt = ENTITY_EXTRACTION_PROMPT.format(
+        prompt = load_prompt(
+            "entity_extraction/user.txt",
             entity_types=", ".join(entity_types),
             text=text,
         )

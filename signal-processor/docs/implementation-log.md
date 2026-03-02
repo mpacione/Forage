@@ -195,13 +195,16 @@ Schema initialized on worker startup via `ensure_schema()`.
 - [ ] Full-text index on Signal title/description/implications (deferred — needs populated data)
 - [ ] Vector index on Entity.embedding (deferred — needs embedding pipeline)
 
-### Priority 3: Prompt Templates (File-based)
+### Priority 3: Prompt Templates (File-based) ✅
 
-Prompts are inline strings in the pipeline services. The spec expects them in a `prompts/` directory as loadable templates. This improves maintainability and lets prompts be iterated without code changes.
+All LLM prompts extracted from inline strings to file-based templates. Prompts can now be iterated without code changes.
 
-- [ ] Extract prompts from structuring, entity extraction, graph linking, implications services
-- [ ] Template loading utility with variable substitution
-- [ ] Move all LLM prompts to `prompts/` directory files
+- [x] `load_prompt()` utility with `str.format()` variable substitution, `{{`/`}}` escaping for literal braces
+- [x] Extracted structuring system + user prompts to `prompts/structuring/`
+- [x] Extracted implications system + user prompts to `prompts/implications/`
+- [x] Extracted entity extraction prompt to `prompts/entity_extraction/`
+- [x] Extracted graph linking prompt to `prompts/graph_linking/`
+- [x] All 4 pipeline services and 2 LLM extractors updated to use `load_prompt()`
 
 ### Priority 4: Relationship Discovery (Stage 5)
 

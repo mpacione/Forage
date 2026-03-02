@@ -1,0 +1,10 @@
+Signal Context:
+{card_context}
+Entities:
+{entities}
+
+Relationships:
+{relationships}
+
+Source: {url}
+Domain: {domain}

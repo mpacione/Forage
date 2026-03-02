@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from src.llm.json_utils import extract_json
 from src.models.signal import ProcessingStatus, Sentiment, Signal, SignalCard
+from src.prompts.loader import load_prompt
 from src.repositories.protocols import LLMClient, SignalRepository
 
 SHORT_TOKEN_THRESHOLD = 4_000
@@ -12,27 +13,6 @@ MEDIUM_TOKEN_THRESHOLD = 50_000
 SHORT_MODEL = "anthropic/claude-3-haiku-20240307"
 MEDIUM_MODEL = "anthropic/claude-3-haiku-20240307"
 LONG_MODEL = "gemini/gemini-2.5-flash"
-
-SYSTEM_PROMPT = (
-    "You are a signal analyst extracting structured data from web content "
-    "for a strategic intelligence system.\n\n"
-    "Output ONLY valid JSON matching this schema:\n"
-    "{\n"
-    '  "title": string (required),\n'
-    '  "subtitle": string | null,\n'
-    '  "description": string | null (2-4 sentence summary),\n'
-    '  "implications": string | null (2-4 sentences on what this means),\n'
-    '  "topics": string[] (3-7 topic tags),\n'
-    '  "sentiment": {"polarity": float(-1..1), "confidence": float(0..1)} | null,\n'
-    '  "signal_strength": float(0..1) | null,\n'
-    '  "maturity": string | null,\n'
-    '  "signal_horizon_type": string | null,\n'
-    '  "effective_freshness": float(0..1) | null,\n'
-    '  "date": string | null (publication date if found)\n'
-    "}\n\n"
-    "If you cannot determine a field from the content, set it to null. "
-    "Do NOT guess or hallucinate. Output ONLY valid JSON."
-)
 
 
 def _select_model(token_count: int) -> str:
@@ -44,10 +24,11 @@ def _select_model(token_count: int) -> str:
 
 
 def _build_user_prompt(signal: Signal) -> str:
-    return (
-        f"Source URL: {signal.url}\n"
-        f"Domain: {signal.domain}\n\n"
-        f"Content:\n{signal.raw_markdown}"
+    return load_prompt(
+        "structuring/user.txt",
+        url=signal.url,
+        domain=signal.domain,
+        raw_markdown=signal.raw_markdown,
     )
 
 
@@ -95,7 +76,7 @@ class StructuringService:
         model = _select_model(signal.raw_token_count)
 
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": load_prompt("structuring/system.txt")},
             {"role": "user", "content": _build_user_prompt(signal)},
         ]
 

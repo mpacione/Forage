@@ -1,0 +1,11 @@
+Extract named entities from the following text.
+
+Entity types to extract: {entity_types}
+
+Return a JSON object with a single key "entities" containing an array of objects.
+Each object must have: "name" (string), "type" (one of the entity types above), "confidence" (float 0-1).
+
+Only include entities you are confident about (confidence >= 0.7).
+
+Text:
+{text}

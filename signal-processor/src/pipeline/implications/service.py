@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from src.llm.json_utils import extract_json
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, Signal
+from src.prompts.loader import load_prompt
 from src.repositories.protocols import (
     EntityRepository,
     LLMClient,
@@ -13,25 +14,6 @@ from src.repositories.protocols import (
 )
 
 IMPLICATIONS_MODEL = "claude-sonnet-4-20250514"
-
-SYSTEM_PROMPT = (
-    "You are a strategic intelligence analyst generating implications "
-    "from web signals for a knowledge system.\n\n"
-    "Given a signal's content, extracted entities, and their relationships, "
-    "generate a concise implication analysis.\n\n"
-    "Output ONLY valid JSON matching this schema:\n"
-    "{\n"
-    '  "implications": string (2-4 sentences on strategic implications)\n'
-    "}\n\n"
-    "Focus on:\n"
-    "- What this means for the broader landscape\n"
-    "- Competitive dynamics and market shifts\n"
-    "- Potential downstream effects\n"
-    "- Who is most affected and how\n\n"
-    "Be specific and grounded in the provided context. "
-    "Do NOT speculate beyond what the evidence supports. "
-    "Output ONLY valid JSON."
-)
 
 
 def _format_entities(entities: list[Entity]) -> str:
@@ -70,12 +52,13 @@ def _build_user_prompt(
             f"Topics: {', '.join(signal.card.topics)}\n"
         )
 
-    return (
-        f"Signal Context:\n{card_context}\n"
-        f"Entities:\n{_format_entities(entities)}\n\n"
-        f"Relationships:\n{_format_relationships(relationships)}\n\n"
-        f"Source: {signal.url}\n"
-        f"Domain: {signal.domain}"
+    return load_prompt(
+        "implications/user.txt",
+        card_context=card_context,
+        entities=_format_entities(entities),
+        relationships=_format_relationships(relationships),
+        url=signal.url,
+        domain=signal.domain,
     )
 
 
@@ -98,7 +81,7 @@ class ImplicationsEnrichmentService:
         relationships = await self._gather_relationships(entities)
 
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": load_prompt("implications/system.txt")},
             {"role": "user", "content": _build_user_prompt(
                 signal, entities, relationships
             )},

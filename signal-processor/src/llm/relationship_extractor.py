@@ -5,26 +5,10 @@ import structlog
 from src.llm.json_utils import extract_json
 from src.models.entity import Entity
 from src.pipeline.graph.service import ExtractedRelationship
+from src.prompts.loader import load_prompt
 from src.repositories.protocols import LLMClient
 
 logger = structlog.get_logger()
-
-RELATIONSHIP_EXTRACTION_PROMPT = """Extract relationships between the following entities based on the text.
-
-Entities: {entity_list}
-
-Return a JSON object with a single key "relationships" containing an array of objects.
-Each object must have:
-- "source_entity_name" (string, must match one of the entity names above)
-- "target_entity_name" (string, must match one of the entity names above)
-- "relationship_type" (string, e.g. CREATED, ACQUIRED, COMPETES_WITH, USES, PART_OF)
-- "strength" (float 0-1)
-- "reasoning" (string explaining why this relationship exists)
-
-Only include relationships clearly supported by the text.
-
-Text:
-{text}"""
 
 
 class LLMRelationshipExtractor:
@@ -38,7 +22,8 @@ class LLMRelationshipExtractor:
         entity_list = ", ".join(
             f"{entity.name} ({entity.type})" for entity in entities
         )
-        prompt = RELATIONSHIP_EXTRACTION_PROMPT.format(
+        prompt = load_prompt(
+            "graph_linking/user.txt",
             entity_list=entity_list,
             text=text,
         )
