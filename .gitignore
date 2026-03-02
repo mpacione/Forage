@@ -48,3 +48,5 @@ neo4j_data/
 
 # Output
 output/
+e2e-output/
+signal-card-preview.html
