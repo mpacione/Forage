@@ -171,15 +171,70 @@ Minor fixes needed to make everything work together:
 
 ---
 
-## What's next
+## What's next — Prioritized roadmap
 
-Candidates for the next phase of work:
+### Priority 1: Content Fetching Integration
 
-- [ ] Content fetching in the worker (currently URLs are submitted with no content — the API creates a signal with empty `raw_markdown`)
-- [ ] Prompt templates: the `prompts/` directories exist but are mostly empty — prompts are currently inline in services
-- [ ] Community detection: model exists (`Community`) but no pipeline stage yet
-- [ ] Verification stage: prompt directory exists but no service
+`POST /signals` currently creates a signal with empty `raw_markdown`. The spec's on-demand mode requires the worker (or API) to call the web-extractor to fetch + extract content before structuring. Without this, the pipeline has no input. This is the critical path to an end-to-end working system.
+
+- [ ] Wire web-extractor into the signal-processor (HTTP call or direct import)
+- [ ] Worker fetches content for signals in EXTRACTED status before structuring
+- [ ] Handle extraction failures (timeouts, blocked sites, empty content)
+
+### Priority 2: Neo4j Schema & Indexes
+
+The spec (Section 7) defines constraints, performance indexes, a full-text index, and a vector index. None are applied on startup. Needed for correctness (unique constraints) and performance (query indexes).
+
+- [ ] Apply uniqueness constraints (Signal.id, Entity.id)
+- [ ] Create performance indexes (Signal.processing_status, Entity.name)
+- [ ] Full-text index on Entity.name + Entity.description
+- [ ] Schema initialization on worker/API startup
+
+### Priority 3: Prompt Templates (File-based)
+
+Prompts are inline strings in the pipeline services. The spec expects them in a `prompts/` directory as loadable templates. This improves maintainability and lets prompts be iterated without code changes.
+
+- [ ] Extract prompts from structuring, entity extraction, graph linking, implications services
+- [ ] Template loading utility with variable substitution
+- [ ] Move all LLM prompts to `prompts/` directory files
+
+### Priority 4: Relationship Discovery (Stage 5)
+
+The spec describes a heuristic relationship detection stage: SUCCESSOR, BUILDS_ON, TENSION relationships between signals (not just entities). Plus single-hop expansion to discover indirect connections.
+
+- [ ] Heuristic relationship rules (temporal succession, topic overlap, conflicting implications)
+- [ ] Single-hop expansion queries against the graph
+- [ ] New pipeline stage between GRAPH_LINKED and IMPLICATIONS_ENRICHED
+
+### Priority 5: Foresight Metrics
+
+SignalCard fields defined in the spec but not yet populated: `corpus_novelty`, `source_diversity`, `community_integration`, `signal_horizon_type`, `effective_freshness`. These require graph queries against existing data.
+
+- [ ] Corpus novelty: TF-IDF or embedding distance from existing signals
+- [ ] Source diversity: count distinct sources per topic cluster
+- [ ] Signal horizon classification (NEAR / MID / FAR)
+- [ ] Populate metrics during implications enrichment stage
+
+### Priority 6: Community Detection
+
+Hierarchical Leiden clustering over the entity graph, plus community reports summarizing each cluster. The `Community` model exists but there's no pipeline stage. More valuable once there's a populated graph.
+
+- [ ] Leiden clustering implementation (or LLM-based community assignment)
+- [ ] Community report generation
+- [ ] Pipeline stage or periodic batch job
+
+### Priority 7: Batch Processing Script
+
+`scripts/batch_process.py` for the 14K+ URL corpus from Slack. Batch LLM API support for throughput. Lower priority until on-demand mode works end-to-end.
+
+- [ ] Batch URL ingestion script
+- [ ] Batch LLM API calls (Anthropic batch endpoint)
+- [ ] Progress tracking and resumability
+
+### Other items (no priority order)
+
 - [ ] Entity embeddings: `find_similar_by_embedding` is stubbed in the Neo4j repo
-- [ ] Batch LLM operations: protocol defined but not implemented
 - [ ] DLQ sweep: `dlq_sweep_interval_seconds` configured but no sweep loop in the worker
-- [ ] Monitoring / structured logging via structlog
+- [ ] Verification stage: sampled LLM verification of entity extraction quality
+- [ ] Monitoring / structured logging improvements via structlog
+- [ ] SignalCard missing fields: `hero_image`, `author`, `content_type`
