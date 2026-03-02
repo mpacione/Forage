@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import pytest
-from src.pipeline.entities.service import EntityExtractionService, ExtractedEntity
 
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus
+from src.pipeline.entities.service import EntityExtractionService, ExtractedEntity
 from tests.conftest import InMemorySignalRepository, make_signal
 
 
@@ -174,6 +174,21 @@ class TestEntityExtractionSuccess:
 
         assert len(extractor.calls) == 1
         assert "OpenAI launches GPT-5" in extractor.calls[0]
+
+    async def test_populates_entity_ids_on_signal(
+        self,
+        service: EntityExtractionService,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(signal.entity_ids) == 3
+        for entity_id in signal.entity_ids:
+            assert entity_id in entity_repo._entities
 
 
 class TestEntityResolution:

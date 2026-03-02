@@ -48,25 +48,28 @@ class EntityExtractionService:
             signal.raw_markdown, ENTITY_TYPES
         )
 
+        entity_ids: list[str] = []
         for extracted_entity in extracted:
-            await self._resolve_entity(extracted_entity)
+            entity_id = await self._resolve_entity(extracted_entity)
+            entity_ids.append(entity_id)
 
+        signal.entity_ids = entity_ids
         signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.ENTITIES_RESOLVED.value
         )
 
-    async def _resolve_entity(self, extracted_entity: ExtractedEntity) -> None:
+    async def _resolve_entity(self, extracted_entity: ExtractedEntity) -> str:
         existing = await self._entity_repo.find_by_name(extracted_entity.name)
 
         if existing is not None and existing.id is not None:
             await self._entity_repo.merge_descriptions(
                 existing.id, extracted_entity.name
             )
-            return
+            return existing.id
 
         new_entity = Entity(
             name=extracted_entity.name,
             type=extracted_entity.type,
         )
-        await self._entity_repo.create(new_entity)
+        return await self._entity_repo.create(new_entity)
