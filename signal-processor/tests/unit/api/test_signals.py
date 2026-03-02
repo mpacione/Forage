@@ -71,6 +71,60 @@ class TestPostSignals:
         assert signal is not None
         assert signal.url == "https://example.com/article"
 
+    def test_normalizes_amp_url_before_creating_signal(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        amp_url = "https://amp-example-com.cdn.ampproject.org/c/s/www.example.com/news/story"
+        response = client.post("/signals", json={"url": amp_url})
+        assert response.status_code == 201
+
+        signal_id = response.json()["signal_id"]
+        signal = signal_repo._signals.get(signal_id)
+        assert signal is not None
+        assert signal.url == "https://www.example.com/news/story"
+
+    def test_stores_original_url_in_alternate_urls_when_normalized(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        amp_url = "https://www.google.com/amp/s/www.bbc.co.uk/news/article-123"
+        response = client.post("/signals", json={"url": amp_url})
+        signal_id = response.json()["signal_id"]
+        signal = signal_repo._signals.get(signal_id)
+        assert signal is not None
+        assert amp_url in signal.alternate_urls
+
+    def test_does_not_set_alternate_urls_when_url_unchanged(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        url = "https://www.example.com/article"
+        response = client.post("/signals", json={"url": url})
+        signal_id = response.json()["signal_id"]
+        signal = signal_repo._signals.get(signal_id)
+        assert signal is not None
+        assert signal.alternate_urls == []
+
+    def test_dedup_uses_normalized_url(
+        self, client: TestClient
+    ) -> None:
+        client.post("/signals", json={"url": "https://www.example.com/article"})
+        response = client.post(
+            "/signals",
+            json={"url": "https://www.example.com/article?utm_source=twitter"},
+        )
+        assert response.status_code == 409
+
+    def test_normalizes_redirect_url_before_creating_signal(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        redirect_url = "https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.example.com%2Fpost&h=abc"
+        response = client.post("/signals", json={"url": redirect_url})
+        assert response.status_code == 201
+
+        signal_id = response.json()["signal_id"]
+        signal = signal_repo._signals.get(signal_id)
+        assert signal is not None
+        assert signal.url == "https://www.example.com/post"
+
 
 class TestGetSignalById:
     def test_returns_200_for_existing_signal(

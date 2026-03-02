@@ -132,6 +132,20 @@ class TestHttpxContentFetcherHeroImage:
         assert result.hero_image_url is None
 
 
+class TestHttpxContentFetcherRedirects:
+    async def test_creates_client_with_follow_redirects_enabled(self) -> None:
+        fetcher = HttpxContentFetcher()
+        mock_client, _ = _make_httpx_mock()
+
+        with (
+            patch("src.fetcher.httpx_fetcher.httpx.AsyncClient", return_value=mock_client) as mock_constructor,
+            patch("src.fetcher.httpx_fetcher.trafilatura.bare_extraction", return_value=_make_document()),
+        ):
+            await fetcher.fetch("https://t.co/abc123")
+
+        mock_constructor.assert_called_once_with(follow_redirects=True)
+
+
 class TestHttpxContentFetcherEdgeCases:
     async def test_returns_empty_content_when_extraction_fails(self) -> None:
         fetcher = HttpxContentFetcher()

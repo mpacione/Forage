@@ -12,7 +12,7 @@ class HttpxContentFetcher:
         self._encoding = tiktoken.get_encoding("cl100k_base")
 
     async def fetch(self, url: str) -> FetchedContent:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(follow_redirects=True) as client:
             response = await client.get(url)
             response.raise_for_status()
 

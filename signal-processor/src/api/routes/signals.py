@@ -13,6 +13,7 @@ from src.api.schemas.responses import (
     ErrorResponse,
     SignalDetailResponse,
 )
+from src.fetcher.url_normalizer import normalize_signal_url
 from src.models.signal import ProcessingStatus, Signal
 
 router = APIRouter()
@@ -56,7 +57,10 @@ async def create_signal(
             ).model_dump(),
         )
 
-    existing = await signal_repo.get_by_url(body.url)
+    normalized = normalize_signal_url(body.url)
+    alternate_urls = [body.url] if normalized != body.url else []
+
+    existing = await signal_repo.get_by_url(normalized)
     if existing is not None:
         return JSONResponse(
             status_code=409,
@@ -70,13 +74,14 @@ async def create_signal(
         )
 
     signal = Signal(
-        url=body.url,
-        domain=_extract_domain(body.url),
+        url=normalized,
+        domain=_extract_domain(normalized),
         raw_markdown="",
         raw_word_count=0,
         raw_token_count=0,
-        content_fingerprint=_compute_content_fingerprint(body.url),
+        content_fingerprint=_compute_content_fingerprint(normalized),
         processing_status=ProcessingStatus.PENDING,
+        alternate_urls=alternate_urls,
     )
 
     signal_id = await signal_repo.create(signal)
