@@ -16,7 +16,7 @@ forage/
 | Package | What it does | Docs |
 |---------|-------------|------|
 | **web-extractor** | Fetches URLs and extracts clean markdown. 15+ specialized extractors, Playwright for JS-heavy sites. | [web-extractor/README.md](web-extractor/README.md) |
-| **signal-processor** | 4-stage LLM pipeline that structures content, extracts entities, links a knowledge graph, and writes strategic implications. | [signal-processor/README.md](signal-processor/README.md) |
+| **signal-processor** | 5-stage pipeline: content fetching, LLM structuring, entity extraction, graph linking, and strategic implications. | [signal-processor/README.md](signal-processor/README.md) |
 | **shared** | Pydantic models, structlog config, and utilities shared across packages. | — |
 
 ## Prerequisites
@@ -112,7 +112,7 @@ curl -s -X POST http://localhost:8000/signals \
   -H 'Content-Type: application/json' \
   -d '{"url": "https://example.com/some-article"}' | jq
 
-# Returns: { "signal_id": "...", "processing_status": "extracted" }
+# Returns: { "signal_id": "...", "processing_status": "pending" }
 
 # Check progress (worker advances it through the pipeline)
 curl -s http://localhost:8000/signals/{signal_id} | jq
@@ -123,9 +123,22 @@ curl -s http://localhost:8000/health | jq
 
 ## Processing pipeline
 
-```
-URL → EXTRACTED → Structuring → STRUCTURED → Entity Extraction → ENTITIES_RESOLVED
-    → Graph Linking → GRAPH_LINKED → Implications Enrichment → IMPLICATIONS_ENRICHED
+```mermaid
+graph LR
+    URL["URL submitted"] --> PENDING
+    PENDING --> CF["Content Fetching"]
+    CF --> EXTRACTED
+    EXTRACTED --> ST["Structuring"]
+    ST --> STRUCTURED
+    STRUCTURED --> EE["Entity Extraction"]
+    EE --> ENTITIES_RESOLVED
+    ENTITIES_RESOLVED --> GL["Graph Linking"]
+    GL --> GRAPH_LINKED
+    GRAPH_LINKED --> IE["Implications"]
+    IE --> IMPLICATIONS_ENRICHED
+
+    style PENDING fill:#ffd,stroke:#aa0
+    style IMPLICATIONS_ENRICHED fill:#dfd,stroke:#0a0
 ```
 
 A completed signal carries:

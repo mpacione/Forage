@@ -6,25 +6,28 @@ Part of the [Forage](https://github.com/mattpacione/forage) project.
 
 ## Architecture
 
-```
-URL submitted via API
-        │
-        ▼
-┌──────────────┐     ┌──────────────────────────────────────────────┐
-│   FastAPI     │     │              Worker (polling)                │
-│   POST /signals ──▶│                                              │
-│   GET  /signals/:id│  EXTRACTED ──▶ Structuring (LLM)             │
-│   GET  /health │   │  STRUCTURED ──▶ Entity Extraction (LLM)      │
-└──────────────┘     │  ENTITIES_RESOLVED ──▶ Graph Linking (LLM)   │
-                     │  GRAPH_LINKED ──▶ Implications Enrichment    │
-                     │                       ──▶ IMPLICATIONS_ENRICHED
-                     └──────────────┬───────────────────────────────┘
-                                    │
-                                    ▼
-                              ┌──────────┐
-                              │  Neo4j   │
-                              │  (graph) │
-                              └──────────┘
+```mermaid
+graph LR
+    subgraph API["FastAPI"]
+        POST["POST /signals"]
+        GET["GET /signals/:id"]
+        HEALTH["GET /health"]
+    end
+
+    subgraph Worker["Worker (polling)"]
+        S1["Content Fetching"]
+        S2["Structuring (LLM)"]
+        S3["Entity Extraction (LLM)"]
+        S4["Graph Linking (LLM)"]
+        S5["Implications (LLM)"]
+        S1 --> S2 --> S3 --> S4 --> S5
+    end
+
+    DB[(Neo4j)]
+
+    POST --> DB
+    Worker <--> DB
+    GET --> DB
 ```
 
 **Three runtime processes:**
@@ -37,14 +40,15 @@ URL submitted via API
 
 ## Pipeline stages
 
-Each stage is a self-contained service that reads a signal, calls an LLM, persists results, and advances the status.
+Each stage is a self-contained service that reads a signal, persists results, and advances the status.
 
-| Stage | Service | Model | Output |
-|-------|---------|-------|--------|
-| **Structuring** | `StructuringService` | Claude 3 Haiku / Gemini 2.5 Flash (long context) | `SignalCard` with title, description, topics, sentiment |
-| **Entity Extraction** | `EntityExtractionService` | Claude 3 Haiku | Entities (PERSON, ORG, TECH, CONCEPT, etc.) |
-| **Graph Linking** | `GraphLinkingService` | Claude 3 Haiku | Relationships between entities (CREATED, USES, COMPETES_WITH, etc.) |
-| **Implications** | `ImplicationsEnrichmentService` | Claude Sonnet 4 | Strategic implications text enriched with entity/relationship context |
+| Stage | Service | What it does | Output |
+|-------|---------|-------------|--------|
+| **Content Fetching** | `ContentFetchingService` | Fetches URL, extracts clean text via httpx + trafilatura | Raw markdown, word count, token count |
+| **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment |
+| **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities from text | Entities (PERSON, ORG, TECH, CONCEPT, etc.) |
+| **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities | Relationships (CREATED, USES, COMPETES_WITH, etc.) |
+| **Implications** | `ImplicationsEnrichmentService` | LLM generates strategic analysis | Implications text enriched with entity/relationship context |
 
 Failures go to a dead letter queue with configurable retry.
 
@@ -121,7 +125,9 @@ signal-processor/
 │   │   ├── relationship_extractor.py
 │   │   └── json_utils.py # Robust JSON parsing from LLM output
 │   ├── models/           # Domain models (Signal, Entity, SignalCard, etc.)
+│   ├── fetcher/          # URL content fetching (httpx + trafilatura)
 │   ├── pipeline/         # Processing stage services
+│   │   ├── content_fetching/
 │   │   ├── structuring/
 │   │   ├── entities/
 │   │   ├── graph/
@@ -176,12 +182,38 @@ All settings are driven by environment variables with sensible defaults.
 
 ## Data model
 
-**Signal** is the core entity. It progresses through statuses:
+**Signal** is the core entity. It progresses through a state machine:
 
-```
-EXTRACTED → STRUCTURING → STRUCTURED → ENTITY_EXTRACTING →
-ENTITIES_RESOLVED → GRAPH_LINKING → GRAPH_LINKED →
-IMPLICATIONS_ENRICHING → IMPLICATIONS_ENRICHED (done)
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : API creates signal
+    PENDING --> EXTRACTING : Worker picks up
+    EXTRACTING --> EXTRACTED : Content fetched
+
+    EXTRACTED --> STRUCTURING : Worker picks up
+    STRUCTURING --> STRUCTURED : LLM structures content
+
+    STRUCTURED --> ENTITY_EXTRACTING : Worker picks up
+    ENTITY_EXTRACTING --> ENTITIES_RESOLVED : Entities extracted
+
+    ENTITIES_RESOLVED --> GRAPH_LINKING : Worker picks up
+    GRAPH_LINKING --> GRAPH_LINKED : Relationships found
+
+    GRAPH_LINKED --> IMPLICATIONS_ENRICHING : Worker picks up
+    IMPLICATIONS_ENRICHING --> IMPLICATIONS_ENRICHED : Done
+
+    PENDING --> DEDUPLICATED : Duplicate URL
+    EXTRACTED --> DEDUPLICATED : Duplicate content
+
+    EXTRACTING --> FAILED : Error
+    STRUCTURING --> FAILED : Error
+    ENTITY_EXTRACTING --> FAILED : Error
+    GRAPH_LINKING --> FAILED : Error
+    IMPLICATIONS_ENRICHING --> FAILED : Error
+
+    IMPLICATIONS_ENRICHED --> [*]
+    FAILED --> [*]
+    DEDUPLICATED --> [*]
 ```
 
 Terminal states: `IMPLICATIONS_ENRICHED`, `FAILED`, `DEDUPLICATED`.
