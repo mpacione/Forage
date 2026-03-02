@@ -278,7 +278,7 @@ class TestImplicationsLLMInteraction:
 
 
 class TestImplicationsEnrichmentErrorHandling:
-    async def test_raises_on_invalid_json_from_llm(
+    async def test_advances_without_implications_on_invalid_json_from_llm(
         self,
         signal_repo: InMemorySignalRepository,
         entity_repo: InMemoryEntityRepository,
@@ -299,8 +299,11 @@ class TestImplicationsEnrichmentErrorHandling:
         signal = make_signal(_make_structured_signal())
         await signal_repo.create(signal)
 
-        with pytest.raises((json.JSONDecodeError, ValueError)):
-            await service.process(signal)
+        await service.process(signal)
+
+        assert signal.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED
+        assert signal.card is not None
+        assert signal.card.implications == "Initial implications from structuring."
 
     async def test_raises_when_llm_call_fails(
         self,

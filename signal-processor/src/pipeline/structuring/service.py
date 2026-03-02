@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 
+from src.llm.json_utils import extract_json
 from src.models.signal import ProcessingStatus, Sentiment, Signal, SignalCard
 from src.repositories.protocols import LLMClient, SignalRepository
 
 SHORT_TOKEN_THRESHOLD = 4_000
 MEDIUM_TOKEN_THRESHOLD = 50_000
 
-SHORT_MODEL = "claude-3-5-haiku-latest"
-MEDIUM_MODEL = "claude-3-5-haiku-latest"
-LONG_MODEL = "gemini/gemini-2.5-flash-preview-04-17"
+SHORT_MODEL = "anthropic/claude-3-haiku-20240307"
+MEDIUM_MODEL = "anthropic/claude-3-haiku-20240307"
+LONG_MODEL = "gemini/gemini-2.5-flash"
 
 SYSTEM_PROMPT = (
     "You are a signal analyst extracting structured data from web content "
@@ -101,9 +101,9 @@ class StructuringService:
 
         response = await self._llm_client.complete(model=model, messages=messages)
 
-        response_data = json.loads(response.content)
+        response_data = extract_json(response.content)
 
-        if "title" not in response_data:
+        if response_data is None or "title" not in response_data:
             raise ValueError("LLM response missing required 'title' field")
 
         card = _parse_card_from_response(response_data, signal)
@@ -112,6 +112,7 @@ class StructuringService:
         signal.structured_at = datetime.now(UTC)
         signal.processing_status = ProcessingStatus.STRUCTURED
 
+        await self._signal_repo.save_card(signal.id, card)
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.STRUCTURED.value
         )

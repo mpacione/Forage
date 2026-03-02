@@ -55,6 +55,8 @@ class EntityExtractionService:
 
         signal.entity_ids = entity_ids
         signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
+
+        await self._signal_repo.save_entity_ids(signal.id, entity_ids)
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.ENTITIES_RESOLVED.value
         )

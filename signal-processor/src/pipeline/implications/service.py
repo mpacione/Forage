@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 
+from src.llm.json_utils import extract_json
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, Signal
 from src.repositories.protocols import (
@@ -108,8 +108,8 @@ class ImplicationsEnrichmentService:
             model=IMPLICATIONS_MODEL, messages=messages
         )
 
-        response_data = json.loads(response.content)
-        enriched_implications = response_data.get("implications")
+        response_data = extract_json(response.content)
+        enriched_implications = response_data.get("implications") if response_data else None
 
         if signal.card is not None and enriched_implications:
             signal.card.implications = enriched_implications
@@ -117,6 +117,8 @@ class ImplicationsEnrichmentService:
         signal.completed_at = datetime.now(UTC)
         signal.processing_status = ProcessingStatus.IMPLICATIONS_ENRICHED
 
+        if signal.card is not None:
+            await self._signal_repo.save_card(signal.id, signal.card)
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.IMPLICATIONS_ENRICHED.value
         )

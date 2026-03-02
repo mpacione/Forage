@@ -22,8 +22,7 @@ class SignalDetailResponse(BaseModel):
     signal_id: str
     processing_status: str
     card: dict | None = None
-    entities: list[dict] | None = None
-    foresight: dict | None = None
+    entity_ids: list[str] | None = None
 
 
 class HealthResponse(BaseModel):

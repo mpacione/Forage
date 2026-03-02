@@ -110,4 +110,5 @@ async def get_signal(
         signal_id=signal.id or signal_id,
         processing_status=signal.processing_status.value,
         card=signal.card.model_dump() if signal.card else None,
+        entity_ids=signal.entity_ids if signal.entity_ids else None,
     )

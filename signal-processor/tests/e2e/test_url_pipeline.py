@@ -1,0 +1,459 @@
+from __future__ import annotations
+
+import hashlib
+import html
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+import pytest
+import tiktoken
+
+from src.config.settings import Settings
+from src.llm.client import LiteLLMClient
+from src.llm.entity_extractor import LLMEntityExtractor
+from src.llm.relationship_extractor import LLMRelationshipExtractor
+from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
+from src.pipeline.entities.service import EntityExtractionService
+from src.pipeline.graph.service import GraphLinkingService
+from src.pipeline.implications.service import ImplicationsEnrichmentService
+from src.pipeline.structuring.service import StructuringService
+from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
+from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
+from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
+from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
+from src.worker.main import create_pipeline_dispatcher
+
+DEFAULT_TEST_URL = "https://en.wikipedia.org/wiki/Artificial_intelligence"
+
+E2E_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output"
+
+
+def _strip_html(raw: str) -> str:
+    text = re.sub(r"<script[^>]*>.*?</script>", "", raw, flags=re.DOTALL)
+    text = re.sub(r"<style[^>]*>.*?</style>", "", text, flags=re.DOTALL)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _count_tokens(text: str) -> int:
+    enc = tiktoken.get_encoding("cl100k_base")
+    return len(enc.encode(text))
+
+
+def _content_fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+MAX_CONTENT_WORDS = 3000
+
+
+async def _fetch_url_content(url: str) -> str:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    }
+    async with httpx.AsyncClient(follow_redirects=True, timeout=30.0, headers=headers) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        text = _strip_html(response.text)
+        words = text.split()
+        if len(words) > MAX_CONTENT_WORDS:
+            text = " ".join(words[:MAX_CONTENT_WORDS])
+        return text
+
+
+def _generate_card_html(
+    signal: Signal,
+    entities: list,
+    relationships: list,
+) -> str:
+    card = signal.card
+    if card is None:
+        return "<p>No card generated</p>"
+
+    sentiment_html = ""
+    if card.sentiment:
+        direction = "&#x25B2;" if card.sentiment.polarity >= 0 else "&#x25BC;"
+        color_class = "sentiment-positive" if card.sentiment.polarity >= 0 else "sentiment-negative"
+        sentiment_html = f"""
+    <div class="meta-badge sentiment-indicator">
+      Sentiment: {card.sentiment.polarity:+.1f}
+      <span class="{color_class}">{direction}</span>
+      ({card.sentiment.confidence:.0%} conf)
+    </div>"""
+
+    strength_pct = int((card.signal_strength or 0) * 100)
+    maturity = card.maturity or "Unknown"
+    horizon = card.signal_horizon_type or "Unknown"
+    freshness = card.effective_freshness or 0
+
+    topics_html = "\n".join(
+        f'    <span class="topic-tag">{t}</span>' for t in (card.topics or [])
+    )
+
+    entity_type_styles = {
+        "ORGANIZATION": "type-ORGANIZATION",
+        "PERSON": "type-PERSON",
+        "TECHNOLOGY": "type-TECHNOLOGY",
+        "PRODUCT": "type-PRODUCT",
+        "LOCATION": "type-LOCATION",
+        "MATERIAL": "type-MATERIAL",
+        "CONCEPT": "type-CONCEPT",
+        "EVENT": "type-EVENT",
+    }
+    entity_type_labels = {
+        "ORGANIZATION": "ORG",
+        "PERSON": "PERSON",
+        "TECHNOLOGY": "TECH",
+        "PRODUCT": "PROD",
+        "LOCATION": "LOC",
+        "MATERIAL": "MAT",
+        "CONCEPT": "CONCEPT",
+        "EVENT": "EVENT",
+    }
+
+    entities_html = "\n".join(
+        f"""      <div class="entity-chip">
+        <span class="entity-type {entity_type_styles.get(e.type, '')}">{entity_type_labels.get(e.type, e.type)}</span>
+        {e.name}
+      </div>"""
+        for e in entities
+    )
+
+    relationships_html = "\n".join(
+        f"""      <div class="rel-row">
+        {r.source_entity_name if hasattr(r, 'source_entity_name') else 'Unknown'}
+        <span class="rel-arrow">&rarr;</span>
+        <span class="rel-type">{r.relationship_type}</span>
+        {r.target_entity_name if hasattr(r, 'target_entity_name') else 'Unknown'}
+        <span class="rel-strength">{r.strength:.1f}</span>
+      </div>"""
+        for r in relationships
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>E2E Signal Card - {card.title}</title>
+<style>
+  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f1117; color: #e1e4e8; padding: 2rem; min-height: 100vh; }}
+  .card {{ max-width: 720px; margin: 0 auto; background: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden; }}
+  .card-header {{ padding: 1.5rem 1.5rem 1rem; border-bottom: 1px solid #30363d; }}
+  .card-header .source {{ font-size: 0.75rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }}
+  .card-header .source a {{ color: #58a6ff; text-decoration: none; }}
+  .card-header h1 {{ font-size: 1.35rem; font-weight: 600; line-height: 1.35; color: #f0f6fc; }}
+  .card-header .date {{ font-size: 0.8rem; color: #8b949e; margin-top: 0.4rem; }}
+  .card-meta {{ display: flex; gap: 1rem; padding: 0.75rem 1.5rem; border-bottom: 1px solid #30363d; flex-wrap: wrap; }}
+  .meta-badge {{ display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: #8b949e; }}
+  .meta-badge .dot {{ width: 8px; height: 8px; border-radius: 50%; }}
+  .dot-green {{ background: #3fb950; }}
+  .dot-blue {{ background: #58a6ff; }}
+  .dot-yellow {{ background: #d29922; }}
+  .dot-purple {{ background: #bc8cff; }}
+  .strength-bar {{ width: 48px; height: 6px; background: #30363d; border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; }}
+  .strength-bar .fill {{ height: 100%; border-radius: 3px; background: #3fb950; }}
+  .card-body {{ padding: 1.25rem 1.5rem; }}
+  .card-body p {{ font-size: 0.9rem; line-height: 1.6; color: #c9d1d9; margin-bottom: 1rem; }}
+  .section-label {{ font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8b949e; margin-bottom: 0.4rem; font-weight: 600; }}
+  .implications {{ background: #1c2333; border-left: 3px solid #58a6ff; padding: 0.75rem 1rem; border-radius: 0 6px 6px 0; margin-bottom: 1rem; }}
+  .implications p {{ font-size: 0.85rem; color: #b1bac4; margin-bottom: 0; }}
+  .topics {{ display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0 1.5rem 1.25rem; }}
+  .topic-tag {{ font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 12px; background: #1f2a3d; color: #58a6ff; border: 1px solid #243b5a; }}
+  .entities-section {{ padding: 1rem 1.5rem; border-top: 1px solid #30363d; }}
+  .entity-list {{ display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }}
+  .entity-chip {{ display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.78rem; padding: 0.25rem 0.65rem; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; }}
+  .entity-type {{ font-size: 0.6rem; text-transform: uppercase; padding: 0.1rem 0.3rem; border-radius: 3px; font-weight: 600; }}
+  .type-ORGANIZATION {{ background: #1a3a2a; color: #3fb950; }}
+  .type-PERSON {{ background: #3a2a1a; color: #d29922; }}
+  .type-TECHNOLOGY {{ background: #1a2a3a; color: #58a6ff; }}
+  .type-PRODUCT {{ background: #2a1a3a; color: #bc8cff; }}
+  .type-LOCATION {{ background: #3a1a2a; color: #f778ba; }}
+  .type-MATERIAL {{ background: #2a2a1a; color: #8b949e; }}
+  .type-CONCEPT {{ background: #1a2a2a; color: #79c0ff; }}
+  .type-EVENT {{ background: #2a1a2a; color: #d2a8ff; }}
+  .relationships-section {{ padding: 1rem 1.5rem 1.25rem; border-top: 1px solid #30363d; }}
+  .rel-list {{ margin-top: 0.5rem; }}
+  .rel-row {{ display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; padding: 0.35rem 0; color: #c9d1d9; }}
+  .rel-arrow {{ color: #484f58; font-size: 0.75rem; }}
+  .rel-type {{ font-size: 0.65rem; text-transform: uppercase; color: #8b949e; background: #21262d; padding: 0.1rem 0.4rem; border-radius: 3px; }}
+  .rel-strength {{ margin-left: auto; font-size: 0.7rem; color: #484f58; }}
+  .card-footer {{ padding: 0.75rem 1.5rem; border-top: 1px solid #30363d; display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; color: #484f58; }}
+  .sentiment-positive {{ color: #3fb950; }}
+  .sentiment-negative {{ color: #f85149; }}
+  .sentiment-indicator {{ display: inline-flex; align-items: center; gap: 0.25rem; }}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="card-header">
+    <div class="source">
+      <a href="{card.source_url}">{card.source_domain}</a>
+    </div>
+    <h1>{card.title}</h1>
+    <div class="date">{card.date or ''}</div>
+  </div>
+
+  <div class="card-meta">
+    <div class="meta-badge">
+      <span class="dot dot-green"></span>
+      Signal Strength
+      <span class="strength-bar"><span class="fill" style="width: {strength_pct}%"></span></span>
+      {card.signal_strength or 0:.1f}
+    </div>
+    <div class="meta-badge">
+      <span class="dot dot-blue"></span>
+      Maturity: {maturity}
+    </div>
+    <div class="meta-badge">
+      <span class="dot dot-yellow"></span>
+      Horizon: {horizon}
+    </div>
+    <div class="meta-badge">
+      <span class="dot dot-purple"></span>
+      Freshness: {freshness:.1f}
+    </div>{sentiment_html}
+  </div>
+
+  <div class="card-body">
+    <div class="section-label">Description</div>
+    <p>{card.description or 'No description'}</p>
+
+    <div class="section-label">Implications</div>
+    <div class="implications">
+      <p>{card.implications or 'No implications generated'}</p>
+    </div>
+  </div>
+
+  <div class="topics">
+{topics_html}
+  </div>
+
+  <div class="entities-section">
+    <div class="section-label">Extracted Entities ({len(entities)})</div>
+    <div class="entity-list">
+{entities_html}
+    </div>
+  </div>
+
+  <div class="relationships-section">
+    <div class="section-label">Entity Relationships ({len(relationships)})</div>
+    <div class="rel-list">
+{relationships_html}
+    </div>
+  </div>
+
+  <div class="card-footer">
+    <span>Signal ID: {signal.id}</span>
+    <span>Status: {signal.processing_status.value}</span>
+  </div>
+</div>
+
+</body>
+</html>"""
+
+
+def _print_card_summary(signal: Signal, entities: list, relationships: list) -> None:
+    card = signal.card
+    print("\n" + "=" * 70)
+    print("E2E PIPELINE RESULT")
+    print("=" * 70)
+    print(f"Signal ID:  {signal.id}")
+    print(f"URL:        {signal.url}")
+    print(f"Status:     {signal.processing_status.value}")
+    print("-" * 70)
+
+    if card:
+        print(f"Title:      {card.title}")
+        if card.subtitle:
+            print(f"Subtitle:   {card.subtitle}")
+        print(f"Source:     {card.source_domain}")
+        print(f"Date:       {card.date or 'N/A'}")
+        print(f"Strength:   {card.signal_strength or 'N/A'}")
+        print(f"Maturity:   {card.maturity or 'N/A'}")
+        print(f"Horizon:    {card.signal_horizon_type or 'N/A'}")
+        print(f"Freshness:  {card.effective_freshness or 'N/A'}")
+        if card.sentiment:
+            print(f"Sentiment:  {card.sentiment.polarity:+.2f} ({card.sentiment.confidence:.0%} conf)")
+        print(f"Topics:     {', '.join(card.topics) if card.topics else 'None'}")
+        print("-" * 70)
+        print(f"Description:\n  {card.description or 'N/A'}")
+        print("-" * 70)
+        print(f"Implications:\n  {card.implications or 'N/A'}")
+
+    print("-" * 70)
+    print(f"Entities ({len(entities)}):")
+    for e in entities:
+        print(f"  [{e.type}] {e.name}")
+
+    print(f"Relationships ({len(relationships)}):")
+    for r in relationships:
+        src = r.source_entity_name if hasattr(r, "source_entity_name") else "?"
+        tgt = r.target_entity_name if hasattr(r, "target_entity_name") else "?"
+        print(f"  {src} --[{r.relationship_type}]--> {tgt} ({r.strength:.1f})")
+
+    print("=" * 70 + "\n")
+
+
+@pytest.mark.e2e
+async def test_url_through_full_pipeline(
+    e2e_settings: Settings,
+) -> None:
+    from neo4j import AsyncGraphDatabase
+
+    driver = AsyncGraphDatabase.driver(
+        e2e_settings.neo4j.uri,
+        auth=(e2e_settings.neo4j.user, e2e_settings.neo4j.password),
+    )
+
+    try:
+        await driver.verify_connectivity()
+    except Exception:
+        pytest.skip("Neo4j not available")
+
+    signal_id = None
+    entity_ids_created: list[str] = []
+
+    try:
+        url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
+
+        print(f"\n--- Fetching content from {url} ---")
+        content = await _fetch_url_content(url)
+        assert len(content) > 100, f"Content too short ({len(content)} chars)"
+
+        domain = urlparse(url).netloc
+        word_count = len(content.split())
+        token_count = _count_tokens(content)
+        fingerprint = _content_fingerprint(content)
+
+        signal = Signal(
+            url=url,
+            domain=domain,
+            raw_markdown=content,
+            raw_word_count=word_count,
+            raw_token_count=token_count,
+            content_fingerprint=fingerprint,
+            processing_status=ProcessingStatus.EXTRACTED,
+        )
+
+        signal_repo = Neo4jSignalRepository(driver)
+        entity_repo = Neo4jEntityRepository(driver)
+        relationship_repo = Neo4jRelationshipRepository(driver)
+        dead_letter_repo = Neo4jDeadLetterRepository(driver)
+
+        signal_id = await signal_repo.create(signal)
+        signal.id = signal_id
+
+        print(f"--- Created signal {signal_id} ({word_count} words, {token_count} tokens) ---")
+
+        llm_client = LiteLLMClient(e2e_settings.llm)
+        entity_extractor = LLMEntityExtractor(
+            llm_client=llm_client, model=e2e_settings.llm.default_model
+        )
+        relationship_extractor = LLMRelationshipExtractor(
+            llm_client=llm_client, model=e2e_settings.llm.default_model
+        )
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo, llm_client=llm_client
+        )
+        entity_service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=entity_extractor,
+        )
+        graph_service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=relationship_extractor,
+        )
+        implications_service = ImplicationsEnrichmentService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+        )
+
+        dispatcher = create_pipeline_dispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            structuring_service=structuring_service,
+            entity_service=entity_service,
+            graph_service=graph_service,
+            implications_service=implications_service,
+        )
+
+        stages = [
+            ProcessingStatus.EXTRACTED,
+            ProcessingStatus.STRUCTURED,
+            ProcessingStatus.ENTITIES_RESOLVED,
+            ProcessingStatus.GRAPH_LINKED,
+        ]
+
+        for _stage in stages:
+            current = await signal_repo.get_by_id(signal_id)
+            assert current is not None, f"Signal {signal_id} not found in DB"
+
+            if current.processing_status not in ACTIONABLE_STATUSES:
+                print(f"--- Signal in non-actionable state: {current.processing_status.value}, stopping ---")
+                break
+
+            print(f"--- Dispatching stage: {current.processing_status.value} ---")
+            await dispatcher.dispatch(current)
+
+            refreshed = await signal_repo.get_by_id(signal_id)
+            assert refreshed is not None
+            assert refreshed.processing_status != ProcessingStatus.FAILED, (
+                f"Pipeline failed at {refreshed.failure_stage}: {refreshed.failure_message}"
+            )
+            print(f"--- Stage complete, now: {refreshed.processing_status.value} ---")
+
+        final_signal = await signal_repo.get_by_id(signal_id)
+        assert final_signal is not None
+        assert final_signal.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED
+        assert final_signal.card is not None
+        assert final_signal.card.title
+        assert final_signal.card.implications
+
+        entities = []
+        if final_signal.entity_ids:
+            entities = await entity_repo.get_by_ids(final_signal.entity_ids)
+            entity_ids_created.extend(final_signal.entity_ids)
+
+        all_relationships = []
+        for eid in final_signal.entity_ids:
+            rels = await relationship_repo.find_by_entity(eid)
+            for r in rels:
+                if not any(
+                    existing.source_entity_id == r.source_entity_id
+                    and existing.target_entity_id == r.target_entity_id
+                    for existing in all_relationships
+                ):
+                    all_relationships.append(r)
+
+        _print_card_summary(final_signal, entities, all_relationships)
+
+        E2E_OUTPUT_DIR.mkdir(exist_ok=True)
+        html_path = E2E_OUTPUT_DIR / f"signal-card-{signal_id[:8]}.html"
+        html_content = _generate_card_html(final_signal, entities, all_relationships)
+        html_path.write_text(html_content)
+        print(f"--- HTML card written to {html_path} ---")
+
+    finally:
+        async with driver.session() as session:
+            if signal_id:
+                await session.run(
+                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
+                )
+            for eid in entity_ids_created:
+                await session.run(
+                    "MATCH (e:Entity {id: $id}) DETACH DELETE e", {"id": eid}
+                )
+        await driver.close()

@@ -12,6 +12,17 @@ def create_app(
     signal_repo: Any = None,
     llm_client: Any = None,
 ) -> FastAPI:
+    if signal_repo is None:
+        from src.config.settings import Settings
+        from src.llm.client import LiteLLMClient
+        from src.repositories.neo4j.driver import create_async_driver
+        from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
+
+        settings = Settings()
+        driver = create_async_driver(settings.neo4j)
+        signal_repo = Neo4jSignalRepository(driver)
+        llm_client = LiteLLMClient(settings.llm)
+
     app = FastAPI(title="Forage Signal Processor", version="0.1.0")
 
     app.state.signal_repo = signal_repo

@@ -4,7 +4,7 @@ from typing import Protocol
 
 from src.models.dead_letter import DeadLetterEntry
 from src.models.entity import Entity, EntityRelationship
-from src.models.signal import Signal
+from src.models.signal import Signal, SignalCard
 
 
 class SignalFilters:
@@ -48,6 +48,14 @@ class SignalRepository(Protocol):
 
     async def update_status(
         self, signal_id: str, status: str
+    ) -> None: ...
+
+    async def save_card(
+        self, signal_id: str, card: SignalCard
+    ) -> None: ...
+
+    async def save_entity_ids(
+        self, signal_id: str, entity_ids: list[str]
     ) -> None: ...
 
     async def set_failure_info(

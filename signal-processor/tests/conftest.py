@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from src.models.dead_letter import DeadLetterEntry, ErrorType
 from src.models.entity import Entity
-from src.models.signal import ProcessingStatus, Signal
+from src.models.signal import ProcessingStatus, Signal, SignalCard
 from src.repositories.protocols import (
     LLMResponse,
     PaginatedResult,
@@ -93,6 +93,20 @@ class InMemorySignalRepository:
         if signal is not None:
             signal.processing_status = ProcessingStatus(status)
 
+    async def save_card(
+        self, signal_id: str, card: SignalCard
+    ) -> None:
+        signal = self._signals.get(signal_id)
+        if signal is not None:
+            signal.card = card
+
+    async def save_entity_ids(
+        self, signal_id: str, entity_ids: list[str]
+    ) -> None:
+        signal = self._signals.get(signal_id)
+        if signal is not None:
+            signal.entity_ids = entity_ids
+
     async def set_failure_info(
         self,
         signal_id: str,
@@ -177,6 +191,8 @@ class FakeLLMClient:
         self, responses: dict[str, LLMResponse] | None = None
     ) -> None:
         self._responses = responses or {}
+        if not hasattr(self, "_default_response"):
+            self._default_response: LLMResponse | None = None
         self.calls: list[dict] = []
 
     async def complete(
@@ -189,6 +205,8 @@ class FakeLLMClient:
         key = messages[-1].get("content", "")[:100]
         if key in self._responses:
             return self._responses[key]
+        if self._default_response is not None:
+            return self._default_response
         return LLMResponse(content="{}", model=model)
 
     async def complete_batch(

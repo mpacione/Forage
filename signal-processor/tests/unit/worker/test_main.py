@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import signal as signal_module
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from src.config.settings import LLMSettings, Neo4jSettings, Settings, WorkerSettings
+from src.models.signal import ProcessingStatus
+
+
+class TestCreateWorkerComponents:
+    def test_creates_neo4j_driver_from_settings(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with patch("src.worker.main.create_async_driver") as mock_create:
+            mock_create.return_value = MagicMock()
+            components = create_worker_components(settings)
+
+            mock_create.assert_called_once_with(settings.neo4j)
+
+    def test_creates_litellm_client_from_settings(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient") as mock_llm,
+        ):
+            mock_create.return_value = MagicMock()
+            components = create_worker_components(settings)
+
+            mock_llm.assert_called_once_with(settings.llm)
+
+    def test_creates_all_four_repositories(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+        ):
+            mock_driver = MagicMock()
+            mock_create.return_value = mock_driver
+            components = create_worker_components(settings)
+
+            assert components["signal_repo"] is not None
+            assert components["entity_repo"] is not None
+            assert components["relationship_repo"] is not None
+            assert components["dead_letter_repo"] is not None
+
+    def test_creates_entity_extractor_with_default_model(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.LLMEntityExtractor") as mock_extractor,
+        ):
+            mock_create.return_value = MagicMock()
+            components = create_worker_components(settings)
+
+            mock_extractor.assert_called_once()
+            call_kwargs = mock_extractor.call_args
+            assert call_kwargs[1]["model"] == settings.llm.default_model
+
+    def test_creates_relationship_extractor_with_default_model(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.LLMRelationshipExtractor") as mock_extractor,
+        ):
+            mock_create.return_value = MagicMock()
+            components = create_worker_components(settings)
+
+            mock_extractor.assert_called_once()
+            call_kwargs = mock_extractor.call_args
+            assert call_kwargs[1]["model"] == settings.llm.default_model
+
+
+class TestCreatePipelineDispatcher:
+    def test_creates_dispatcher_with_four_stages(self) -> None:
+        from src.worker.main import create_pipeline_dispatcher
+
+        signal_repo = MagicMock()
+        dead_letter_repo = MagicMock()
+        structuring_service = MagicMock()
+        entity_service = MagicMock()
+        graph_service = MagicMock()
+        implications_service = MagicMock()
+
+        dispatcher = create_pipeline_dispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            structuring_service=structuring_service,
+            entity_service=entity_service,
+            graph_service=graph_service,
+            implications_service=implications_service,
+        )
+
+        assert ProcessingStatus.EXTRACTED in dispatcher._stage_functions
+        assert ProcessingStatus.STRUCTURED in dispatcher._stage_functions
+        assert ProcessingStatus.ENTITIES_RESOLVED in dispatcher._stage_functions
+        assert ProcessingStatus.GRAPH_LINKED in dispatcher._stage_functions
+
+    def test_extracted_stage_calls_structuring_service(self) -> None:
+        from src.worker.main import create_pipeline_dispatcher
+
+        structuring_service = MagicMock()
+
+        dispatcher = create_pipeline_dispatcher(
+            signal_repo=MagicMock(),
+            dead_letter_repo=MagicMock(),
+            structuring_service=structuring_service,
+            entity_service=MagicMock(),
+            graph_service=MagicMock(),
+            implications_service=MagicMock(),
+        )
+
+        stage_fn = dispatcher._stage_functions[ProcessingStatus.EXTRACTED]
+        assert stage_fn == structuring_service.process
+
+    def test_structured_stage_calls_entity_service(self) -> None:
+        from src.worker.main import create_pipeline_dispatcher
+
+        entity_service = MagicMock()
+
+        dispatcher = create_pipeline_dispatcher(
+            signal_repo=MagicMock(),
+            dead_letter_repo=MagicMock(),
+            structuring_service=MagicMock(),
+            entity_service=entity_service,
+            graph_service=MagicMock(),
+            implications_service=MagicMock(),
+        )
+
+        stage_fn = dispatcher._stage_functions[ProcessingStatus.STRUCTURED]
+        assert stage_fn == entity_service.process
+
+
+class TestCreatePollingWorker:
+    def test_creates_worker_with_poll_interval_from_settings(self) -> None:
+        from src.worker.main import create_polling_worker
+
+        dispatcher = MagicMock()
+        signal_repo = MagicMock()
+        worker_settings = WorkerSettings(poll_interval_seconds=5.0)
+
+        worker = create_polling_worker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            worker_settings=worker_settings,
+        )
+
+        assert worker._poll_interval == 5.0
+
+    def test_creates_worker_with_dispatcher(self) -> None:
+        from src.worker.main import create_polling_worker
+
+        dispatcher = MagicMock()
+        signal_repo = MagicMock()
+        worker_settings = WorkerSettings()
+
+        worker = create_polling_worker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            worker_settings=worker_settings,
+        )
+
+        assert worker._dispatcher is dispatcher
