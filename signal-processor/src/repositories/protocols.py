@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from src.models.dead_letter import DeadLetterEntry
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import Signal, SignalCard
+
+
+@dataclass
+class FetchedContent:
+    markdown: str
+    word_count: int
+    token_count: int
 
 
 class SignalFilters:
@@ -52,6 +60,14 @@ class SignalRepository(Protocol):
 
     async def save_card(
         self, signal_id: str, card: SignalCard
+    ) -> None: ...
+
+    async def save_content(
+        self,
+        signal_id: str,
+        raw_markdown: str,
+        raw_word_count: int,
+        raw_token_count: int,
     ) -> None: ...
 
     async def save_entity_ids(
@@ -125,6 +141,10 @@ class LLMClient(Protocol):
     async def get_batch_results(
         self, batch_id: str
     ) -> list[LLMResponse] | None: ...
+
+
+class ContentFetcher(Protocol):
+    async def fetch(self, url: str) -> FetchedContent: ...
 
 
 class DeadLetterRepository(Protocol):

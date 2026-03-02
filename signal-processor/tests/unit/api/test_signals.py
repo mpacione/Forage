@@ -31,12 +31,12 @@ class TestPostSignals:
         assert "signal_id" in body
         assert body["signal_id"] is not None
 
-    def test_returns_processing_status_extracted(
+    def test_returns_processing_status_pending(
         self, client: TestClient
     ) -> None:
         response = client.post("/signals", json={"url": "https://example.com/article"})
         body = response.json()
-        assert body["processing_status"] == "extracted"
+        assert body["processing_status"] == "pending"
 
     def test_returns_400_for_invalid_url(
         self, client: TestClient
@@ -95,7 +95,7 @@ class TestGetSignalById:
         response = client.get(f"/signals/{signal_id}")
         body = response.json()
         assert body["signal_id"] == signal_id
-        assert body["processing_status"] == "extracted"
+        assert body["processing_status"] == "pending"
 
     def test_returns_404_for_nonexistent_signal(
         self, client: TestClient

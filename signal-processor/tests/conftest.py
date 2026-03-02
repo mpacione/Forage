@@ -100,6 +100,19 @@ class InMemorySignalRepository:
         if signal is not None:
             signal.card = card
 
+    async def save_content(
+        self,
+        signal_id: str,
+        raw_markdown: str,
+        raw_word_count: int,
+        raw_token_count: int,
+    ) -> None:
+        signal = self._signals.get(signal_id)
+        if signal is not None:
+            signal.raw_markdown = raw_markdown
+            signal.raw_word_count = raw_word_count
+            signal.raw_token_count = raw_token_count
+
     async def save_entity_ids(
         self, signal_id: str, entity_ids: list[str]
     ) -> None:

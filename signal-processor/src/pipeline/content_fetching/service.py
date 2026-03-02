@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from src.models.signal import ProcessingStatus, Signal
+from src.repositories.protocols import ContentFetcher, SignalRepository
+
+
+class ContentFetchingService:
+    def __init__(
+        self,
+        signal_repo: SignalRepository,
+        content_fetcher: ContentFetcher,
+    ) -> None:
+        self._signal_repo = signal_repo
+        self._content_fetcher = content_fetcher
+
+    async def process(self, signal: Signal) -> None:
+        fetched = await self._content_fetcher.fetch(signal.url)
+
+        await self._signal_repo.save_content(
+            signal.id,
+            raw_markdown=fetched.markdown,
+            raw_word_count=fetched.word_count,
+            raw_token_count=fetched.token_count,
+        )
+
+        await self._signal_repo.update_status(
+            signal.id, ProcessingStatus.EXTRACTED.value
+        )

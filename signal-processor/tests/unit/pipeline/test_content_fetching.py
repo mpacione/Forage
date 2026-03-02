@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import pytest
+
+from src.models.signal import ProcessingStatus
+from src.pipeline.content_fetching.service import ContentFetchingService
+from src.repositories.protocols import FetchedContent
+from tests.conftest import InMemorySignalRepository, make_signal
+
+
+class FakeContentFetcher:
+    def __init__(self, content: FetchedContent | None = None) -> None:
+        self._content = content or FetchedContent(
+            markdown="# Fetched Article\n\nThis is the fetched content.",
+            word_count=7,
+            token_count=10,
+        )
+        self.calls: list[str] = []
+
+    async def fetch(self, url: str) -> FetchedContent:
+        self.calls.append(url)
+        return self._content
+
+
+@pytest.fixture
+def signal_repo() -> InMemorySignalRepository:
+    return InMemorySignalRepository()
+
+
+@pytest.fixture
+def content_fetcher() -> FakeContentFetcher:
+    return FakeContentFetcher()
+
+
+@pytest.fixture
+def service(
+    signal_repo: InMemorySignalRepository,
+    content_fetcher: FakeContentFetcher,
+) -> ContentFetchingService:
+    return ContentFetchingService(
+        signal_repo=signal_repo,
+        content_fetcher=content_fetcher,
+    )
+
+
+class TestContentFetchingSuccess:
+    async def test_updates_signal_status_to_extracted(
+        self,
+        service: ContentFetchingService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+    async def test_saves_fetched_markdown_content(
+        self,
+        service: ContentFetchingService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.raw_markdown == "# Fetched Article\n\nThis is the fetched content."
+
+    async def test_saves_fetched_word_count(
+        self,
+        service: ContentFetchingService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.raw_word_count == 7
+
+    async def test_saves_fetched_token_count(
+        self,
+        service: ContentFetchingService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.raw_token_count == 10
+
+
+class TestContentFetchingInteraction:
+    async def test_fetches_content_using_signal_url(
+        self,
+        service: ContentFetchingService,
+        signal_repo: InMemorySignalRepository,
+        content_fetcher: FakeContentFetcher,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://techcrunch.com/2026/02/28/big-news",
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert content_fetcher.calls == ["https://techcrunch.com/2026/02/28/big-news"]
+
+    async def test_saves_custom_fetched_content(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        custom_content = FetchedContent(
+            markdown="# Custom Content\n\nLots of interesting data here.",
+            word_count=42,
+            token_count=58,
+        )
+        fetcher = FakeContentFetcher(content=custom_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.raw_markdown == "# Custom Content\n\nLots of interesting data here."
+        assert updated.raw_word_count == 42
+        assert updated.raw_token_count == 58

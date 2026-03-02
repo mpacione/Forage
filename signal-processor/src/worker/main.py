@@ -6,10 +6,12 @@ import signal
 from typing import Any
 
 from src.config.settings import Settings, WorkerSettings
+from src.fetcher.httpx_fetcher import HttpxContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.signal import ProcessingStatus
+from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.service import EntityExtractionService
 from src.pipeline.graph.service import GraphLinkingService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
@@ -41,6 +43,11 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client, model=settings.llm.default_model
     )
 
+    content_fetcher = HttpxContentFetcher()
+    content_fetching_service = ContentFetchingService(
+        signal_repo=signal_repo,
+        content_fetcher=content_fetcher,
+    )
     structuring_service = StructuringService(
         signal_repo=signal_repo,
         llm_client=llm_client,
@@ -66,6 +73,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
     dispatcher = create_pipeline_dispatcher(
         signal_repo=signal_repo,
         dead_letter_repo=dead_letter_repo,
+        content_fetching_service=content_fetching_service,
         structuring_service=structuring_service,
         entity_service=entity_service,
         graph_service=graph_service,
@@ -93,12 +101,14 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
 def create_pipeline_dispatcher(
     signal_repo: Any,
     dead_letter_repo: Any,
+    content_fetching_service: Any,
     structuring_service: Any,
     entity_service: Any,
     graph_service: Any,
     implications_service: Any,
 ) -> PipelineDispatcher:
     stage_functions = {
+        ProcessingStatus.PENDING: content_fetching_service.process,
         ProcessingStatus.EXTRACTED: structuring_service.process,
         ProcessingStatus.STRUCTURED: entity_service.process,
         ProcessingStatus.ENTITIES_RESOLVED: graph_service.process,

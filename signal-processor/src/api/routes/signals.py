@@ -76,7 +76,7 @@ async def create_signal(
         raw_word_count=0,
         raw_token_count=0,
         content_fingerprint=_compute_content_fingerprint(body.url),
-        processing_status=ProcessingStatus.EXTRACTED,
+        processing_status=ProcessingStatus.PENDING,
     )
 
     signal_id = await signal_repo.create(signal)

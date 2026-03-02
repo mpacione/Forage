@@ -89,11 +89,12 @@ class TestCreateWorkerComponents:
 
 
 class TestCreatePipelineDispatcher:
-    def test_creates_dispatcher_with_four_stages(self) -> None:
+    def test_creates_dispatcher_with_five_stages(self) -> None:
         from src.worker.main import create_pipeline_dispatcher
 
         signal_repo = MagicMock()
         dead_letter_repo = MagicMock()
+        content_fetching_service = MagicMock()
         structuring_service = MagicMock()
         entity_service = MagicMock()
         graph_service = MagicMock()
@@ -102,16 +103,36 @@ class TestCreatePipelineDispatcher:
         dispatcher = create_pipeline_dispatcher(
             signal_repo=signal_repo,
             dead_letter_repo=dead_letter_repo,
+            content_fetching_service=content_fetching_service,
             structuring_service=structuring_service,
             entity_service=entity_service,
             graph_service=graph_service,
             implications_service=implications_service,
         )
 
+        assert ProcessingStatus.PENDING in dispatcher._stage_functions
         assert ProcessingStatus.EXTRACTED in dispatcher._stage_functions
         assert ProcessingStatus.STRUCTURED in dispatcher._stage_functions
         assert ProcessingStatus.ENTITIES_RESOLVED in dispatcher._stage_functions
         assert ProcessingStatus.GRAPH_LINKED in dispatcher._stage_functions
+
+    def test_pending_stage_calls_content_fetching_service(self) -> None:
+        from src.worker.main import create_pipeline_dispatcher
+
+        content_fetching_service = MagicMock()
+
+        dispatcher = create_pipeline_dispatcher(
+            signal_repo=MagicMock(),
+            dead_letter_repo=MagicMock(),
+            content_fetching_service=content_fetching_service,
+            structuring_service=MagicMock(),
+            entity_service=MagicMock(),
+            graph_service=MagicMock(),
+            implications_service=MagicMock(),
+        )
+
+        stage_fn = dispatcher._stage_functions[ProcessingStatus.PENDING]
+        assert stage_fn == content_fetching_service.process
 
     def test_extracted_stage_calls_structuring_service(self) -> None:
         from src.worker.main import create_pipeline_dispatcher
@@ -121,6 +142,7 @@ class TestCreatePipelineDispatcher:
         dispatcher = create_pipeline_dispatcher(
             signal_repo=MagicMock(),
             dead_letter_repo=MagicMock(),
+            content_fetching_service=MagicMock(),
             structuring_service=structuring_service,
             entity_service=MagicMock(),
             graph_service=MagicMock(),
@@ -138,6 +160,7 @@ class TestCreatePipelineDispatcher:
         dispatcher = create_pipeline_dispatcher(
             signal_repo=MagicMock(),
             dead_letter_repo=MagicMock(),
+            content_fetching_service=MagicMock(),
             structuring_service=MagicMock(),
             entity_service=entity_service,
             graph_service=MagicMock(),

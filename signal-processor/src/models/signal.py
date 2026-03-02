@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 
 class ProcessingStatus(StrEnum):
+    PENDING = "pending"
+    EXTRACTING = "extracting"
     EXTRACTED = "extracted"
     STRUCTURING = "structuring"
     STRUCTURED = "structured"
@@ -21,6 +23,7 @@ class ProcessingStatus(StrEnum):
 
 
 ACTIONABLE_STATUSES = frozenset({
+    ProcessingStatus.PENDING,
     ProcessingStatus.EXTRACTED,
     ProcessingStatus.STRUCTURED,
     ProcessingStatus.ENTITIES_RESOLVED,
@@ -28,6 +31,7 @@ ACTIONABLE_STATUSES = frozenset({
 })
 
 IN_PROGRESS_STATUSES = frozenset({
+    ProcessingStatus.EXTRACTING,
     ProcessingStatus.STRUCTURING,
     ProcessingStatus.ENTITY_EXTRACTING,
     ProcessingStatus.GRAPH_LINKING,
@@ -41,6 +45,15 @@ TERMINAL_STATUSES = frozenset({
 })
 
 STATUS_TRANSITIONS: dict[ProcessingStatus, frozenset[ProcessingStatus]] = {
+    ProcessingStatus.PENDING: frozenset({
+        ProcessingStatus.EXTRACTING,
+        ProcessingStatus.DEDUPLICATED,
+        ProcessingStatus.FAILED,
+    }),
+    ProcessingStatus.EXTRACTING: frozenset({
+        ProcessingStatus.EXTRACTED,
+        ProcessingStatus.FAILED,
+    }),
     ProcessingStatus.EXTRACTED: frozenset({
         ProcessingStatus.STRUCTURING,
         ProcessingStatus.DEDUPLICATED,

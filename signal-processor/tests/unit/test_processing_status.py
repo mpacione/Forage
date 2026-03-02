@@ -9,6 +9,36 @@ from src.models.signal import (
 
 
 class TestProcessingStatusTransitions:
+    def test_pending_can_transition_to_extracting(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.PENDING, ProcessingStatus.EXTRACTING
+        )
+
+    def test_pending_can_transition_to_deduplicated(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.PENDING, ProcessingStatus.DEDUPLICATED
+        )
+
+    def test_pending_can_transition_to_failed(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.PENDING, ProcessingStatus.FAILED
+        )
+
+    def test_pending_cannot_skip_to_structured(self) -> None:
+        assert not is_valid_transition(
+            ProcessingStatus.PENDING, ProcessingStatus.STRUCTURED
+        )
+
+    def test_extracting_can_transition_to_extracted(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.EXTRACTING, ProcessingStatus.EXTRACTED
+        )
+
+    def test_extracting_can_transition_to_failed(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.EXTRACTING, ProcessingStatus.FAILED
+        )
+
     def test_extracted_can_transition_to_structuring(self) -> None:
         assert is_valid_transition(
             ProcessingStatus.EXTRACTED, ProcessingStatus.STRUCTURING
@@ -109,6 +139,7 @@ class TestProcessingStatusTransitions:
 class TestStatusCategories:
     def test_actionable_statuses_are_completed_stages(self) -> None:
         expected = {
+            ProcessingStatus.PENDING,
             ProcessingStatus.EXTRACTED,
             ProcessingStatus.STRUCTURED,
             ProcessingStatus.ENTITIES_RESOLVED,
@@ -118,6 +149,7 @@ class TestStatusCategories:
 
     def test_in_progress_statuses_are_ing_states(self) -> None:
         expected = {
+            ProcessingStatus.EXTRACTING,
             ProcessingStatus.STRUCTURING,
             ProcessingStatus.ENTITY_EXTRACTING,
             ProcessingStatus.GRAPH_LINKING,
@@ -158,4 +190,4 @@ class TestProcessingStatusValues:
             )
 
     def test_status_count_matches_spec(self) -> None:
-        assert len(ProcessingStatus) == 11
+        assert len(ProcessingStatus) == 13

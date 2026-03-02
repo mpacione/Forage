@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 StageFunction = Callable[[Signal], Coroutine[Any, Any, None]]
 
 STATUS_TO_IN_PROGRESS: dict[ProcessingStatus, ProcessingStatus] = {
+    ProcessingStatus.PENDING: ProcessingStatus.EXTRACTING,
     ProcessingStatus.EXTRACTED: ProcessingStatus.STRUCTURING,
     ProcessingStatus.STRUCTURED: ProcessingStatus.ENTITY_EXTRACTING,
     ProcessingStatus.ENTITIES_RESOLVED: ProcessingStatus.GRAPH_LINKING,

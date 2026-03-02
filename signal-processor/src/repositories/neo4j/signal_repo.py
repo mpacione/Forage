@@ -116,6 +116,27 @@ class Neo4jSignalRepository:
                 "card": card.model_dump_json(),
             })
 
+    async def save_content(
+        self,
+        signal_id: str,
+        raw_markdown: str,
+        raw_word_count: int,
+        raw_token_count: int,
+    ) -> None:
+        query = """
+        MATCH (s:Signal {id: $id})
+        SET s.raw_markdown = $raw_markdown,
+            s.raw_word_count = $raw_word_count,
+            s.raw_token_count = $raw_token_count
+        """
+        async with self._driver.session() as session:
+            await session.run(query, {
+                "id": signal_id,
+                "raw_markdown": raw_markdown,
+                "raw_word_count": raw_word_count,
+                "raw_token_count": raw_token_count,
+            })
+
     async def save_entity_ids(
         self, signal_id: str, entity_ids: list[str]
     ) -> None:
