@@ -10,10 +10,11 @@ class Neo4jSettings(BaseSettings):
 
 
 class LLMSettings(BaseSettings):
-    default_model: str = "anthropic/claude-3-haiku-20240307"
+    default_model: str = "anthropic/claude-haiku-4-5-20251001"
     long_context_model: str = "gemini/gemini-2.5-flash"
-    verification_model: str = "anthropic/claude-sonnet-4-20250514"
-    implications_model: str = "anthropic/claude-sonnet-4-20250514"
+    relationship_model: str = "anthropic/claude-sonnet-4-6"
+    verification_model: str = "anthropic/claude-sonnet-4-6"
+    implications_model: str = "anthropic/claude-sonnet-4-6"
 
     anthropic_api_key: str = ""
     openai_api_key: str = ""

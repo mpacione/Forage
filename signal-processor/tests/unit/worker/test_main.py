@@ -70,7 +70,7 @@ class TestCreateWorkerComponents:
             call_kwargs = mock_extractor.call_args
             assert call_kwargs[1]["model"] == settings.llm.default_model
 
-    def test_creates_relationship_extractor_with_default_model(self) -> None:
+    def test_creates_relationship_extractor_with_relationship_model(self) -> None:
         from src.worker.main import create_worker_components
 
         settings = Settings()
@@ -85,7 +85,7 @@ class TestCreateWorkerComponents:
 
             mock_extractor.assert_called_once()
             call_kwargs = mock_extractor.call_args
-            assert call_kwargs[1]["model"] == settings.llm.default_model
+            assert call_kwargs[1]["model"] == settings.llm.relationship_model
 
 
 class TestCreatePipelineDispatcher:

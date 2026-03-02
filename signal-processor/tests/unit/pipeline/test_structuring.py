@@ -346,3 +346,40 @@ class TestStructuringErrorHandling:
         assert updated.card.subtitle is None
         assert updated.card.sentiment is None
         assert updated.card.signal_strength is None
+
+
+class TestStructuringHeroImage:
+    async def test_populates_hero_image_from_signal_hero_image_url(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "hero_image_url": "https://example.com/og-image.png",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.hero_image == "https://example.com/og-image.png"
+
+    async def test_hero_image_is_none_when_signal_has_no_hero_image_url(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.hero_image is None

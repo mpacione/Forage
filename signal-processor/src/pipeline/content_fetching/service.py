@@ -21,6 +21,7 @@ class ContentFetchingService:
             raw_markdown=fetched.markdown,
             raw_word_count=fetched.word_count,
             raw_token_count=fetched.token_count,
+            hero_image_url=fetched.hero_image_url,
         )
 
         await self._signal_repo.update_status(

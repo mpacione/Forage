@@ -133,6 +133,7 @@ class Signal(BaseModel):
     raw_word_count: int
     raw_token_count: int
     content_fingerprint: str
+    hero_image_url: str | None = None
     source_type: str = "user_submitted"
     processing_status: ProcessingStatus = ProcessingStatus.EXTRACTED
     failure_stage: str | None = None

@@ -171,3 +171,64 @@ class TestContentFetchingInteraction:
         assert updated.raw_markdown == "# Custom Content\n\nLots of interesting data here."
         assert updated.raw_word_count == 42
         assert updated.raw_token_count == 58
+
+
+class TestContentFetchingHeroImage:
+    async def test_saves_hero_image_url_from_fetched_content(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        content_with_image = FetchedContent(
+            markdown="# Article\n\nContent here.",
+            word_count=3,
+            token_count=5,
+            hero_image_url="https://example.com/hero.jpg",
+        )
+        fetcher = FakeContentFetcher(content=content_with_image)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.hero_image_url == "https://example.com/hero.jpg"
+
+    async def test_saves_none_hero_image_when_not_present(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        content_without_image = FetchedContent(
+            markdown="# Article\n\nContent here.",
+            word_count=3,
+            token_count=5,
+        )
+        fetcher = FakeContentFetcher(content=content_without_image)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.hero_image_url is None

@@ -41,7 +41,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client, model=settings.llm.default_model
     )
     relationship_extractor = LLMRelationshipExtractor(
-        llm_client=llm_client, model=settings.llm.default_model
+        llm_client=llm_client, model=settings.llm.relationship_model
     )
 
     content_fetcher = HttpxContentFetcher()
@@ -69,6 +69,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client,
         entity_repo=entity_repo,
         relationship_repo=relationship_repo,
+        model=settings.llm.implications_model,
     )
 
     dispatcher = create_pipeline_dispatcher(

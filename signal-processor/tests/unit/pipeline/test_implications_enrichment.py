@@ -224,6 +224,29 @@ class TestImplicationsEnrichmentSuccess:
 
 
 class TestImplicationsLLMInteraction:
+    async def test_uses_injected_model(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        llm_client = DefaultImplicationsLLMClient()
+        service = ImplicationsEnrichmentService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            model="anthropic/claude-sonnet-4-6",
+        )
+
+        signal = make_signal(_make_structured_signal())
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        assert llm_client.calls[0]["model"] == "anthropic/claude-sonnet-4-6"
+
     async def test_sends_signal_context_to_llm(
         self,
         service: ImplicationsEnrichmentService,

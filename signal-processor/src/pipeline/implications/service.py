@@ -13,9 +13,6 @@ from src.repositories.protocols import (
     SignalRepository,
 )
 
-IMPLICATIONS_MODEL = "claude-sonnet-4-20250514"
-
-
 def _format_entities(entities: list[Entity]) -> str:
     if not entities:
         return "No entities extracted."
@@ -69,11 +66,13 @@ class ImplicationsEnrichmentService:
         llm_client: LLMClient,
         entity_repo: EntityRepository,
         relationship_repo: RelationshipRepository,
+        model: str = "anthropic/claude-sonnet-4-6",
     ) -> None:
         self._signal_repo = signal_repo
         self._llm_client = llm_client
         self._entity_repo = entity_repo
         self._relationship_repo = relationship_repo
+        self._model = model
 
     async def process(self, signal: Signal) -> None:
         entities = await self._entity_repo.get_by_ids(signal.entity_ids)
@@ -88,7 +87,7 @@ class ImplicationsEnrichmentService:
         ]
 
         response = await self._llm_client.complete(
-            model=IMPLICATIONS_MODEL, messages=messages
+            model=self._model, messages=messages
         )
 
         response_data = extract_json(response.content)

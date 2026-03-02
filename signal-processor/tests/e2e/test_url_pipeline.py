@@ -1,21 +1,22 @@
 from __future__ import annotations
 
 import hashlib
-import html
 import os
-import re
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
 import pytest
 import tiktoken
+import trafilatura
 
 from src.config.settings import Settings
 from src.llm.client import LiteLLMClient
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
+from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.service import EntityExtractionService
 from src.pipeline.graph.service import GraphLinkingService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
@@ -24,6 +25,7 @@ from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
+from src.repositories.protocols import FetchedContent
 from src.worker.main import create_pipeline_dispatcher
 
 DEFAULT_TEST_URL = "https://en.wikipedia.org/wiki/Artificial_intelligence"
@@ -31,12 +33,10 @@ DEFAULT_TEST_URL = "https://en.wikipedia.org/wiki/Artificial_intelligence"
 E2E_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output"
 
 
-def _strip_html(raw: str) -> str:
-    text = re.sub(r"<script[^>]*>.*?</script>", "", raw, flags=re.DOTALL)
-    text = re.sub(r"<style[^>]*>.*?</style>", "", text, flags=re.DOTALL)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = html.unescape(text)
-    return re.sub(r"\s+", " ", text).strip()
+@dataclass
+class _FetchResult:
+    text: str
+    hero_image_url: str | None
 
 
 def _count_tokens(text: str) -> int:
@@ -51,24 +51,36 @@ def _content_fingerprint(text: str) -> str:
 MAX_CONTENT_WORDS = 3000
 
 
-async def _fetch_url_content(url: str) -> str:
+async def _fetch_url_content(url: str) -> _FetchResult:
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     }
     async with httpx.AsyncClient(follow_redirects=True, timeout=30.0, headers=headers) as client:
         response = await client.get(url)
         response.raise_for_status()
-        text = _strip_html(response.text)
-        words = text.split()
-        if len(words) > MAX_CONTENT_WORDS:
-            text = " ".join(words[:MAX_CONTENT_WORDS])
-        return text
+
+    extracted = trafilatura.bare_extraction(
+        response.text, url=url, with_metadata=True
+    )
+
+    if extracted is None:
+        return _FetchResult(text="", hero_image_url=None)
+
+    text = extracted.text or ""
+    hero_image_url = extracted.image or None
+
+    words = text.split()
+    if len(words) > MAX_CONTENT_WORDS:
+        text = " ".join(words[:MAX_CONTENT_WORDS])
+
+    return _FetchResult(text=text, hero_image_url=hero_image_url)
 
 
 def _generate_card_html(
     signal: Signal,
     entities: list,
     relationships: list,
+    entity_id_to_name: dict[str, str] | None = None,
 ) -> str:
     card = signal.card
     if card is None:
@@ -84,6 +96,41 @@ def _generate_card_html(
       <span class="{color_class}">{direction}</span>
       ({card.sentiment.confidence:.0%} conf)
     </div>"""
+
+    subtitle_html = ""
+    if card.subtitle:
+        subtitle_html = f'\n    <h2 class="subtitle">{card.subtitle}</h2>'
+
+    hero_image_html = ""
+    if card.hero_image:
+        hero_image_html = f"""
+  <div class="hero-image">
+    <img src="{card.hero_image}" alt="{card.title}" />
+  </div>"""
+
+    shared_by_html = ""
+    if card.shared_by:
+        shared_by_html = f'<span>Shared by: {card.shared_by}</span>'
+
+    related_signals_list = card.related_signals or []
+    related_signals_html = ""
+    if related_signals_list:
+        items = "\n".join(
+            f"""      <div class="related-signal">
+        <span class="related-title">{rs.title}</span>
+        <span class="related-rel">{rs.relationship_type}</span>
+        <span class="related-strength">{rs.strength:.1f}</span>
+        <span class="related-entities">{', '.join(rs.shared_entities) if rs.shared_entities else ''}</span>
+      </div>"""
+            for rs in related_signals_list
+        )
+        related_signals_html = f"""
+  <div class="related-section">
+    <div class="section-label">Related Signals ({len(related_signals_list)})</div>
+    <div class="related-list">
+{items}
+    </div>
+  </div>"""
 
     strength_pct = int((card.signal_strength or 0) * 100)
     maturity = card.maturity or "Unknown"
@@ -123,12 +170,13 @@ def _generate_card_html(
         for e in entities
     )
 
+    names = entity_id_to_name or {}
     relationships_html = "\n".join(
         f"""      <div class="rel-row">
-        {r.source_entity_name if hasattr(r, 'source_entity_name') else 'Unknown'}
+        {names.get(r.source_entity_id, r.source_entity_id)}
         <span class="rel-arrow">&rarr;</span>
         <span class="rel-type">{r.relationship_type}</span>
-        {r.target_entity_name if hasattr(r, 'target_entity_name') else 'Unknown'}
+        {names.get(r.target_entity_id, r.target_entity_id)}
         <span class="rel-strength">{r.strength:.1f}</span>
       </div>"""
         for r in relationships
@@ -148,7 +196,10 @@ def _generate_card_html(
   .card-header .source {{ font-size: 0.75rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }}
   .card-header .source a {{ color: #58a6ff; text-decoration: none; }}
   .card-header h1 {{ font-size: 1.35rem; font-weight: 600; line-height: 1.35; color: #f0f6fc; }}
+  .card-header .subtitle {{ font-size: 0.95rem; font-weight: 400; color: #8b949e; margin-top: 0.3rem; }}
   .card-header .date {{ font-size: 0.8rem; color: #8b949e; margin-top: 0.4rem; }}
+  .hero-image {{ width: 100%; max-height: 320px; overflow: hidden; border-bottom: 1px solid #30363d; }}
+  .hero-image img {{ width: 100%; height: auto; object-fit: cover; display: block; }}
   .card-meta {{ display: flex; gap: 1rem; padding: 0.75rem 1.5rem; border-bottom: 1px solid #30363d; flex-wrap: wrap; }}
   .meta-badge {{ display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: #8b949e; }}
   .meta-badge .dot {{ width: 8px; height: 8px; border-radius: 50%; }}
@@ -187,6 +238,13 @@ def _generate_card_html(
   .sentiment-positive {{ color: #3fb950; }}
   .sentiment-negative {{ color: #f85149; }}
   .sentiment-indicator {{ display: inline-flex; align-items: center; gap: 0.25rem; }}
+  .related-section {{ padding: 1rem 1.5rem 1.25rem; border-top: 1px solid #30363d; }}
+  .related-list {{ margin-top: 0.5rem; }}
+  .related-signal {{ display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; padding: 0.35rem 0; color: #c9d1d9; }}
+  .related-title {{ flex: 1; }}
+  .related-rel {{ font-size: 0.65rem; text-transform: uppercase; color: #8b949e; background: #21262d; padding: 0.1rem 0.4rem; border-radius: 3px; }}
+  .related-strength {{ font-size: 0.7rem; color: #484f58; }}
+  .related-entities {{ font-size: 0.7rem; color: #58a6ff; }}
 </style>
 </head>
 <body>
@@ -196,9 +254,9 @@ def _generate_card_html(
     <div class="source">
       <a href="{card.source_url}">{card.source_domain}</a>
     </div>
-    <h1>{card.title}</h1>
+    <h1>{card.title}</h1>{subtitle_html}
     <div class="date">{card.date or ''}</div>
-  </div>
+  </div>{hero_image_html}
 
   <div class="card-meta">
     <div class="meta-badge">
@@ -249,8 +307,10 @@ def _generate_card_html(
     </div>
   </div>
 
+{related_signals_html}
   <div class="card-footer">
     <span>Signal ID: {signal.id}</span>
+    {shared_by_html}
     <span>Status: {signal.processing_status.value}</span>
   </div>
 </div>
@@ -259,7 +319,12 @@ def _generate_card_html(
 </html>"""
 
 
-def _print_card_summary(signal: Signal, entities: list, relationships: list) -> None:
+def _print_card_summary(
+    signal: Signal,
+    entities: list,
+    relationships: list,
+    entity_id_to_name: dict[str, str] | None = None,
+) -> None:
     card = signal.card
     print("\n" + "=" * 70)
     print("E2E PIPELINE RESULT")
@@ -275,6 +340,10 @@ def _print_card_summary(signal: Signal, entities: list, relationships: list) -> 
             print(f"Subtitle:   {card.subtitle}")
         print(f"Source:     {card.source_domain}")
         print(f"Date:       {card.date or 'N/A'}")
+        if card.hero_image:
+            print(f"Hero Image: {card.hero_image}")
+        if card.shared_by:
+            print(f"Shared By:  {card.shared_by}")
         print(f"Strength:   {card.signal_strength or 'N/A'}")
         print(f"Maturity:   {card.maturity or 'N/A'}")
         print(f"Horizon:    {card.signal_horizon_type or 'N/A'}")
@@ -286,16 +355,23 @@ def _print_card_summary(signal: Signal, entities: list, relationships: list) -> 
         print(f"Description:\n  {card.description or 'N/A'}")
         print("-" * 70)
         print(f"Implications:\n  {card.implications or 'N/A'}")
+        if card.related_signals:
+            print("-" * 70)
+            print(f"Related Signals ({len(card.related_signals)}):")
+            for rs in card.related_signals:
+                shared = f" [{', '.join(rs.shared_entities)}]" if rs.shared_entities else ""
+                print(f"  {rs.title} --[{rs.relationship_type}]--> {rs.strength:.1f}{shared}")
 
     print("-" * 70)
     print(f"Entities ({len(entities)}):")
     for e in entities:
         print(f"  [{e.type}] {e.name}")
 
+    names = entity_id_to_name or {}
     print(f"Relationships ({len(relationships)}):")
     for r in relationships:
-        src = r.source_entity_name if hasattr(r, "source_entity_name") else "?"
-        tgt = r.target_entity_name if hasattr(r, "target_entity_name") else "?"
+        src = names.get(r.source_entity_id, r.source_entity_id)
+        tgt = names.get(r.target_entity_id, r.target_entity_id)
         print(f"  {src} --[{r.relationship_type}]--> {tgt} ({r.strength:.1f})")
 
     print("=" * 70 + "\n")
@@ -324,21 +400,22 @@ async def test_url_through_full_pipeline(
         url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
 
         print(f"\n--- Fetching content from {url} ---")
-        content = await _fetch_url_content(url)
-        assert len(content) > 100, f"Content too short ({len(content)} chars)"
+        fetch_result = await _fetch_url_content(url)
+        assert len(fetch_result.text) > 100, f"Content too short ({len(fetch_result.text)} chars)"
 
         domain = urlparse(url).netloc
-        word_count = len(content.split())
-        token_count = _count_tokens(content)
-        fingerprint = _content_fingerprint(content)
+        word_count = len(fetch_result.text.split())
+        token_count = _count_tokens(fetch_result.text)
+        fingerprint = _content_fingerprint(fetch_result.text)
 
         signal = Signal(
             url=url,
             domain=domain,
-            raw_markdown=content,
+            raw_markdown=fetch_result.text,
             raw_word_count=word_count,
             raw_token_count=token_count,
             content_fingerprint=fingerprint,
+            hero_image_url=fetch_result.hero_image_url,
             processing_status=ProcessingStatus.EXTRACTED,
         )
 
@@ -357,7 +434,7 @@ async def test_url_through_full_pipeline(
             llm_client=llm_client, model=e2e_settings.llm.default_model
         )
         relationship_extractor = LLMRelationshipExtractor(
-            llm_client=llm_client, model=e2e_settings.llm.default_model
+            llm_client=llm_client, model=e2e_settings.llm.relationship_model
         )
 
         structuring_service = StructuringService(
@@ -379,11 +456,22 @@ async def test_url_through_full_pipeline(
             llm_client=llm_client,
             entity_repo=entity_repo,
             relationship_repo=relationship_repo,
+            model=e2e_settings.llm.implications_model,
+        )
+
+        class _NoOpFetcher:
+            async def fetch(self, url: str) -> FetchedContent:
+                raise RuntimeError("e2e test starts at EXTRACTED; fetch should not be called")
+
+        content_fetching_service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=_NoOpFetcher(),  # type: ignore[arg-type]
         )
 
         dispatcher = create_pipeline_dispatcher(
             signal_repo=signal_repo,
             dead_letter_repo=dead_letter_repo,
+            content_fetching_service=content_fetching_service,
             structuring_service=structuring_service,
             entity_service=entity_service,
             graph_service=graph_service,
@@ -427,6 +515,8 @@ async def test_url_through_full_pipeline(
             entities = await entity_repo.get_by_ids(final_signal.entity_ids)
             entity_ids_created.extend(final_signal.entity_ids)
 
+        entity_id_to_name = {e.id: e.name for e in entities if e.id}
+
         all_relationships = []
         for eid in final_signal.entity_ids:
             rels = await relationship_repo.find_by_entity(eid)
@@ -438,11 +528,11 @@ async def test_url_through_full_pipeline(
                 ):
                     all_relationships.append(r)
 
-        _print_card_summary(final_signal, entities, all_relationships)
+        _print_card_summary(final_signal, entities, all_relationships, entity_id_to_name)
 
         E2E_OUTPUT_DIR.mkdir(exist_ok=True)
         html_path = E2E_OUTPUT_DIR / f"signal-card-{signal_id[:8]}.html"
-        html_content = _generate_card_html(final_signal, entities, all_relationships)
+        html_content = _generate_card_html(final_signal, entities, all_relationships, entity_id_to_name)
         html_path.write_text(html_content)
         print(f"--- HTML card written to {html_path} ---")
 

@@ -44,7 +44,7 @@ Each stage is a self-contained service that reads a signal, persists results, an
 
 | Stage | Service | What it does | Output |
 |-------|---------|-------------|--------|
-| **Content Fetching** | `ContentFetchingService` | Fetches URL, extracts clean text via httpx + trafilatura | Raw markdown, word count, token count |
+| **Content Fetching** | `ContentFetchingService` | Fetches URL, extracts clean text + OG metadata via httpx + trafilatura | Raw markdown, word count, token count, hero image URL |
 | **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment |
 | **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities from text | Entities (PERSON, ORG, TECH, CONCEPT, etc.) |
 | **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities | Relationships (CREATED, USES, COMPETES_WITH, etc.) |
@@ -174,8 +174,9 @@ All settings are driven by environment variables with sensible defaults.
 | `LLM_ANTHROPIC_API_KEY` | | Anthropic API key |
 | `LLM_GOOGLE_API_KEY` | | Google AI API key (Gemini) |
 | `LLM_OPENAI_API_KEY` | | OpenAI API key |
-| `LLM_DEFAULT_MODEL` | `anthropic/claude-3-haiku-20240307` | Model for structuring + extraction |
-| `LLM_IMPLICATIONS_MODEL` | `anthropic/claude-sonnet-4-20250514` | Model for implications enrichment |
+| `LLM_DEFAULT_MODEL` | `anthropic/claude-haiku-4-5-20251001` | Model for structuring + entity extraction |
+| `LLM_RELATIONSHIP_MODEL` | `anthropic/claude-sonnet-4-6` | Model for relationship extraction |
+| `LLM_IMPLICATIONS_MODEL` | `anthropic/claude-sonnet-4-6` | Model for implications enrichment |
 | `LLM_LONG_CONTEXT_MODEL` | `gemini/gemini-2.5-flash` | Model for articles >50K tokens |
 | `WORKER_POLL_INTERVAL_SECONDS` | `2.0` | Worker polling frequency |
 | `WORKER_MAX_RETRIES` | `4` | Max retries before permanent failure |
@@ -219,13 +220,13 @@ stateDiagram-v2
 Terminal states: `IMPLICATIONS_ENRICHED`, `FAILED`, `DEDUPLICATED`.
 
 A completed signal carries:
-- **SignalCard**: title, description, topics, sentiment, signal strength, maturity, implications
+- **SignalCard**: title, description, topics, sentiment, signal strength, maturity, implications, hero image
 - **Entities**: named entities (people, orgs, tech, locations, etc.) stored as graph nodes
 - **Relationships**: typed edges between entities (CREATED, USES, COMPETES_WITH, etc.)
 
 ## Design decisions
 
 - **Protocol-based repositories**: All data access goes through Python `Protocol` interfaces. In-memory fakes in tests, Neo4j implementations in production.
-- **LiteLLM for multi-model support**: Single client abstraction over Anthropic, OpenAI, and Google models. Model selection is per-stage based on context size and task complexity.
+- **LiteLLM for multi-model support**: Single client abstraction over Anthropic, OpenAI, and Google models. Model selection is per-stage based on task complexity: Haiku 4.5 for entity extraction and structuring, Sonnet 4.6 for relationship extraction and implications, Gemini Flash for long-context articles.
 - **Status machine pipeline**: Each stage is a pure status transition. The worker polls for actionable signals and dispatches them. No message queue needed at current scale.
 - **Dead letter queue**: Failed signals get retried with exponential backoff. After max retries, they stay in the DLQ for manual review.

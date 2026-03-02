@@ -10,8 +10,8 @@ from src.repositories.protocols import LLMClient, SignalRepository
 SHORT_TOKEN_THRESHOLD = 4_000
 MEDIUM_TOKEN_THRESHOLD = 50_000
 
-SHORT_MODEL = "anthropic/claude-3-haiku-20240307"
-MEDIUM_MODEL = "anthropic/claude-3-haiku-20240307"
+SHORT_MODEL = "anthropic/claude-haiku-4-5-20251001"
+MEDIUM_MODEL = "anthropic/claude-haiku-4-5-20251001"
 LONG_MODEL = "gemini/gemini-2.5-flash"
 
 
@@ -51,6 +51,7 @@ def _parse_card_from_response(
         subtitle=response_json.get("subtitle"),
         source_domain=signal.domain,
         source_url=signal.url,
+        hero_image=signal.hero_image_url,
         date=response_json.get("date"),
         topics=response_json.get("topics", []),
         sentiment=sentiment,

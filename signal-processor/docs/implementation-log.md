@@ -167,7 +167,9 @@ Minor fixes needed to make everything work together:
 | Polling worker (no message queue) | Simpler operational model. A message queue can be added later when scale demands it. |
 | Card stored as JSON string in Neo4j | Avoids complex nested node structures. The card is read/written as a unit. |
 | Content fingerprint = SHA256(URL)[:16] | Simple deduplication. Content-based fingerprinting can be added when needed. |
-| Implications use a stronger model | Strategic analysis benefits from Claude Sonnet 4's reasoning capability. |
+| Implications use a stronger model | Strategic analysis benefits from Claude Sonnet 4.6's reasoning capability. |
+| Tiered model routing | Haiku 4.5 for mechanical tasks (NER, structuring), Sonnet 4.6 for semantic tasks (relationships, implications). Cost-effective without sacrificing quality. |
+| `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata (image, title, date). `extract()` discards all metadata. |
 
 ---
 
@@ -205,6 +207,26 @@ All LLM prompts extracted from inline strings to file-based templates. Prompts c
 - [x] Extracted entity extraction prompt to `prompts/entity_extraction/`
 - [x] Extracted graph linking prompt to `prompts/graph_linking/`
 - [x] All 4 pipeline services and 2 LLM extractors updated to use `load_prompt()`
+
+### Hero Image Extraction ✅
+
+Content fetcher now extracts OG hero images via `trafilatura.bare_extraction()`.
+
+- [x] Switched `HttpxContentFetcher` from `trafilatura.extract()` to `bare_extraction(with_metadata=True)`
+- [x] Added `hero_image_url` to `FetchedContent`, `Signal` model, and `SignalRepository.save_content()`
+- [x] Neo4j signal repo stores and retrieves `hero_image_url`
+- [x] `StructuringService` maps `signal.hero_image_url` → `SignalCard.hero_image`
+- [x] E2E test extracts and displays hero image in HTML card output
+
+### Model Upgrade: Haiku 4.5 + Sonnet 4.6 ✅
+
+Upgraded from deprecated Claude 3 Haiku (March 2024) to current models. Relationship quality dramatically improved.
+
+- [x] Entity extraction + structuring: `anthropic/claude-haiku-4-5-20251001`
+- [x] Relationship extraction: `anthropic/claude-sonnet-4-6` (via new `settings.llm.relationship_model`)
+- [x] Implications enrichment: `anthropic/claude-sonnet-4-6` (via `settings.llm.implications_model`)
+- [x] `ImplicationsEnrichmentService` now accepts `model` param (was hardcoded constant)
+- [x] Long context fallback: `gemini/gemini-2.5-flash` (unchanged)
 
 ### Priority 4: Relationship Discovery (Stage 5)
 
@@ -245,4 +267,4 @@ Hierarchical Leiden clustering over the entity graph, plus community reports sum
 - [ ] DLQ sweep: `dlq_sweep_interval_seconds` configured but no sweep loop in the worker
 - [ ] Verification stage: sampled LLM verification of entity extraction quality
 - [ ] Monitoring / structured logging improvements via structlog
-- [ ] SignalCard missing fields: `hero_image`, `author`, `content_type`
+- [ ] SignalCard missing fields: `author`, `content_type`

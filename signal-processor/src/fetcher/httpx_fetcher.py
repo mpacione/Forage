@@ -16,10 +16,22 @@ class HttpxContentFetcher:
             response = await client.get(url)
             response.raise_for_status()
 
-        text = trafilatura.extract(response.text) or ""
+        extracted = trafilatura.bare_extraction(
+            response.text, url=url, with_metadata=True
+        )
+
+        if extracted is None:
+            return FetchedContent(
+                markdown="", word_count=0, token_count=0, hero_image_url=None
+            )
+
+        text = extracted.text or ""
+        image_url = extracted.image or None
 
         if not text:
-            return FetchedContent(markdown="", word_count=0, token_count=0)
+            return FetchedContent(
+                markdown="", word_count=0, token_count=0, hero_image_url=image_url
+            )
 
         word_count = len(text.split())
         token_count = len(self._encoding.encode(text))
@@ -28,4 +40,5 @@ class HttpxContentFetcher:
             markdown=text,
             word_count=word_count,
             token_count=token_count,
+            hero_image_url=image_url,
         )

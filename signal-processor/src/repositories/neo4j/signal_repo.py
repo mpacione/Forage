@@ -38,6 +38,7 @@ class Neo4jSignalRepository:
             failure_message: $failure_message,
             alternate_urls: $alternate_urls,
             entity_ids: $entity_ids,
+            hero_image_url: $hero_image_url,
             card: $card,
             extracted_at: $extracted_at,
             structured_at: $structured_at,
@@ -59,6 +60,7 @@ class Neo4jSignalRepository:
             "failure_message": signal.failure_message,
             "alternate_urls": json.dumps(signal.alternate_urls),
             "entity_ids": json.dumps(signal.entity_ids),
+            "hero_image_url": signal.hero_image_url,
             "card": card_json,
             "extracted_at": signal.extracted_at.isoformat(),
             "structured_at": signal.structured_at.isoformat() if signal.structured_at else None,
@@ -122,12 +124,14 @@ class Neo4jSignalRepository:
         raw_markdown: str,
         raw_word_count: int,
         raw_token_count: int,
+        hero_image_url: str | None = None,
     ) -> None:
         query = """
         MATCH (s:Signal {id: $id})
         SET s.raw_markdown = $raw_markdown,
             s.raw_word_count = $raw_word_count,
-            s.raw_token_count = $raw_token_count
+            s.raw_token_count = $raw_token_count,
+            s.hero_image_url = $hero_image_url
         """
         async with self._driver.session() as session:
             await session.run(query, {
@@ -135,6 +139,7 @@ class Neo4jSignalRepository:
                 "raw_markdown": raw_markdown,
                 "raw_word_count": raw_word_count,
                 "raw_token_count": raw_token_count,
+                "hero_image_url": hero_image_url,
             })
 
     async def save_entity_ids(
@@ -255,6 +260,7 @@ class Neo4jSignalRepository:
             failure_message=node.get("failure_message"),
             alternate_urls=json.loads(node.get("alternate_urls", "[]")),
             entity_ids=json.loads(node.get("entity_ids", "[]")),
+            hero_image_url=node.get("hero_image_url"),
             card=card,
             extracted_at=extracted_at,
             structured_at=structured_at,
