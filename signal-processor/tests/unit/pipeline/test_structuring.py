@@ -1,0 +1,348 @@
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from src.models.signal import ProcessingStatus
+from src.pipeline.structuring.service import StructuringService
+from src.repositories.protocols import LLMResponse
+from tests.conftest import (
+    FakeLLMClient,
+    InMemorySignalRepository,
+    make_signal,
+)
+
+
+def _valid_llm_response() -> dict:
+    return {
+        "title": "GPT-5 Announced with Breakthrough Reasoning",
+        "subtitle": "OpenAI reveals next-generation model",
+        "description": "OpenAI announced GPT-5 with significant advances in reasoning.",
+        "implications": "This could reshape the competitive landscape for AI assistants.",
+        "topics": ["artificial_intelligence", "large_language_models", "openai"],
+        "sentiment": {"polarity": 0.6, "confidence": 0.85},
+        "signal_strength": 0.8,
+        "maturity": "early_market",
+        "signal_horizon_type": "emerging_pattern",
+        "effective_freshness": 0.9,
+        "date": "2026-02-28",
+    }
+
+
+class DefaultResponseLLMClient(FakeLLMClient):
+    def __init__(self, response_json: dict | None = None) -> None:
+        content = json.dumps(response_json or _valid_llm_response())
+        self._default_response = LLMResponse(content=content, model="test-model")
+        super().__init__()
+
+    async def complete(
+        self,
+        model: str,
+        messages: list[dict],
+        response_format: type | None = None,
+    ) -> LLMResponse:
+        self.calls.append({"model": model, "messages": messages})
+        return self._default_response
+
+
+@pytest.fixture
+def signal_repo() -> InMemorySignalRepository:
+    return InMemorySignalRepository()
+
+
+@pytest.fixture
+def llm_client() -> DefaultResponseLLMClient:
+    return DefaultResponseLLMClient()
+
+
+@pytest.fixture
+def service(
+    signal_repo: InMemorySignalRepository,
+    llm_client: DefaultResponseLLMClient,
+) -> StructuringService:
+    return StructuringService(
+        signal_repo=signal_repo,
+        llm_client=llm_client,
+    )
+
+
+class TestStructuringSuccess:
+    async def test_updates_signal_status_to_structured(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.STRUCTURED
+
+    async def test_populates_signal_card_title(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.title == "GPT-5 Announced with Breakthrough Reasoning"
+
+    async def test_populates_signal_card_description(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.description == "OpenAI announced GPT-5 with significant advances in reasoning."
+
+    async def test_populates_signal_card_topics(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.topics == ["artificial_intelligence", "large_language_models", "openai"]
+
+    async def test_populates_signal_card_sentiment(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.sentiment is not None
+        assert updated.card.sentiment.polarity == 0.6
+        assert updated.card.sentiment.confidence == 0.85
+
+    async def test_populates_signal_card_signal_strength(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.signal_strength == 0.8
+
+    async def test_populates_source_domain_from_signal(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "domain": "techcrunch.com",
+            "url": "https://techcrunch.com/2026/02/28/gpt-5",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.source_domain == "techcrunch.com"
+        assert updated.card.source_url == "https://techcrunch.com/2026/02/28/gpt-5"
+
+    async def test_records_structured_at_timestamp(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+        before = datetime.now(UTC)
+
+        await service.process(signal)
+
+        after = datetime.now(UTC)
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.structured_at is not None
+        assert before <= updated.structured_at <= after
+
+
+class TestStructuringLLMInteraction:
+    async def test_sends_raw_markdown_to_llm(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+        llm_client: DefaultResponseLLMClient,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "raw_markdown": "# Breaking News\n\nGPT-5 has been announced.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        messages = llm_client.calls[0]["messages"]
+        user_message = next(m for m in messages if m["role"] == "user")
+        assert "# Breaking News" in user_message["content"]
+        assert "GPT-5 has been announced" in user_message["content"]
+
+    async def test_includes_system_prompt(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+        llm_client: DefaultResponseLLMClient,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        messages = llm_client.calls[0]["messages"]
+        system_message = next(m for m in messages if m["role"] == "system")
+        assert "signal" in system_message["content"].lower() or "structur" in system_message["content"].lower()
+
+
+class TestStructuringContentRouting:
+    async def test_routes_short_content_to_small_model(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        llm_client = DefaultResponseLLMClient()
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "raw_token_count": 2000,
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        model_used = llm_client.calls[0]["model"]
+        assert "haiku" in model_used.lower() or "flash" in model_used.lower()
+
+    async def test_routes_long_content_to_large_context_model(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        llm_client = DefaultResponseLLMClient()
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "raw_token_count": 100_000,
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        model_used = llm_client.calls[0]["model"]
+        assert "flash" in model_used.lower() or "gemini" in model_used.lower()
+
+
+class TestStructuringErrorHandling:
+    async def test_raises_on_invalid_json_from_llm(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        llm_client = DefaultResponseLLMClient()
+        llm_client._default_response = LLMResponse(content="not valid json {{{", model="test-model")
+
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        with pytest.raises((json.JSONDecodeError, ValueError)):
+            await service.process(signal)
+
+    async def test_raises_on_missing_required_title(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response_without_title = _valid_llm_response()
+        del response_without_title["title"]
+        llm_client = DefaultResponseLLMClient(response_json=response_without_title)
+
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        with pytest.raises((KeyError, ValueError)):
+            await service.process(signal)
+
+    async def test_handles_optional_fields_as_none(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        minimal_response = {
+            "title": "Minimal Article",
+        }
+        llm_client = DefaultResponseLLMClient(response_json=minimal_response)
+
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.title == "Minimal Article"
+        assert updated.card.subtitle is None
+        assert updated.card.sentiment is None
+        assert updated.card.signal_strength is None
