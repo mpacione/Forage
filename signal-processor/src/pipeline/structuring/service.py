@@ -89,7 +89,7 @@ class StructuringService:
 
         response_data = extract_json(response.content)
 
-        if response_data is None or not response_data.get("title"):
+        if response_data is None or not (response_data.get("title") or "").strip():
             raise ValueError("LLM response missing required 'title' field")
 
         card = _parse_card_from_response(response_data, signal)
