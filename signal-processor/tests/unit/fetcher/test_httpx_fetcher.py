@@ -35,8 +35,9 @@ EXTRACTED_TEXT = (
 def _make_document(
     text: str | None = EXTRACTED_TEXT,
     image: str | None = None,
+    author: str | None = None,
 ) -> Document:
-    return Document(text=text, image=image)
+    return Document(text=text, image=image, author=author)
 
 
 def _make_httpx_mock(html: str = SAMPLE_HTML) -> tuple[AsyncMock, AsyncMock]:
@@ -130,6 +131,34 @@ class TestHttpxContentFetcherHeroImage:
             result = await fetcher.fetch("https://example.com/article")
 
         assert result.hero_image_url is None
+
+
+class TestHttpxContentFetcherAuthor:
+    async def test_returns_author_from_trafilatura_metadata(self) -> None:
+        fetcher = HttpxContentFetcher()
+        mock_client, _ = _make_httpx_mock()
+        doc = _make_document(author="Jane Doe")
+
+        with (
+            patch("src.fetcher.httpx_fetcher.httpx.AsyncClient", return_value=mock_client),
+            patch("src.fetcher.httpx_fetcher.trafilatura.bare_extraction", return_value=doc),
+        ):
+            result = await fetcher.fetch("https://example.com/article")
+
+        assert result.author == "Jane Doe"
+
+    async def test_returns_none_author_when_not_in_metadata(self) -> None:
+        fetcher = HttpxContentFetcher()
+        mock_client, _ = _make_httpx_mock()
+        doc = _make_document(author=None)
+
+        with (
+            patch("src.fetcher.httpx_fetcher.httpx.AsyncClient", return_value=mock_client),
+            patch("src.fetcher.httpx_fetcher.trafilatura.bare_extraction", return_value=doc),
+        ):
+            result = await fetcher.fetch("https://example.com/article")
+
+        assert result.author is None
 
 
 class TestHttpxContentFetcherRedirects:

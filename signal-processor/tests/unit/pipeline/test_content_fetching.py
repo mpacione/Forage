@@ -232,3 +232,64 @@ class TestContentFetchingHeroImage:
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.hero_image_url is None
+
+
+class TestContentFetchingAuthor:
+    async def test_saves_author_from_fetched_content(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        content_with_author = FetchedContent(
+            markdown="# Article\n\nContent here.",
+            word_count=3,
+            token_count=5,
+            author="Jane Doe",
+        )
+        fetcher = FakeContentFetcher(content=content_with_author)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.author == "Jane Doe"
+
+    async def test_saves_none_author_when_not_present(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        content_without_author = FetchedContent(
+            markdown="# Article\n\nContent here.",
+            word_count=3,
+            token_count=5,
+        )
+        fetcher = FakeContentFetcher(content=content_without_author)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.author is None

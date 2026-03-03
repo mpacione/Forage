@@ -107,6 +107,7 @@ class InMemorySignalRepository:
         raw_word_count: int,
         raw_token_count: int,
         hero_image_url: str | None = None,
+        author: str | None = None,
     ) -> None:
         signal = self._signals.get(signal_id)
         if signal is not None:
@@ -114,6 +115,7 @@ class InMemorySignalRepository:
             signal.raw_word_count = raw_word_count
             signal.raw_token_count = raw_token_count
             signal.hero_image_url = hero_image_url
+            signal.author = author
 
     async def save_entity_ids(
         self, signal_id: str, entity_ids: list[str]

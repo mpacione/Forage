@@ -28,6 +28,8 @@ def _valid_llm_response() -> dict:
         "signal_horizon_type": "emerging_pattern",
         "effective_freshness": 0.9,
         "date": "2026-02-28",
+        "author": "Sam Altman",
+        "content_type": "news_article",
     }
 
 
@@ -383,3 +385,75 @@ class TestStructuringHeroImage:
         assert updated is not None
         assert updated.card is not None
         assert updated.card.hero_image is None
+
+
+class TestStructuringAuthorAndContentType:
+    async def test_populates_content_type_from_llm_response(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.content_type == "news_article"
+
+    async def test_populates_author_from_llm_when_signal_has_no_author(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.author == "Sam Altman"
+
+    async def test_prefers_trafilatura_author_over_llm_author(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "author": "Jane Doe",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.author == "Jane Doe"
+
+    async def test_content_type_defaults_to_none_when_not_in_response(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        minimal_response = {"title": "Minimal Article"}
+        llm_client = DefaultResponseLLMClient(response_json=minimal_response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.content_type is None
+        assert updated.card.author is None

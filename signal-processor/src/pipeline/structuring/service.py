@@ -46,6 +46,8 @@ def _parse_card_from_response(
             confidence=sentiment_data["confidence"],
         )
 
+    resolved_author = signal.author or response_json.get("author")
+
     return SignalCard(
         title=title,
         subtitle=response_json.get("subtitle"),
@@ -61,6 +63,8 @@ def _parse_card_from_response(
         effective_freshness=response_json.get("effective_freshness"),
         description=response_json.get("description"),
         implications=response_json.get("implications"),
+        author=resolved_author,
+        content_type=response_json.get("content_type"),
     )
 
 

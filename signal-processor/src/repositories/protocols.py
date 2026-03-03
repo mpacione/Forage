@@ -14,6 +14,7 @@ class FetchedContent:
     word_count: int
     token_count: int
     hero_image_url: str | None = None
+    author: str | None = None
 
 
 class SignalFilters:
@@ -70,6 +71,7 @@ class SignalRepository(Protocol):
         raw_word_count: int,
         raw_token_count: int,
         hero_image_url: str | None = None,
+        author: str | None = None,
     ) -> None: ...
 
     async def save_entity_ids(

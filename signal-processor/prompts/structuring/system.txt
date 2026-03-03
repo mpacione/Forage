@@ -12,7 +12,9 @@ Output ONLY valid JSON matching this schema:
   "maturity": string | null,
   "signal_horizon_type": string | null,
   "effective_freshness": float(0..1) | null,
-  "date": string | null (publication date if found)
+  "date": string | null (publication date if found),
+  "author": string | null (article author if identifiable),
+  "content_type": string | null (one of: "news_article", "research_paper", "blog_post", "press_release", "opinion_piece", "report", "interview", "analysis")
 }}
 
 If you cannot determine a field from the content, set it to null. Do NOT guess or hallucinate. Output ONLY valid JSON.

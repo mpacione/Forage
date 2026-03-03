@@ -49,6 +49,14 @@ class TestSignalCreation:
                 raw_token_count=2,
             )  # type: ignore[call-arg]
 
+    def test_signal_defaults_author_to_none(self) -> None:
+        signal = make_signal()
+        assert signal.author is None
+
+    def test_signal_accepts_author(self) -> None:
+        signal = make_signal({"author": "Jane Doe"})
+        assert signal.author == "Jane Doe"
+
     def test_signal_can_be_created_with_overrides(self) -> None:
         signal = make_signal({
             "url": "https://custom.com/article",
@@ -100,6 +108,26 @@ class TestSignalCard:
         assert card.signal_horizon_type is None
         assert card.effective_freshness is None
         assert card.related_signals is None
+        assert card.author is None
+        assert card.content_type is None
+
+    def test_card_accepts_author(self) -> None:
+        card = SignalCard(
+            title="Test",
+            source_domain="example.com",
+            source_url="https://example.com",
+            author="Jane Doe",
+        )
+        assert card.author == "Jane Doe"
+
+    def test_card_accepts_content_type(self) -> None:
+        card = SignalCard(
+            title="Test",
+            source_domain="example.com",
+            source_url="https://example.com",
+            content_type="research_paper",
+        )
+        assert card.content_type == "research_paper"
 
     def test_card_defaults_topics_to_empty_list(self) -> None:
         card = SignalCard(

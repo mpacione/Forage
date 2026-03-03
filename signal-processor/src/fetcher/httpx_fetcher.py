@@ -27,10 +27,11 @@ class HttpxContentFetcher:
 
         text = extracted.text or ""
         image_url = extracted.image or None
+        author = extracted.author or None
 
         if not text:
             return FetchedContent(
-                markdown="", word_count=0, token_count=0, hero_image_url=image_url
+                markdown="", word_count=0, token_count=0, hero_image_url=image_url, author=author
             )
 
         word_count = len(text.split())
@@ -41,4 +42,5 @@ class HttpxContentFetcher:
             word_count=word_count,
             token_count=token_count,
             hero_image_url=image_url,
+            author=author,
         )

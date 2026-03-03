@@ -121,6 +121,8 @@ class SignalCard(BaseModel):
     effective_freshness: float | None = None
     description: str | None = None
     implications: str | None = None
+    author: str | None = None
+    content_type: str | None = None
     shared_by: str | None = None
     related_signals: list[RelatedSignalSummary] | None = None
 
@@ -134,6 +136,7 @@ class Signal(BaseModel):
     raw_token_count: int
     content_fingerprint: str
     hero_image_url: str | None = None
+    author: str | None = None
     source_type: str = "user_submitted"
     processing_status: ProcessingStatus = ProcessingStatus.EXTRACTED
     failure_stage: str | None = None
