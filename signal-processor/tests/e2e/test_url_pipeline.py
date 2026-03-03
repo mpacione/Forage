@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import os
-from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
-import httpx
 import pytest
-import tiktoken
-import trafilatura
 
 from src.config.settings import Settings
+from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
@@ -25,55 +22,28 @@ from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
-from src.repositories.protocols import FetchedContent
 from src.worker.main import create_pipeline_dispatcher
 
-DEFAULT_TEST_URL = "https://en.wikipedia.org/wiki/Artificial_intelligence"
+DEFAULT_TEST_URL = "https://theconversation.com/personalized-cancer-treatments-based-on-testing-drugs-quickly-leads-to-faster-treatment-better-outcomes-221469"
 
 E2E_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output"
 
 
-@dataclass
-class _FetchResult:
-    text: str
-    hero_image_url: str | None
+SMOKE_TEST_URLS = [
+    ("github", "https://github.com/kamranahmedse/developer-roadmap"),
+]
 
 
-def _count_tokens(text: str) -> int:
-    enc = tiktoken.get_encoding("cl100k_base")
-    return len(enc.encode(text))
+def _content_fingerprint(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()[:16]
 
 
-def _content_fingerprint(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-MAX_CONTENT_WORDS = 3000
-
-
-async def _fetch_url_content(url: str) -> _FetchResult:
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    }
-    async with httpx.AsyncClient(follow_redirects=True, timeout=30.0, headers=headers) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-
-    extracted = trafilatura.bare_extraction(
-        response.text, url=url, with_metadata=True
-    )
-
-    if extracted is None:
-        return _FetchResult(text="", hero_image_url=None)
-
-    text = extracted.text or ""
-    hero_image_url = extracted.image or None
-
-    words = text.split()
-    if len(words) > MAX_CONTENT_WORDS:
-        text = " ".join(words[:MAX_CONTENT_WORDS])
-
-    return _FetchResult(text=text, hero_image_url=hero_image_url)
+def _extract_domain(url: str) -> str:
+    parsed = urlparse(url)
+    netloc = parsed.netloc.lower()
+    if netloc.startswith("www."):
+        netloc = netloc[4:]
+    return netloc
 
 
 def _generate_card_html(
@@ -107,6 +77,18 @@ def _generate_card_html(
   <div class="hero-image">
     <img src="{card.hero_image}" alt="{card.title}" />
   </div>"""
+
+    author_html = ""
+    if card.author:
+        author_html = f'\n    <div class="date">By {card.author}</div>'
+
+    content_type_html = ""
+    if card.content_type:
+        content_type_html = f"""
+    <div class="meta-badge">
+      <span class="dot dot-blue"></span>
+      Type: {card.content_type.replace('_', ' ').title()}
+    </div>"""
 
     shared_by_html = ""
     if card.shared_by:
@@ -254,7 +236,7 @@ def _generate_card_html(
     <div class="source">
       <a href="{card.source_url}">{card.source_domain}</a>
     </div>
-    <h1>{card.title}</h1>{subtitle_html}
+    <h1>{card.title}</h1>{subtitle_html}{author_html}
     <div class="date">{card.date or ''}</div>
   </div>{hero_image_html}
 
@@ -276,7 +258,7 @@ def _generate_card_html(
     <div class="meta-badge">
       <span class="dot dot-purple"></span>
       Freshness: {freshness:.1f}
-    </div>{sentiment_html}
+    </div>{content_type_html}{sentiment_html}
   </div>
 
   <div class="card-body">
@@ -340,6 +322,10 @@ def _print_card_summary(
             print(f"Subtitle:   {card.subtitle}")
         print(f"Source:     {card.source_domain}")
         print(f"Date:       {card.date or 'N/A'}")
+        if card.author:
+            print(f"Author:     {card.author}")
+        if card.content_type:
+            print(f"Type:       {card.content_type}")
         if card.hero_image:
             print(f"Hero Image: {card.hero_image}")
         if card.shared_by:
@@ -377,15 +363,16 @@ def _print_card_summary(
     print("=" * 70 + "\n")
 
 
-@pytest.mark.e2e
-async def test_url_through_full_pipeline(
-    e2e_settings: Settings,
+async def _run_full_pipeline(
+    url: str,
+    settings: Settings,
+    label: str = "",
 ) -> None:
     from neo4j import AsyncGraphDatabase
 
     driver = AsyncGraphDatabase.driver(
-        e2e_settings.neo4j.uri,
-        auth=(e2e_settings.neo4j.user, e2e_settings.neo4j.password),
+        settings.neo4j.uri,
+        auth=(settings.neo4j.user, settings.neo4j.password),
     )
 
     try:
@@ -397,26 +384,20 @@ async def test_url_through_full_pipeline(
     entity_ids_created: list[str] = []
 
     try:
-        url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
+        tag = f" [{label}]" if label else ""
+        print(f"\n--- Processing {url}{tag} ---")
 
-        print(f"\n--- Fetching content from {url} ---")
-        fetch_result = await _fetch_url_content(url)
-        assert len(fetch_result.text) > 100, f"Content too short ({len(fetch_result.text)} chars)"
-
-        domain = urlparse(url).netloc
-        word_count = len(fetch_result.text.split())
-        token_count = _count_tokens(fetch_result.text)
-        fingerprint = _content_fingerprint(fetch_result.text)
+        domain = _extract_domain(url)
+        fingerprint = _content_fingerprint(url)
 
         signal = Signal(
             url=url,
             domain=domain,
-            raw_markdown=fetch_result.text,
-            raw_word_count=word_count,
-            raw_token_count=token_count,
+            raw_markdown="",
+            raw_word_count=0,
+            raw_token_count=0,
             content_fingerprint=fingerprint,
-            hero_image_url=fetch_result.hero_image_url,
-            processing_status=ProcessingStatus.EXTRACTED,
+            processing_status=ProcessingStatus.PENDING,
         )
 
         signal_repo = Neo4jSignalRepository(driver)
@@ -427,16 +408,19 @@ async def test_url_through_full_pipeline(
         signal_id = await signal_repo.create(signal)
         signal.id = signal_id
 
-        print(f"--- Created signal {signal_id} ({word_count} words, {token_count} tokens) ---")
-
-        llm_client = LiteLLMClient(e2e_settings.llm)
+        llm_client = LiteLLMClient(settings.llm)
         entity_extractor = LLMEntityExtractor(
-            llm_client=llm_client, model=e2e_settings.llm.default_model
+            llm_client=llm_client, model=settings.llm.default_model
         )
         relationship_extractor = LLMRelationshipExtractor(
-            llm_client=llm_client, model=e2e_settings.llm.relationship_model
+            llm_client=llm_client, model=settings.llm.relationship_model
         )
 
+        content_fetcher = WebExtractorContentFetcher()
+        content_fetching_service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=content_fetcher,
+        )
         structuring_service = StructuringService(
             signal_repo=signal_repo, llm_client=llm_client
         )
@@ -456,16 +440,7 @@ async def test_url_through_full_pipeline(
             llm_client=llm_client,
             entity_repo=entity_repo,
             relationship_repo=relationship_repo,
-            model=e2e_settings.llm.implications_model,
-        )
-
-        class _NoOpFetcher:
-            async def fetch(self, url: str) -> FetchedContent:
-                raise RuntimeError("e2e test starts at EXTRACTED; fetch should not be called")
-
-        content_fetching_service = ContentFetchingService(
-            signal_repo=signal_repo,
-            content_fetcher=_NoOpFetcher(),  # type: ignore[arg-type]
+            model=settings.llm.implications_model,
         )
 
         dispatcher = create_pipeline_dispatcher(
@@ -479,6 +454,7 @@ async def test_url_through_full_pipeline(
         )
 
         stages = [
+            ProcessingStatus.PENDING,
             ProcessingStatus.EXTRACTED,
             ProcessingStatus.STRUCTURED,
             ProcessingStatus.ENTITIES_RESOLVED,
@@ -509,6 +485,8 @@ async def test_url_through_full_pipeline(
         assert final_signal.card is not None
         assert final_signal.card.title
         assert final_signal.card.implications
+        assert final_signal.raw_word_count > 0
+        assert final_signal.raw_token_count > 0
 
         entities = []
         if final_signal.entity_ids:
@@ -517,7 +495,7 @@ async def test_url_through_full_pipeline(
 
         entity_id_to_name = {e.id: e.name for e in entities if e.id}
 
-        all_relationships = []
+        all_relationships: list = []
         for eid in final_signal.entity_ids:
             rels = await relationship_repo.find_by_entity(eid)
             for r in rels:
@@ -531,7 +509,8 @@ async def test_url_through_full_pipeline(
         _print_card_summary(final_signal, entities, all_relationships, entity_id_to_name)
 
         E2E_OUTPUT_DIR.mkdir(exist_ok=True)
-        html_path = E2E_OUTPUT_DIR / f"signal-card-{signal_id[:8]}.html"
+        safe_label = label.replace(" ", "-") if label else "default"
+        html_path = E2E_OUTPUT_DIR / f"signal-card-{safe_label}-{signal_id[:8]}.html"
         html_content = _generate_card_html(final_signal, entities, all_relationships, entity_id_to_name)
         html_path.write_text(html_content)
         print(f"--- HTML card written to {html_path} ---")
@@ -545,5 +524,97 @@ async def test_url_through_full_pipeline(
             for eid in entity_ids_created:
                 await session.run(
                     "MATCH (e:Entity {id: $id}) DETACH DELETE e", {"id": eid}
+                )
+        await driver.close()
+
+
+@pytest.mark.e2e
+async def test_url_through_full_pipeline(
+    e2e_settings: Settings,
+) -> None:
+    url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
+    await _run_full_pipeline(url, e2e_settings, label="default")
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize(
+    "label,url",
+    SMOKE_TEST_URLS,
+    ids=[t[0] for t in SMOKE_TEST_URLS],
+)
+async def test_diverse_url_types(
+    e2e_settings: Settings,
+    label: str,
+    url: str,
+) -> None:
+    await _run_full_pipeline(url, e2e_settings, label=label)
+
+
+@pytest.mark.e2e
+async def test_web_extractor_content_fetching(
+    e2e_settings: Settings,
+) -> None:
+    from neo4j import AsyncGraphDatabase
+
+    driver = AsyncGraphDatabase.driver(
+        e2e_settings.neo4j.uri,
+        auth=(e2e_settings.neo4j.user, e2e_settings.neo4j.password),
+    )
+
+    try:
+        await driver.verify_connectivity()
+    except Exception:
+        pytest.skip("Neo4j not available")
+
+    signal_id = None
+    try:
+        url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
+
+        domain = _extract_domain(url)
+        fingerprint = _content_fingerprint(url)
+        signal = Signal(
+            url=url,
+            domain=domain,
+            raw_markdown="",
+            raw_word_count=0,
+            raw_token_count=0,
+            content_fingerprint=fingerprint,
+            processing_status=ProcessingStatus.PENDING,
+        )
+
+        signal_repo = Neo4jSignalRepository(driver)
+        signal_id = await signal_repo.create(signal)
+        signal.id = signal_id
+
+        content_fetcher = WebExtractorContentFetcher()
+        content_fetching_service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=content_fetcher,
+        )
+
+        await content_fetching_service.process(signal)
+
+        after_fetch = await signal_repo.get_by_id(signal_id)
+        assert after_fetch is not None
+        assert after_fetch.processing_status == ProcessingStatus.EXTRACTED
+        assert after_fetch.raw_word_count > 100, (
+            f"Expected substantial content, got {after_fetch.raw_word_count} words"
+        )
+        assert after_fetch.raw_token_count > 0
+        assert len(after_fetch.raw_markdown) > 500
+
+        print("\n--- WebExtractor fetch result ---")
+        print(f"URL:         {url}")
+        print(f"Words:       {after_fetch.raw_word_count}")
+        print(f"Tokens:      {after_fetch.raw_token_count}")
+        print(f"Hero image:  {after_fetch.hero_image_url or 'None'}")
+        print(f"Author:      {after_fetch.author or 'None'}")
+        print(f"Markdown:    {after_fetch.raw_markdown[:200]}...")
+
+    finally:
+        async with driver.session() as session:
+            if signal_id:
+                await session.run(
+                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
                 )
         await driver.close()

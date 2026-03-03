@@ -322,6 +322,25 @@ class TestStructuringErrorHandling:
         with pytest.raises((KeyError, ValueError)):
             await service.process(signal)
 
+    async def test_raises_on_null_title(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response_with_null_title = _valid_llm_response()
+        response_with_null_title["title"] = None
+        llm_client = DefaultResponseLLMClient(response_json=response_with_null_title)
+
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="missing required 'title' field"):
+            await service.process(signal)
+
     async def test_handles_optional_fields_as_none(
         self,
         signal_repo: InMemorySignalRepository,

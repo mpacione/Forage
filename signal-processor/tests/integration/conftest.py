@@ -33,6 +33,8 @@ STRUCTURING_RESPONSE = json.dumps({
     "effective_freshness": 0.8,
     "description": "A test signal used to verify the full pipeline.",
     "implications": "Initial implications from structuring.",
+    "author": "LLM Fallback Author",
+    "content_type": "news_article",
 })
 
 ENTITY_EXTRACTION_RESPONSE = json.dumps({
@@ -64,10 +66,14 @@ IMPLICATIONS_RESPONSE = json.dumps({
 
 class FakeContentFetcher:
     def __init__(
-        self, markdown: str = "", hero_image_url: str | None = None
+        self,
+        markdown: str = "",
+        hero_image_url: str | None = None,
+        author: str | None = None,
     ) -> None:
         self._markdown = markdown
         self._hero_image_url = hero_image_url
+        self._author = author
 
     async def fetch(self, url: str) -> FetchedContent:
         words = self._markdown.split()
@@ -76,6 +82,7 @@ class FakeContentFetcher:
             word_count=len(words),
             token_count=len(words),
             hero_image_url=self._hero_image_url,
+            author=self._author,
         )
 
 
@@ -153,6 +160,7 @@ def content_fetcher() -> FakeContentFetcher:
     return FakeContentFetcher(
         markdown="Acme Corp announced WidgetX today. The product is revolutionary.",
         hero_image_url="https://example.com/hero.jpg",
+        author="Jane Reporter",
     )
 
 

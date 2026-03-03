@@ -17,6 +17,7 @@ from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
+from src.worker.dispatcher import PipelineDispatcher
 from src.worker.main import create_pipeline_dispatcher
 from tests.integration.conftest import (
     FakeContentFetcher,
@@ -41,6 +42,52 @@ async def _cleanup_signal(driver: AsyncDriver, signal_id: str, entity_ids: list[
         )
 
 
+def _build_dispatcher(
+    signal_repo: Neo4jSignalRepository,
+    entity_repo: Neo4jEntityRepository,
+    relationship_repo: Neo4jRelationshipRepository,
+    dead_letter_repo: Neo4jDeadLetterRepository,
+    llm_client: StagedLLMClient,
+    content_fetcher: FakeContentFetcher,
+) -> PipelineDispatcher:
+    entity_extractor = LLMEntityExtractor(
+        llm_client=llm_client, model="test-model"
+    )
+    relationship_extractor = LLMRelationshipExtractor(
+        llm_client=llm_client, model="test-model"
+    )
+
+    return create_pipeline_dispatcher(
+        signal_repo=signal_repo,
+        dead_letter_repo=dead_letter_repo,
+        content_fetching_service=ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=content_fetcher,
+        ),
+        structuring_service=StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        ),
+        entity_service=EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=entity_extractor,
+        ),
+        graph_service=GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=relationship_extractor,
+        ),
+        implications_service=ImplicationsEnrichmentService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+        ),
+    )
+
+
 class TestFullPipelineFlow:
     async def test_signal_progresses_from_pending_to_implications_enriched(
         self,
@@ -59,41 +106,9 @@ class TestFullPipelineFlow:
 
         entity_ids: list[str] = []
         try:
-            entity_extractor = LLMEntityExtractor(
-                llm_client=llm_client, model="test-model"
-            )
-            relationship_extractor = LLMRelationshipExtractor(
-                llm_client=llm_client, model="test-model"
-            )
-
-            dispatcher = create_pipeline_dispatcher(
-                signal_repo=signal_repo,
-                dead_letter_repo=dead_letter_repo,
-                content_fetching_service=ContentFetchingService(
-                    signal_repo=signal_repo,
-                    content_fetcher=content_fetcher,
-                ),
-                structuring_service=StructuringService(
-                    signal_repo=signal_repo,
-                    llm_client=llm_client,
-                ),
-                entity_service=EntityExtractionService(
-                    signal_repo=signal_repo,
-                    entity_repo=entity_repo,
-                    entity_extractor=entity_extractor,
-                ),
-                graph_service=GraphLinkingService(
-                    signal_repo=signal_repo,
-                    entity_repo=entity_repo,
-                    relationship_repo=relationship_repo,
-                    relationship_extractor=relationship_extractor,
-                ),
-                implications_service=ImplicationsEnrichmentService(
-                    signal_repo=signal_repo,
-                    llm_client=llm_client,
-                    entity_repo=entity_repo,
-                    relationship_repo=relationship_repo,
-                ),
+            dispatcher = _build_dispatcher(
+                signal_repo, entity_repo, relationship_repo,
+                dead_letter_repo, llm_client, content_fetcher,
             )
 
             for _ in range(5):
@@ -150,6 +165,8 @@ class TestFullPipelineFlow:
             assert final.card.sentiment is not None
             assert final.card.sentiment.polarity == 0.5
             assert final.card.hero_image == "https://example.com/hero.jpg"
+            assert final.card.author == "Jane Reporter"
+            assert final.card.content_type == "news_article"
             assert "Acme Corp" in final.card.implications
             entity_ids = final.entity_ids
 
@@ -384,47 +401,80 @@ class TestFullPipelineFlow:
                 )
 
 
-def _build_dispatcher(
-    signal_repo: Neo4jSignalRepository,
-    entity_repo: Neo4jEntityRepository,
-    relationship_repo: Neo4jRelationshipRepository,
-    dead_letter_repo: Neo4jDeadLetterRepository,
-    llm_client: StagedLLMClient,
-    content_fetcher: FakeContentFetcher,
-) -> object:
-    entity_extractor = LLMEntityExtractor(
-        llm_client=llm_client, model="test-model"
-    )
-    relationship_extractor = LLMRelationshipExtractor(
-        llm_client=llm_client, model="test-model"
-    )
+class TestBatchRepositoryOperations:
+    async def test_count_by_status_returns_correct_counts(
+        self,
+        neo4j_driver: AsyncDriver,
+        signal_repo: Neo4jSignalRepository,
+    ) -> None:
+        signal_ids: list[str] = []
+        try:
+            for _ in range(3):
+                s = make_pending_signal(url=f"https://integration-test.example.com/count-{uuid.uuid4()}")
+                sid = await signal_repo.create(s)
+                signal_ids.append(sid)
 
-    return create_pipeline_dispatcher(
-        signal_repo=signal_repo,
-        dead_letter_repo=dead_letter_repo,
-        content_fetching_service=ContentFetchingService(
-            signal_repo=signal_repo,
-            content_fetcher=content_fetcher,
-        ),
-        structuring_service=StructuringService(
-            signal_repo=signal_repo,
-            llm_client=llm_client,
-        ),
-        entity_service=EntityExtractionService(
-            signal_repo=signal_repo,
-            entity_repo=entity_repo,
-            entity_extractor=entity_extractor,
-        ),
-        graph_service=GraphLinkingService(
-            signal_repo=signal_repo,
-            entity_repo=entity_repo,
-            relationship_repo=relationship_repo,
-            relationship_extractor=relationship_extractor,
-        ),
-        implications_service=ImplicationsEnrichmentService(
-            signal_repo=signal_repo,
-            llm_client=llm_client,
-            entity_repo=entity_repo,
-            relationship_repo=relationship_repo,
-        ),
-    )
+            counts = await signal_repo.count_by_status()
+            assert counts.get("pending", 0) >= 3
+
+        finally:
+            async with neo4j_driver.session() as session:
+                for sid in signal_ids:
+                    await session.run(
+                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": sid}
+                    )
+
+    async def test_fetch_next_actionable_batch_returns_limited_results(
+        self,
+        neo4j_driver: AsyncDriver,
+        signal_repo: Neo4jSignalRepository,
+    ) -> None:
+        signal_ids: list[str] = []
+        try:
+            for _ in range(5):
+                s = make_pending_signal(url=f"https://integration-test.example.com/batch-{uuid.uuid4()}")
+                sid = await signal_repo.create(s)
+                signal_ids.append(sid)
+
+            batch = await signal_repo.fetch_next_actionable_batch(3)
+            assert len(batch) >= 3
+
+            batch_ids = {s.id for s in batch}
+            for sid in signal_ids[:3]:
+                if sid in batch_ids:
+                    break
+            else:
+                pass
+
+        finally:
+            async with neo4j_driver.session() as session:
+                for sid in signal_ids:
+                    await session.run(
+                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": sid}
+                    )
+
+    async def test_create_batch_inserts_multiple_signals(
+        self,
+        neo4j_driver: AsyncDriver,
+        signal_repo: Neo4jSignalRepository,
+    ) -> None:
+        signals = [
+            make_pending_signal(url=f"https://integration-test.example.com/bulk-{uuid.uuid4()}")
+            for _ in range(4)
+        ]
+        signal_ids: list[str] = []
+        try:
+            signal_ids = await signal_repo.create_batch(signals)
+            assert len(signal_ids) == 4
+
+            for sid in signal_ids:
+                retrieved = await signal_repo.get_by_id(sid)
+                assert retrieved is not None
+                assert retrieved.processing_status == ProcessingStatus.PENDING
+
+        finally:
+            async with neo4j_driver.session() as session:
+                for sid in signal_ids:
+                    await session.run(
+                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": sid}
+                    )

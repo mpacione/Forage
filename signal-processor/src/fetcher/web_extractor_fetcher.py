@@ -46,22 +46,34 @@ def _create_web_extractor_deps() -> tuple[Any, Any, dict[str, Any]]:
     """Load web-extractor service and settings, handling src namespace collision.
 
     Both signal-processor and web-content-extractor ship a top-level ``src``
-    package.  This helper temporarily swaps ``sys.path`` / ``sys.modules`` so
-    the web-extractor's modules can be imported and instantiated, then restores
-    the signal-processor's module state.  The returned *we_modules* dict keeps
-    the web-extractor module objects alive so they are not garbage-collected.
+    package.  This helper:
+
+    1. Saves and removes signal-processor ``src.*`` from ``sys.modules``.
+    2. Temporarily adjusts ``sys.path`` so web-extractor modules resolve.
+    3. Imports ``ExtractionService``, ``Settings``, and **eagerly loads every**
+       web-extractor ``src.*`` submodule (extractors, utils, etc.) via
+       ``pkgutil.walk_packages`` so they are cached in ``sys.modules``.
+    4. Restores signal-processor modules to ``sys.modules``.
+    5. Merges non-conflicting web-extractor entries back into ``sys.modules``
+       so lazy runtime imports (``src.extractors``, ``src.utils.*``, etc.)
+       resolve correctly without traversing parent packages.
+
+    The returned *we_modules* dict keeps the web-extractor module objects alive
+    so they are not garbage-collected.
     """
+    import importlib
     import importlib.metadata
+    import pkgutil
     import sys
     from pathlib import Path
 
     dist = importlib.metadata.distribution("web-content-extractor")
     site_packages = Path(str(dist._path)).parent
 
-    saved_modules: dict[str, Any] = {}
+    saved_sp_modules: dict[str, Any] = {}
     for key in list(sys.modules):
         if key == "src" or key.startswith("src."):
-            saved_modules[key] = sys.modules.pop(key)
+            saved_sp_modules[key] = sys.modules.pop(key)
 
     saved_path = sys.path[:]
     sys.path = [str(site_packages)] + [
@@ -77,16 +89,37 @@ def _create_web_extractor_deps() -> tuple[Any, Any, dict[str, Any]]:
         service = ExtractionService()
         settings = Settings()
 
+        src_pkg = sys.modules.get("src")
+        if src_pkg and hasattr(src_pkg, "__path__"):
+            for _importer, modname, _ispkg in pkgutil.walk_packages(
+                src_pkg.__path__, prefix="src."
+            ):
+                if modname not in sys.modules:
+                    try:
+                        importlib.import_module(modname)
+                    except Exception:
+                        pass
+
         we_modules: dict[str, Any] = {
             k: v
             for k, v in sys.modules.items()
             if k == "src" or k.startswith("src.")
         }
 
-        return service, settings, we_modules
     finally:
         for key in list(sys.modules):
             if key == "src" or key.startswith("src."):
                 sys.modules.pop(key, None)
-        sys.modules.update(saved_modules)
+        sys.modules.update(saved_sp_modules)
         sys.path[:] = saved_path
+
+    # Overlay web-extractor modules on top of signal-processor's.
+    # WE modules overwrite conflicting parent keys (src, src.models,
+    # src.config) so that Pydantic forward-reference resolution
+    # (which looks up sys.modules[model.__module__]) finds the correct
+    # namespace.  SP-specific submodule entries (src.models.signal,
+    # src.config.settings, etc.) remain untouched because WE does not
+    # have those keys.
+    sys.modules.update(we_modules)
+
+    return service, settings, we_modules
