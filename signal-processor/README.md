@@ -44,13 +44,13 @@ Each stage is a self-contained service that reads a signal, persists results, an
 
 | Stage | Service | What it does | Output |
 |-------|---------|-------------|--------|
-| **Content Fetching** | `ContentFetchingService` | Fetches URL, extracts clean text + OG metadata via httpx + trafilatura | Raw markdown, word count, token count, hero image URL |
-| **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment |
-| **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities from text | Entities (PERSON, ORG, TECH, CONCEPT, etc.) |
+| **Content Fetching** | `ContentFetchingService` | Fetches URL, extracts clean text + OG metadata via httpx + trafilatura | Raw markdown, word count, token count, hero image URL, author |
+| **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment, author, content type |
+| **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities, then grounds them against source text | Entities (PERSON, ORG, TECH, CONCEPT, etc.) verified in source |
 | **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities | Relationships (CREATED, USES, COMPETES_WITH, etc.) |
 | **Implications** | `ImplicationsEnrichmentService` | LLM generates strategic analysis | Implications text enriched with entity/relationship context |
 
-Failures go to a dead letter queue with configurable retry.
+Failures go to a dead letter queue with configurable retry. The worker periodically sweeps the DLQ and re-queues retryable entries (respecting `max_retries`).
 
 ## Quick start
 
@@ -180,6 +180,7 @@ All settings are driven by environment variables with sensible defaults.
 | `LLM_LONG_CONTEXT_MODEL` | `gemini/gemini-2.5-flash` | Model for articles >50K tokens |
 | `WORKER_POLL_INTERVAL_SECONDS` | `2.0` | Worker polling frequency |
 | `WORKER_MAX_RETRIES` | `4` | Max retries before permanent failure |
+| `WORKER_DLQ_SWEEP_INTERVAL_SECONDS` | `300.0` | How often the worker checks the DLQ for retryable entries |
 
 ## Data model
 
@@ -217,10 +218,10 @@ stateDiagram-v2
     DEDUPLICATED --> [*]
 ```
 
-Terminal states: `IMPLICATIONS_ENRICHED`, `FAILED`, `DEDUPLICATED`.
+Terminal states: `IMPLICATIONS_ENRICHED`, `FAILED`, `DEDUPLICATED`. Failed signals with retryable errors are periodically swept from the DLQ back to their pre-failure status for re-processing.
 
 A completed signal carries:
-- **SignalCard**: title, description, topics, sentiment, signal strength, maturity, implications, hero image
+- **SignalCard**: title, description, topics, sentiment, signal strength, maturity, implications, hero image, author, content type
 - **Entities**: named entities (people, orgs, tech, locations, etc.) stored as graph nodes
 - **Relationships**: typed edges between entities (CREATED, USES, COMPETES_WITH, etc.)
 
