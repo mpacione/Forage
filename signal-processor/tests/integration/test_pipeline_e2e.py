@@ -379,6 +379,51 @@ class TestFullPipelineFlow:
                     "MATCH (d:DeadLetter) WHERE d.url = $url DELETE d", {"url": test_url}
                 )
 
+    async def test_empty_content_creates_dead_letter_entry(
+        self,
+        neo4j_driver: AsyncDriver,
+        signal_repo: Neo4jSignalRepository,
+        entity_repo: Neo4jEntityRepository,
+        relationship_repo: Neo4jRelationshipRepository,
+        dead_letter_repo: Neo4jDeadLetterRepository,
+    ) -> None:
+        test_url = f"https://integration-test.example.com/{uuid.uuid4()}"
+        signal = make_pending_signal(url=test_url)
+        signal_id = await signal_repo.create(signal)
+        signal.id = signal_id
+
+        try:
+            empty_fetcher = FakeContentFetcher(markdown="")
+            llm_client = StagedLLMClient()
+
+            dispatcher = _build_dispatcher(
+                signal_repo, entity_repo, relationship_repo,
+                dead_letter_repo, llm_client, empty_fetcher,
+            )
+
+            current = await signal_repo.get_by_id(signal_id)
+            assert current is not None
+            await dispatcher.dispatch(current)
+
+            failed_signal = await signal_repo.get_by_id(signal_id)
+            assert failed_signal is not None
+            assert failed_signal.processing_status == ProcessingStatus.FAILED
+            assert failed_signal.failure_message is not None
+            assert "empty content" in failed_signal.failure_message.lower()
+
+            retryable = await dead_letter_repo.list_retryable()
+            matching = [d for d in retryable if d.url == test_url]
+            assert len(matching) >= 1
+
+        finally:
+            async with neo4j_driver.session() as session:
+                await session.run(
+                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
+                )
+                await session.run(
+                    "MATCH (d:DeadLetter) WHERE d.url = $url DELETE d", {"url": test_url}
+                )
+
     async def test_fetch_next_actionable_returns_pending_signal(
         self,
         neo4j_driver: AsyncDriver,
