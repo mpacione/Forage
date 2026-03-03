@@ -246,6 +246,100 @@ class Neo4jSignalRepository:
                 return None
             return self._record_to_signal(record["s"])
 
+    async def count_by_status(self) -> dict[str, int]:
+        query = """
+        MATCH (s:Signal)
+        RETURN s.processing_status AS status, count(s) AS count
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query)
+            counts: dict[str, int] = {}
+            async for record in result:
+                counts[record["status"]] = record["count"]
+            return counts
+
+    async def fetch_next_actionable_batch(
+        self, limit: int
+    ) -> list[Signal]:
+        statuses = [s.value for s in ACTIONABLE_STATUSES]
+        query = """
+        MATCH (s:Signal)
+        WHERE s.processing_status IN $statuses
+        RETURN s
+        ORDER BY s.extracted_at ASC
+        LIMIT $limit
+        """
+        async with self._driver.session() as session:
+            result = await session.run(
+                query, {"statuses": statuses, "limit": limit}
+            )
+            signals = []
+            async for record in result:
+                signals.append(self._record_to_signal(record["s"]))
+            return signals
+
+    async def create_batch(
+        self, signals: list[Signal],
+    ) -> list[str]:
+        signal_data = []
+        for signal in signals:
+            signal_id = str(uuid4())
+            signal.id = signal_id
+            card_json = signal.card.model_dump_json() if signal.card else None
+            signal_data.append({
+                "id": signal_id,
+                "url": signal.url,
+                "domain": signal.domain,
+                "raw_markdown": signal.raw_markdown,
+                "raw_word_count": signal.raw_word_count,
+                "raw_token_count": signal.raw_token_count,
+                "content_fingerprint": signal.content_fingerprint,
+                "source_type": signal.source_type,
+                "processing_status": signal.processing_status.value,
+                "failure_stage": signal.failure_stage,
+                "failure_message": signal.failure_message,
+                "alternate_urls": json.dumps(signal.alternate_urls),
+                "entity_ids": json.dumps(signal.entity_ids),
+                "hero_image_url": signal.hero_image_url,
+                "author": signal.author,
+                "card": card_json,
+                "extracted_at": signal.extracted_at.isoformat(),
+                "structured_at": signal.structured_at.isoformat() if signal.structured_at else None,
+                "completed_at": signal.completed_at.isoformat() if signal.completed_at else None,
+            })
+
+        query = """
+        UNWIND $signals AS data
+        CREATE (s:Signal {
+            id: data.id,
+            url: data.url,
+            domain: data.domain,
+            raw_markdown: data.raw_markdown,
+            raw_word_count: data.raw_word_count,
+            raw_token_count: data.raw_token_count,
+            content_fingerprint: data.content_fingerprint,
+            source_type: data.source_type,
+            processing_status: data.processing_status,
+            failure_stage: data.failure_stage,
+            failure_message: data.failure_message,
+            alternate_urls: data.alternate_urls,
+            entity_ids: data.entity_ids,
+            hero_image_url: data.hero_image_url,
+            author: data.author,
+            card: data.card,
+            extracted_at: data.extracted_at,
+            structured_at: data.structured_at,
+            completed_at: data.completed_at
+        })
+        RETURN s.id AS id
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"signals": signal_data})
+            ids = []
+            async for record in result:
+                ids.append(record["id"])
+            return ids
+
     def _record_to_signal(self, node: dict) -> Signal:
         card = None
         if node.get("card"):

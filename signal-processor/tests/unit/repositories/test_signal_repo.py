@@ -40,6 +40,17 @@ def get_session(driver: MagicMock) -> AsyncMock:
     return driver.session.return_value.__aenter__.return_value
 
 
+def make_async_result(records: list[dict]) -> AsyncMock:
+    mock_result = AsyncMock()
+
+    async def _aiter() -> None:
+        for r in records:
+            yield r
+
+    mock_result.__aiter__ = lambda self: _aiter()
+    return mock_result
+
+
 class TestNeo4jSignalRepositoryCreate:
     async def test_create_returns_signal_id(self) -> None:
         driver = make_mock_driver()
@@ -217,6 +228,151 @@ class TestNeo4jSignalRepositorySaveEntityIds:
         params = call_args[0][1]
         parsed = json.loads(params["entity_ids"])
         assert parsed == []
+
+
+class TestCountByStatus:
+    async def test_empty_repo_returns_empty_dict(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        result = await repo.count_by_status()
+
+        assert result == {}
+
+    async def test_counts_signals_by_status(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        await repo.create(make_signal({"processing_status": ProcessingStatus.PENDING, "url": "https://example.com/1"}))
+        await repo.create(make_signal({"processing_status": ProcessingStatus.PENDING, "url": "https://example.com/2"}))
+        await repo.create(make_signal({"processing_status": ProcessingStatus.FAILED, "url": "https://example.com/3"}))
+
+        result = await repo.count_by_status()
+
+        assert result == {"pending": 2, "failed": 1}
+
+    async def test_neo4j_executes_count_query(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = make_async_result([
+            {"status": "pending", "count": 5},
+            {"status": "failed", "count": 2},
+        ])
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.count_by_status()
+
+        assert result == {"pending": 5, "failed": 2}
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        assert "count" in query.lower()
+        assert "processing_status" in query
+
+
+class TestFetchNextActionableBatch:
+    async def test_empty_repo_returns_empty_list(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        result = await repo.fetch_next_actionable_batch(5)
+
+        assert result == []
+
+    async def test_returns_up_to_limit_actionable_signals(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        for i in range(5):
+            await repo.create(make_signal({
+                "processing_status": ProcessingStatus.PENDING,
+                "url": f"https://example.com/{i}",
+            }))
+
+        result = await repo.fetch_next_actionable_batch(3)
+
+        assert len(result) == 3
+        for s in result:
+            assert s.processing_status == ProcessingStatus.PENDING
+
+    async def test_excludes_non_actionable_signals(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        await repo.create(make_signal({"processing_status": ProcessingStatus.PENDING, "url": "https://example.com/1"}))
+        await repo.create(make_signal({"processing_status": ProcessingStatus.FAILED, "url": "https://example.com/2"}))
+        await repo.create(make_signal({"processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED, "url": "https://example.com/3"}))
+
+        result = await repo.fetch_next_actionable_batch(10)
+
+        assert len(result) == 1
+        assert result[0].processing_status == ProcessingStatus.PENDING
+
+    async def test_neo4j_passes_limit_param(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = make_async_result([])
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.fetch_next_actionable_batch(7)
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "LIMIT" in query
+        assert params["limit"] == 7
+
+
+class TestCreateBatch:
+    async def test_creates_multiple_signals_returns_ids(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signals = [
+            make_signal({"url": "https://example.com/batch-1"}),
+            make_signal({"url": "https://example.com/batch-2"}),
+        ]
+
+        ids = await repo.create_batch(signals)
+
+        assert len(ids) == 2
+        for signal_id in ids:
+            assert isinstance(signal_id, str)
+
+    async def test_created_signals_are_retrievable(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signals = [
+            make_signal({"url": "https://example.com/batch-1"}),
+            make_signal({"url": "https://example.com/batch-2"}),
+        ]
+
+        await repo.create_batch(signals)
+
+        s1 = await repo.get_by_url("https://example.com/batch-1")
+        s2 = await repo.get_by_url("https://example.com/batch-2")
+        assert s1 is not None
+        assert s2 is not None
+
+    async def test_neo4j_uses_unwind_for_bulk_insert(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = make_async_result([
+            {"id": "id-1"}, {"id": "id-2"},
+        ])
+
+        repo = Neo4jSignalRepository(driver)
+        signals = [
+            make_signal({"url": "https://example.com/batch-1"}),
+            make_signal({"url": "https://example.com/batch-2"}),
+        ]
+        ids = await repo.create_batch(signals)
+
+        assert ids == ["id-1", "id-2"]
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        assert "UNWIND" in query
+        assert "CREATE" in query
 
 
 class TestNeo4jSignalRepositoryFetchNextActionable:

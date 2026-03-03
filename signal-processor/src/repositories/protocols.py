@@ -95,6 +95,16 @@ class SignalRepository(Protocol):
 
     async def fetch_next_actionable(self) -> Signal | None: ...
 
+    async def count_by_status(self) -> dict[str, int]: ...
+
+    async def fetch_next_actionable_batch(
+        self, limit: int
+    ) -> list[Signal]: ...
+
+    async def create_batch(
+        self, signals: list[Signal]
+    ) -> list[str]: ...
+
 
 class EntityRepository(Protocol):
     async def create(self, entity: Entity) -> str: ...

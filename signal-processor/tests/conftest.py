@@ -183,6 +183,35 @@ class InMemorySignalRepository:
         actionable.sort(key=lambda s: s.extracted_at)
         return actionable[0]
 
+    async def count_by_status(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for signal in self._signals.values():
+            status = signal.processing_status.value
+            counts[status] = counts.get(status, 0) + 1
+        return counts
+
+    async def fetch_next_actionable_batch(
+        self, limit: int
+    ) -> list[Signal]:
+        from src.models.signal import ACTIONABLE_STATUSES
+
+        actionable = [
+            s
+            for s in self._signals.values()
+            if s.processing_status in ACTIONABLE_STATUSES
+        ]
+        actionable.sort(key=lambda s: s.extracted_at)
+        return actionable[:limit]
+
+    async def create_batch(
+        self, signals: list[Signal]
+    ) -> list[str]:
+        ids = []
+        for signal in signals:
+            signal_id = await self.create(signal)
+            ids.append(signal_id)
+        return ids
+
 
 class InMemoryDeadLetterRepository:
     def __init__(self) -> None:
