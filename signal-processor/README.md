@@ -44,13 +44,38 @@ Each stage is a self-contained service that reads a signal, persists results, an
 
 | Stage | Service | What it does | Output |
 |-------|---------|-------------|--------|
-| **Content Fetching** | `ContentFetchingService` | Fetches URL, extracts clean text + OG metadata via httpx + trafilatura | Raw markdown, word count, token count, hero image URL, author |
+| **Content Fetching** | `ContentFetchingService` | Extracts content via [web-extractor](../web-extractor) (14+ specialized extractors with multi-tier fallback) | Raw markdown, word count, token count, hero image URL, author |
 | **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment, author, content type |
 | **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities, then grounds them against source text | Entities (PERSON, ORG, TECH, CONCEPT, etc.) verified in source |
 | **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities | Relationships (CREATED, USES, COMPETES_WITH, etc.) |
 | **Implications** | `ImplicationsEnrichmentService` | LLM generates strategic analysis | Implications text enriched with entity/relationship context |
 
 Failures go to a dead letter queue with configurable retry. The worker periodically sweeps the DLQ and re-queues retryable entries (respecting `max_retries`).
+
+### Content extraction pipeline
+
+The content fetching stage delegates to the [web-content-extractor](../web-extractor) which implements a sophisticated multi-tier extraction pipeline. This handles virtually any URL type without manual configuration.
+
+**5-tier fallback chain:**
+
+```
+URL → Dead Link Detection → Primary Extractors → Quality Analysis → Playwright → Bright Data API
+         │                       │                      │                │              │
+         │                  14 specialized          Score + threshold    Free           Paid
+         │                  extractors              checks               browser        API
+         ▼                                                               fallback       fallback
+    Archive Recovery
+    (Wayback, Archive.today,
+     Perma.cc, Bing Cache)
+```
+
+1. **Dead link detection**: Checks HTTP status, DNS resolution, SSL validity. Dead links route to archive recovery (Wayback Machine, Archive.today, Perma.cc, Bing Cache).
+2. **Primary extraction**: `IntelligentContentDetector` samples the first 8KB via HTTP Range header to classify content type. `ExtractorRouter` maps each type to an ordered list of specialized extractors. 14 extractors available: Trafilatura, Readability, Newspaper3k, Goose3, Playwright, YouTube Transcript, PDF, Social Media, E-commerce, Review Site, GitHub, Forum, Scientific Paper, BrightData.
+3. **Quality analysis**: `ExtractionQualityAnalyzer` scores results against per-content-type thresholds. Detects error pages, paywalls, cookie walls, and loading states. Global minimum: 30 words (API URLs exempt).
+4. **Playwright fallback** (free): Browser-based rendering for JS-heavy sites that fail primary extraction. No API key needed.
+5. **Bright Data API** (paid): Final escalation for sites that block all other methods. Enabled when `BRIGHTDATA_API_KEY` is set. Auto-escalates on blocked/timeout responses by default.
+
+**Content types handled**: news articles, blog posts, YouTube videos, PDFs, social media posts, e-commerce pages, review sites, GitHub repos, forum threads, scientific papers, and more.
 
 ## Quick start
 
@@ -125,7 +150,7 @@ signal-processor/
 │   │   ├── relationship_extractor.py
 │   │   └── json_utils.py # Robust JSON parsing from LLM output
 │   ├── models/           # Domain models (Signal, Entity, SignalCard, etc.)
-│   ├── fetcher/          # URL content fetching (httpx + trafilatura)
+│   ├── fetcher/          # URL content fetching (web-extractor adapter)
 │   ├── pipeline/         # Processing stage services
 │   │   ├── content_fetching/
 │   │   ├── structuring/
@@ -181,6 +206,8 @@ All settings are driven by environment variables with sensible defaults.
 | `WORKER_POLL_INTERVAL_SECONDS` | `2.0` | Worker polling frequency |
 | `WORKER_MAX_RETRIES` | `4` | Max retries before permanent failure |
 | `WORKER_DLQ_SWEEP_INTERVAL_SECONDS` | `300.0` | How often the worker checks the DLQ for retryable entries |
+| `WORKER_MAX_CONCURRENT_SIGNALS` | `1` | Max signals processed concurrently by the worker |
+| `BRIGHTDATA_API_KEY` | | Bright Data API key for paid extraction fallback (optional) |
 
 ## Data model
 
