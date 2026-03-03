@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from src.batch.reporting import FailureSummary, summarize_failures
-from src.models.signal import ProcessingStatus, Signal
+from src.models.signal import ProcessingStatus
 from tests.conftest import make_signal
 
 

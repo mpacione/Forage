@@ -41,7 +41,6 @@ def calculate_batch_progress(counts: dict[str, int]) -> BatchProgress:
 
     completed = counts.get(ProcessingStatus.IMPLICATIONS_ENRICHED.value, 0)
     failed = counts.get(ProcessingStatus.FAILED.value, 0)
-    deduplicated = counts.get(ProcessingStatus.DEDUPLICATED.value, 0)
 
     in_progress = sum(
         count for status, count in counts.items() if status in _IN_PROGRESS_VALUES

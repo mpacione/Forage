@@ -3,10 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from textwrap import dedent
 
-import pytest
-
-from src.batch.parser import SlackUrlEntry, parse_slack_urls_file, parse_slack_urls_directory
-
+from src.batch.parser import parse_slack_urls_directory, parse_slack_urls_file
 
 SAMPLE_FILE_CONTENT = dedent("""\
     # URLs from #machine-intelligence

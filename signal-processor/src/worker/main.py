@@ -18,9 +18,9 @@ from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.driver import create_async_driver
-from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
+from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.dispatcher import PipelineDispatcher
 from src.worker.polling import PollingWorker

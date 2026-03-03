@@ -69,8 +69,10 @@ def _create_web_extractor_deps() -> tuple[Any, Any, dict[str, Any]]:
     ]
 
     try:
-        from src.extraction_service import ExtractionService  # type: ignore[import-not-found]
         from src.config import Settings  # type: ignore[import-not-found]
+        from src.extraction_service import (
+            ExtractionService,  # type: ignore[import-not-found]
+        )
 
         service = ExtractionService()
         settings = Settings()

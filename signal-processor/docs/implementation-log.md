@@ -170,6 +170,11 @@ Minor fixes needed to make everything work together:
 | Implications use a stronger model | Strategic analysis benefits from Claude Sonnet 4.6's reasoning capability. |
 | Tiered model routing | Haiku 4.5 for mechanical tasks (NER, structuring), Sonnet 4.6 for semantic tasks (relationships, implications). Cost-effective without sacrificing quality. |
 | `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata (image, title, date). `extract()` discards all metadata. |
+| Semaphore concurrency over Batch API | Pipeline stages are sequential per signal — Anthropic Batch API doesn't help. `asyncio.Semaphore` gives per-signal concurrency with simpler code. |
+| Web-extractor as path dependency | `web-content-extractor` at `../web-extractor` via `[tool.uv.sources]`. Avoids publishing to PyPI while both repos are in the same monorepo. |
+| sys.modules isolation for namespace collision | Both packages use `src/` as top-level. Temporarily swapping sys.modules/sys.path during import is reliable because initialization happens once at worker startup. |
+| All 14K URLs ingested, no filtering | The web-extractor has 14+ specialized extractors (YouTube, PDF, social media, etc.). URLs that can't be extracted fail gracefully into the DLQ. |
+| Batch insert via UNWIND | Neo4j `UNWIND $signals AS data CREATE (s:Signal {...})` is ~10x faster than individual CREATE statements for bulk ingestion. |
 
 ---
 
@@ -242,46 +247,122 @@ Incoming URLs are now normalized before Signal creation to handle AMP caches, pl
 
 ## What's next — Prioritized roadmap
 
-### Tier 1: Pre-batch quality improvements
+### Tier 1: Pre-batch quality improvements ✅
 
-Build these before running the 14K URL corpus. Each one improves the quality or reliability of every signal processed.
+Built before running the 14K URL corpus. Each one improves the quality or reliability of every signal processed.
 
-#### 1. Entity Grounding Check
+#### 1. Entity Grounding Check ✅ (`f5da0c0`)
 
-LLM-based entity extraction can hallucinate entities not present in the source text. The current confidence score is self-reported by the LLM — there is no verification that extracted entity names actually appear in the raw markdown. A grounding check filters out hallucinated entities before they enter the knowledge graph.
+LLM entity extraction hallucinated entities not in the source text. Confidence scores were self-reported with no verification against raw markdown. Now filtered by a pure function before entities enter the knowledge graph.
 
-- [ ] `ground_entities()` pure function: normalized substring match of entity name against raw markdown
-- [ ] Multi-word name handling: partial match (e.g., "Sam Altman" → verify "Altman" appears)
-- [ ] Integrate into `EntityExtractionService.process()` between extraction and resolution
-- [ ] Log rejected entities at warning level with entity name and signal URL
-- [ ] Complements (does not replace) the LLM confidence threshold
+- [x] `ground_entities()` pure function in `src/pipeline/entities/grounding.py`: normalized substring/word-boundary match of entity name against raw markdown
+- [x] Single-word entities (e.g., "AI") use `\b` word boundary regex to prevent false positives ("AI" matching "SAID")
+- [x] Multi-word entities (e.g., "Sam Altman") check full name, then fall back to last word with `\b` boundary (handles articles referencing "Altman" after first mention)
+- [x] Integrated into `EntityExtractionService.process()` between extraction and resolution
+- [x] Rejected entities logged at warning level via structlog
+- [x] Complements (does not replace) the LLM confidence threshold
+- [x] 15 unit tests + 1 integration test
 
-#### 2. SignalCard Missing Fields
+#### 2. SignalCard Missing Fields ✅ (`b825969`)
 
-Two fields defined on `SignalCard` are not yet populated by the structuring prompt.
+Two fields on `SignalCard` were not populated. Now extracted from both trafilatura metadata and LLM structuring.
 
-- [ ] `author` — extract article author from content or metadata
-- [ ] `content_type` — classify content (article, press release, research paper, blog post, etc.)
-- [ ] Update structuring prompt to request these fields
+- [x] `author` — extracted from trafilatura metadata during content fetching; LLM-provided author used as fallback
+- [x] `content_type` — classified by LLM during structuring (news_article, research_paper, blog_post, press_release, opinion_piece, report, interview, analysis)
+- [x] Updated structuring prompt with both fields
+- [x] Author preference chain: trafilatura author > LLM author > None
+- [x] Fields added to `Signal`, `SignalCard`, `FetchedContent`, and all repository implementations
 
-#### 3. DLQ Sweep Loop
+#### 3. DLQ Sweep Loop ✅ (`4a0afa3`)
 
-`dlq_sweep_interval_seconds` is configured (default 300s) but there is no sweep loop in the worker. Needed for batch reliability — without it, transiently failed signals are permanently stuck.
+`dlq_sweep_interval_seconds` was configured (default 300s) but not implemented. Failed signals were permanently stuck.
 
-- [ ] Periodic sweep in the worker that re-queues retryable DLQ entries
-- [ ] Respect `max_retries` (default 4) — don't retry beyond the limit
-- [ ] Log sweep results (retried count, permanently failed count)
+- [x] `sweep_once()` on `PollingWorker`: iterates retryable DLQ entries, resolves failed stage to pre-failure status via `IN_PROGRESS_TO_ACTIONABLE` mapping, resets signal, marks entry as retried
+- [x] Timer in `run()` loop triggers sweep after configured interval
+- [x] `reset_for_retry()` on `SignalRepository`: sets target status, clears failure_stage/failure_message
+- [x] Graceful handling: unknown stages skipped with warning, missing signals skipped
+- [x] `polling.py` migrated from stdlib `logging` to `structlog`
+- [x] Backward-compatible constructor (new params have defaults)
+- [x] 9 new tests + all existing polling tests pass
 
-### Tier 2: Batch processing
+### Tier 2: Batch processing ✅
 
-Process the 14K+ URL corpus from Slack. This populates the knowledge graph and enables all downstream features that require data.
+Process the 14K+ URL corpus from 70 Slack channels. Replaced the basic httpx+trafilatura fetcher with the full web-extractor (14+ specialized extractors), added concurrent processing, bulk ingestion, and monitoring tools.
 
-#### 4. Batch Processing Script
+**Key decision**: Deferred Anthropic Batch API. The pipeline is sequential per signal (stage N+1 depends on stage N output). Concurrent per-request processing with `asyncio.Semaphore` is simpler and sufficient for 14K URLs.
 
-- [ ] `scripts/batch_process.py` — reads URL list, submits to API, tracks progress
-- [ ] Anthropic batch API integration for throughput (avoid per-request rate limits)
-- [ ] Progress tracking and resumability (handle interruptions gracefully)
-- [ ] Error reporting: summary of failed URLs with failure stages
+#### 4. Signal Repository Enhancements ✅ (`9b9a2d8`)
+
+Three new methods on `SignalRepository` protocol to support batch operations.
+
+- [x] `count_by_status() -> dict[str, int]` — aggregate signal counts by processing status (Neo4j: `MATCH (s:Signal) RETURN s.processing_status, count(s)`)
+- [x] `fetch_next_actionable_batch(limit: int) -> list[Signal]` — batch version of `fetch_next_actionable` with LIMIT param
+- [x] `create_batch(signals: list[Signal]) -> list[str]` — single-transaction bulk insert (Neo4j: `UNWIND $signals AS data CREATE (s:Signal {...})`)
+- [x] Protocol, Neo4j implementation, and in-memory fake all updated
+- [x] 10 new tests
+
+#### 5. Concurrent Worker ✅ (`559aeed`)
+
+Parallel signal processing via `asyncio.Semaphore`-based concurrency.
+
+- [x] `max_concurrent_signals` setting on `WorkerSettings` (default: 1, env: `WORKER_MAX_CONCURRENT_SIGNALS`)
+- [x] `poll_batch()` on `PollingWorker`: fetches batch of actionable signals, dispatches concurrently with semaphore limiting
+- [x] Individual dispatch failures don't prevent other signals from completing (`asyncio.gather` with per-task exception handling)
+- [x] `run()` loop uses `poll_batch()` when `max_concurrent > 1`, preserves `poll_once()` for backward compat
+- [x] 6 new tests + all existing polling tests pass
+
+#### 6. Web-Extractor Integration ✅ (`bdedc2a`)
+
+Replaced `HttpxContentFetcher` (httpx + trafilatura only) with `WebExtractorContentFetcher` adapter wrapping the web-extractor's `ExtractionService`. Enables extraction from ALL URL types: YouTube transcripts, PDFs, social media, JS-heavy sites, scientific papers, e-commerce, forums, GitHub repos, etc.
+
+- [x] `WebExtractorContentFetcher` adapter in `src/fetcher/web_extractor_fetcher.py`
+- [x] Maps `ExtractionResult` → `FetchedContent` (content → markdown, metadata → word/token counts, social_media_preview → hero_image_url/author)
+- [x] `web-content-extractor>=2.0.0` path dependency via `[tool.uv.sources]`
+- [x] Worker `main.py` swapped to use `WebExtractorContentFetcher`
+- [x] `HttpxContentFetcher` retained as lightweight fallback for testing
+- [x] **Solved `src/` namespace collision**: both packages use `src/` as top-level package. `_create_web_extractor_deps()` temporarily swaps `sys.modules` and `sys.path` during import, instantiates service objects, then restores signal-processor's modules. Keeps web-extractor module references alive to prevent GC.
+- [x] 6 new tests (use `__new__` to bypass `__init__` isolation in test context)
+
+#### 7. Slack Markdown Parser + Bulk URL Ingestion ✅ (`d563929`)
+
+Parses 70 Slack export markdown files (14,823 URLs total) and bulk-ingests them as PENDING signals. ALL URLs ingested — the web-extractor handles every type. Failures land in DLQ for retry.
+
+- [x] `SlackUrlEntry` dataclass: url, channel (from filename), posted_by, posted_at, context
+- [x] `parse_slack_urls_file()`: splits on `💬` delimiter, regex extracts metadata fields
+- [x] `parse_slack_urls_directory()`: globs `urls_*.md` files, flattens results
+- [x] `ingest_urls()`: validates URL format, normalizes via `normalize_signal_url()`, deduplicates within batch + against existing repo, creates signals with PENDING status and `source_type="slack_import"`
+- [x] `IngestionResult` dataclass: total_parsed, created, skipped_duplicate, skipped_invalid
+- [x] Batch insert via `create_batch()` every `batch_size` (default 500) signals
+- [x] CLI script: `scripts/ingest_urls.py <directory> [--batch-size N]`
+- [x] 14 new tests (6 parser + 8 ingestion)
+
+#### 8. Progress Monitoring ✅ (`eb20cbe`)
+
+Pure-function progress calculation + CLI script for monitoring batch runs.
+
+- [x] `BatchProgress` dataclass: counts_by_status, total, completed, failed, in_progress, pending, completion_percentage
+- [x] `calculate_batch_progress()`: categorizes by TERMINAL/IN_PROGRESS/ACTIONABLE status sets
+- [x] CLI script: `scripts/batch_status.py` — connects to Neo4j, prints progress summary
+- [x] 3 new tests
+
+#### 9. Error Reporting ✅ (`eb20cbe`)
+
+Failure summarization grouped by pipeline stage.
+
+- [x] `FailureDetail` dataclass: url, stage, error_message
+- [x] `FailureSummary` dataclass: total_failed, by_stage breakdown, details list
+- [x] `summarize_failures()`: groups failed signals by `failure_stage`
+- [x] CLI script: `scripts/batch_report.py` — queries failed signals, prints breakdown
+- [x] 3 new tests
+
+#### 10. Status Summary API Endpoint ✅ (`8770374`)
+
+REST endpoint for monitoring batch progress programmatically.
+
+- [x] `GET /signals/status-summary` — returns `{counts: {status: count}, total: N}`
+- [x] `StatusSummaryResponse` schema added to `responses.py`
+- [x] Route placed before `{signal_id}` to avoid path parameter capture conflict
+- [x] 2 new tests
 
 ### Tier 3: Post-batch analysis and enrichment
 
