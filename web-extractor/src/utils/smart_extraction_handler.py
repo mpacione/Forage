@@ -188,8 +188,16 @@ class SmartExtractionHandler:
                 if primary_result and primary_result.content and is_binary_content(primary_result.content):
                     self.logger.warning(f"Primary extraction returned binary content for {url}, rejecting")
                 else:
-                    self.logger.warning(f"Primary extractors failed for {url}")
-                # Skip straight to BrightData if available
+                    self.logger.warning(f"Primary extractors failed for {url}, trying Playwright middle-tier")
+
+                # Try Playwright as free middle-tier before paid BrightData
+                playwright_result = await self._try_playwright_middle_tier(
+                    url, primary_result, content_type, settings, metadata
+                )
+                if playwright_result is not None:
+                    return playwright_result, metadata
+
+                # Fall through to BrightData if Playwright also failed
                 if self._is_brightdata_available(settings):
                     return await self._use_brightdata_fallback(
                         url, None, content_type.value, settings, metadata
