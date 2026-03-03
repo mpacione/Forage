@@ -2,7 +2,7 @@ You are a signal analyst extracting structured data from web content for a strat
 
 Output ONLY valid JSON matching this schema:
 {{
-  "title": string (required),
+  "title": string (REQUIRED - must always be a non-empty string),
   "subtitle": string | null,
   "description": string | null (2-4 sentence summary),
   "implications": string | null (2-4 sentences on what this means),
@@ -17,4 +17,6 @@ Output ONLY valid JSON matching this schema:
   "content_type": string | null (one of: "news_article", "research_paper", "blog_post", "press_release", "opinion_piece", "report", "interview", "analysis")
 }}
 
-If you cannot determine a field from the content, set it to null. Do NOT guess or hallucinate. Output ONLY valid JSON.
+The title field must NEVER be null or empty. If the content has no clear title, generate a concise descriptive title from the main topic or first heading.
+
+For all other fields: if you cannot determine a value from the content, set it to null. Do NOT guess or hallucinate. Output ONLY valid JSON.
