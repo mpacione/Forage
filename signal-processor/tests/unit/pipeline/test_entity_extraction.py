@@ -62,6 +62,12 @@ class InMemoryEntityRepository:
             entity.mention_count += 1
 
 
+SAMPLE_MARKDOWN = (
+    "# OpenAI launches GPT-5\n\n"
+    "Sam Altman announced that OpenAI has released GPT-5."
+)
+
+
 def _sample_entities() -> list[ExtractedEntity]:
     return [
         ExtractedEntity(
@@ -116,7 +122,7 @@ class TestEntityExtractionSuccess:
         service: EntityExtractionService,
         signal_repo: InMemorySignalRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await signal_repo.create(signal)
 
         await service.process(signal)
@@ -131,7 +137,7 @@ class TestEntityExtractionSuccess:
         entity_repo: InMemoryEntityRepository,
         signal_repo: InMemorySignalRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         await service.process(signal)
@@ -144,7 +150,7 @@ class TestEntityExtractionSuccess:
         entity_repo: InMemoryEntityRepository,
         signal_repo: InMemorySignalRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         await service.process(signal)
@@ -181,7 +187,7 @@ class TestEntityExtractionSuccess:
         signal_repo: InMemorySignalRepository,
         entity_repo: InMemoryEntityRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         await service.process(signal)
@@ -210,7 +216,7 @@ class TestEntityResolution:
             entity_extractor=extractor,
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         await service.process(signal)
@@ -237,7 +243,7 @@ class TestEntityResolution:
             entity_extractor=extractor,
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         await service.process(signal)
@@ -261,7 +267,7 @@ class TestEntityExtractionWithNoEntities:
             entity_extractor=extractor,
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await signal_repo.create(signal)
 
         await service.process(signal)
@@ -284,8 +290,38 @@ class TestEntityExtractionErrorHandling:
             entity_extractor=extractor,
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         with pytest.raises(RuntimeError, match="GLiNER model failed"):
             await service.process(signal)
+
+
+class TestEntityGroundingIntegration:
+    async def test_filters_hallucinated_entities_not_in_source_text(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+            ExtractedEntity(name="Hallucinated Corp", type="ORGANIZATION", confidence=0.70),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "OpenAI released a new model for developers.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(entity_repo._entities) == 1
+        names = {e.name for e in entity_repo._entities.values()}
+        assert "OpenAI" in names
+        assert "Hallucinated Corp" not in names

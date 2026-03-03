@@ -173,11 +173,11 @@ Minor fixes needed to make everything work together:
 
 ---
 
-## What's next — Prioritized roadmap
+## Completed work
 
-### Priority 1: Content Fetching Integration ✅
+### Content Fetching Integration ✅ (`4edef3a`)
 
-Completed in `4edef3a`. Signals now start as PENDING (no content). The worker fetches content as the first pipeline stage before structuring.
+Signals now start as PENDING (no content). The worker fetches content as the first pipeline stage before structuring.
 
 - [x] Added PENDING and EXTRACTING statuses to ProcessingStatus enum
 - [x] Added ContentFetcher protocol and FetchedContent dataclass
@@ -186,7 +186,7 @@ Completed in `4edef3a`. Signals now start as PENDING (no content). The worker fe
 - [x] Wired into worker dispatcher and updated API to create signals as PENDING
 - [x] Updated save_content() on SignalRepository protocol and Neo4j implementation
 
-### Priority 2: Neo4j Schema & Indexes ✅
+### Neo4j Schema & Indexes ✅
 
 Schema initialized on worker startup via `ensure_schema()`.
 
@@ -194,10 +194,8 @@ Schema initialized on worker startup via `ensure_schema()`.
 - [x] Performance indexes: Signal.processing_status, Signal.content_fingerprint, Signal.extracted_at, Entity.name
 - [x] All statements use IF NOT EXISTS for idempotent initialization
 - [x] Worker calls `ensure_schema(driver)` before starting the polling loop
-- [ ] Full-text index on Signal title/description/implications (deferred — needs populated data)
-- [ ] Vector index on Entity.embedding (deferred — needs embedding pipeline)
 
-### Priority 3: Prompt Templates (File-based) ✅
+### Prompt Templates (File-based) ✅
 
 All LLM prompts extracted from inline strings to file-based templates. Prompts can now be iterated without code changes.
 
@@ -208,7 +206,7 @@ All LLM prompts extracted from inline strings to file-based templates. Prompts c
 - [x] Extracted graph linking prompt to `prompts/graph_linking/`
 - [x] All 4 pipeline services and 2 LLM extractors updated to use `load_prompt()`
 
-### Hero Image Extraction ✅
+### Hero Image Extraction ✅ (`9668a1d`)
 
 Content fetcher now extracts OG hero images via `trafilatura.bare_extraction()`.
 
@@ -218,7 +216,7 @@ Content fetcher now extracts OG hero images via `trafilatura.bare_extraction()`.
 - [x] `StructuringService` maps `signal.hero_image_url` → `SignalCard.hero_image`
 - [x] E2E test extracts and displays hero image in HTML card output
 
-### Model Upgrade: Haiku 4.5 + Sonnet 4.6 ✅
+### Model Upgrade: Haiku 4.5 + Sonnet 4.6 ✅ (`9668a1d`)
 
 Upgraded from deprecated Claude 3 Haiku (March 2024) to current models. Relationship quality dramatically improved.
 
@@ -228,43 +226,133 @@ Upgraded from deprecated Claude 3 Haiku (March 2024) to current models. Relation
 - [x] `ImplicationsEnrichmentService` now accepts `model` param (was hardcoded constant)
 - [x] Long context fallback: `gemini/gemini-2.5-flash` (unchanged)
 
-### Priority 4: Relationship Discovery (Stage 5)
+### URL Normalization ✅ (`92ee3ba`)
 
-The spec describes a heuristic relationship detection stage: SUCCESSOR, BUILDS_ON, TENSION relationships between signals (not just entities). Plus single-hop expansion to discover indirect connections.
+Incoming URLs are now normalized before Signal creation to handle AMP caches, platform redirects, and tracking parameters. Fixes trafilatura extraction failures on AMP URLs and improves deduplication accuracy.
+
+- [x] `unwrap_amp_cache_url()` — handles cdn.ampproject.org, Google/Bing AMP, trailing `/amp` paths
+- [x] `unwrap_redirect_url()` — data-driven rules for Facebook, Google, Slack, LinkedIn, Outlook SafeLinks, Reddit
+- [x] `strip_tracking_params()` — removes UTM, click IDs (fbclid, gclid, msclkid), analytics params
+- [x] `normalize_signal_url()` — composes all three + trailing slash stripping
+- [x] API route calls `normalize_signal_url()` before Signal creation; original URL stored in `alternate_urls`
+- [x] Dedup fingerprint and domain extraction use normalized URL
+- [x] `httpx.AsyncClient(follow_redirects=True)` to handle URL shorteners (t.co, bit.ly)
+
+---
+
+## What's next — Prioritized roadmap
+
+### Tier 1: Pre-batch quality improvements
+
+Build these before running the 14K URL corpus. Each one improves the quality or reliability of every signal processed.
+
+#### 1. Entity Grounding Check
+
+LLM-based entity extraction can hallucinate entities not present in the source text. The current confidence score is self-reported by the LLM — there is no verification that extracted entity names actually appear in the raw markdown. A grounding check filters out hallucinated entities before they enter the knowledge graph.
+
+- [ ] `ground_entities()` pure function: normalized substring match of entity name against raw markdown
+- [ ] Multi-word name handling: partial match (e.g., "Sam Altman" → verify "Altman" appears)
+- [ ] Integrate into `EntityExtractionService.process()` between extraction and resolution
+- [ ] Log rejected entities at warning level with entity name and signal URL
+- [ ] Complements (does not replace) the LLM confidence threshold
+
+#### 2. SignalCard Missing Fields
+
+Two fields defined on `SignalCard` are not yet populated by the structuring prompt.
+
+- [ ] `author` — extract article author from content or metadata
+- [ ] `content_type` — classify content (article, press release, research paper, blog post, etc.)
+- [ ] Update structuring prompt to request these fields
+
+#### 3. DLQ Sweep Loop
+
+`dlq_sweep_interval_seconds` is configured (default 300s) but there is no sweep loop in the worker. Needed for batch reliability — without it, transiently failed signals are permanently stuck.
+
+- [ ] Periodic sweep in the worker that re-queues retryable DLQ entries
+- [ ] Respect `max_retries` (default 4) — don't retry beyond the limit
+- [ ] Log sweep results (retried count, permanently failed count)
+
+### Tier 2: Batch processing
+
+Process the 14K+ URL corpus from Slack. This populates the knowledge graph and enables all downstream features that require data.
+
+#### 4. Batch Processing Script
+
+- [ ] `scripts/batch_process.py` — reads URL list, submits to API, tracks progress
+- [ ] Anthropic batch API integration for throughput (avoid per-request rate limits)
+- [ ] Progress tracking and resumability (handle interruptions gracefully)
+- [ ] Error reporting: summary of failed URLs with failure stages
+
+### Tier 3: Post-batch analysis and enrichment
+
+These features require a populated knowledge graph to be useful. Build after the batch run.
+
+#### 5. Entity Hallucination Audit
+
+Diagnostic script (not a pipeline change) to measure how well the grounding check is working across the corpus. Informs whether the hybrid NER approach (Tier 4) is worth pursuing.
+
+- [ ] Query Neo4j for all signals with resolved entities
+- [ ] Fuzzy match each entity name against its signal's raw markdown
+- [ ] Report: total entities, grounded count, ungrounded count, ungrounded entity names + source signals
+- [ ] Output CSV for review
+
+#### 6. Signal-to-Signal Relationship Discovery
+
+Heuristic relationship detection between signals (not just entities). SUCCESSOR, BUILDS_ON, TENSION relationships based on temporal succession, topic overlap, and conflicting implications. Plus single-hop expansion to discover indirect connections.
 
 - [ ] Heuristic relationship rules (temporal succession, topic overlap, conflicting implications)
 - [ ] Single-hop expansion queries against the graph
 - [ ] New pipeline stage between GRAPH_LINKED and IMPLICATIONS_ENRICHED
 
-### Priority 5: Foresight Metrics
+#### 7. Foresight Metrics
 
-SignalCard fields defined in the spec but not yet populated: `corpus_novelty`, `source_diversity`, `community_integration`, `signal_horizon_type`, `effective_freshness`. These require graph queries against existing data.
+SignalCard fields defined in the spec but not yet populated. These require graph queries against existing data.
 
 - [ ] Corpus novelty: TF-IDF or embedding distance from existing signals
 - [ ] Source diversity: count distinct sources per topic cluster
 - [ ] Signal horizon classification (NEAR / MID / FAR)
 - [ ] Populate metrics during implications enrichment stage
 
-### Priority 6: Community Detection
+#### 8. Community Detection
 
-Hierarchical Leiden clustering over the entity graph, plus community reports summarizing each cluster. The `Community` model exists but there's no pipeline stage. More valuable once there's a populated graph.
+Hierarchical Leiden clustering over the entity graph, plus community reports summarizing each cluster. The `Community` model exists but there is no pipeline stage.
 
 - [ ] Leiden clustering implementation (or LLM-based community assignment)
 - [ ] Community report generation
 - [ ] Pipeline stage or periodic batch job
 
-### Priority 7: Batch Processing Script
+### Tier 4: Future improvements
 
-`scripts/batch_process.py` for the 14K+ URL corpus from Slack. Batch LLM API support for throughput. Lower priority until on-demand mode works end-to-end.
+Lower priority or dependent on results from earlier tiers.
 
-- [ ] Batch URL ingestion script
-- [ ] Batch LLM API calls (Anthropic batch endpoint)
-- [ ] Progress tracking and resumability
+#### 9. Hybrid NER Pipeline (GLiNER + LLM)
 
-### Other items (no priority order)
+Replace pure LLM entity extraction with a two-stage approach: GLiNER for grounded span extraction (zero hallucination by design), LLM only for abstract entity types (TECHNOLOGY, CONCEPT, MATERIAL, PRODUCT) where GLiNER may struggle. Decision depends on hallucination audit results (Tier 3, item 5). GLiNER is already a dependency in `pyproject.toml` but is not currently used.
 
-- [ ] Entity embeddings: `find_similar_by_embedding` is stubbed in the Neo4j repo
-- [ ] DLQ sweep: `dlq_sweep_interval_seconds` configured but no sweep loop in the worker
-- [ ] Verification stage: sampled LLM verification of entity extraction quality
-- [ ] Monitoring / structured logging improvements via structlog
-- [ ] SignalCard missing fields: `author`, `content_type`
+- [ ] `GlinerEntityExtractor` implementing `EntityExtractor` protocol
+- [ ] GLiNER model loading at worker startup (~500MB model)
+- [ ] `HybridEntityExtractor` composing GLiNER + LLM results with deduplication
+- [ ] Prompt redesign: constrain LLM to only supplement GLiNER for abstract types
+- [ ] Span anchoring: store character positions for future provenance/citation features
+- [ ] Evaluate accuracy across entity types on real corpus data
+
+#### 10. Entity Embeddings
+
+Enable semantic similarity search for entity resolution beyond exact name matching.
+
+- [ ] Embedding pipeline: generate embeddings for entity descriptions
+- [ ] `find_similar_by_embedding` implementation (stubbed in Neo4j repo)
+- [ ] Vector index on Entity.embedding in Neo4j
+
+#### 11. Neo4j Full-Text & Vector Indexes
+
+Deferred until data is populated and search features are needed.
+
+- [ ] Full-text index on Signal title/description/implications
+- [ ] Vector index on Entity.embedding
+
+#### 12. Monitoring & Observability
+
+- [ ] Structured logging improvements via structlog
+- [ ] Pipeline stage timing metrics
+- [ ] Entity extraction quality metrics (grounded vs. rejected counts)

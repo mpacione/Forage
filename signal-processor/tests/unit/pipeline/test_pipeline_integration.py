@@ -186,6 +186,11 @@ IMPLICATIONS_RESPONSE = json.dumps({
     "implications": "This signal suggests major shifts in the AI landscape.",
 })
 
+SAMPLE_MARKDOWN = (
+    "# OpenAI launches GPT-5\n\n"
+    "OpenAI has released GPT-5, their latest model."
+)
+
 SAMPLE_ENTITIES = [
     ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
     ExtractedEntity(name="GPT-5", type="TECHNOLOGY", confidence=0.92),
@@ -327,7 +332,7 @@ class TestFullPipelineFlow:
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await signal_repo.create(signal)
 
         for _ in range(4):
@@ -388,7 +393,7 @@ class TestPipelinePersistence:
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await signal_repo.create(signal)
 
         for _ in range(2):
@@ -406,7 +411,7 @@ class TestPipelinePersistence:
         signal_repo: InMemorySignalRepository,
         entity_repo: InMemoryEntityRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED, "raw_markdown": SAMPLE_MARKDOWN})
         await signal_repo.create(signal)
 
         for _ in range(2):
@@ -424,7 +429,7 @@ class TestPipelinePersistence:
         signal_repo: InMemorySignalRepository,
         relationship_repo: InMemoryRelationshipRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await signal_repo.create(signal)
 
         for _ in range(3):
@@ -588,10 +593,12 @@ class TestCrossSignalEntityDeduplication:
         signal_a = make_signal({
             "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
             "url": "https://example.com/article-a",
+            "raw_markdown": SAMPLE_MARKDOWN,
         })
         signal_b = make_signal({
             "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
             "url": "https://example.com/article-b",
+            "raw_markdown": SAMPLE_MARKDOWN,
         })
         await signal_repo.create(signal_a)
         await signal_repo.create(signal_b)
@@ -620,10 +627,12 @@ class TestCrossSignalEntityDeduplication:
         signal_a = make_signal({
             "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
             "url": "https://example.com/article-a",
+            "raw_markdown": SAMPLE_MARKDOWN,
         })
         signal_b = make_signal({
             "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
             "url": "https://example.com/article-b",
+            "raw_markdown": SAMPLE_MARKDOWN,
         })
         await signal_repo.create(signal_a)
         await signal_repo.create(signal_b)
@@ -652,10 +661,12 @@ class TestCrossSignalEntityDeduplication:
         signal_a = make_signal({
             "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
             "url": "https://example.com/article-a",
+            "raw_markdown": SAMPLE_MARKDOWN,
         })
         signal_b = make_signal({
             "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
             "url": "https://example.com/article-b",
+            "raw_markdown": SAMPLE_MARKDOWN,
         })
         await signal_repo.create(signal_a)
         await signal_repo.create(signal_b)
@@ -725,7 +736,7 @@ class TestPersistenceCallsVerification:
             },
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURED, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await spy_repo.create(signal)
 
         await dispatcher.dispatch(signal)

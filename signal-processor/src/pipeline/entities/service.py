@@ -5,6 +5,7 @@ from typing import Protocol
 
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus, Signal
+from src.pipeline.entities.grounding import ground_entities
 from src.repositories.protocols import EntityRepository, SignalRepository
 
 ENTITY_TYPES = [
@@ -48,8 +49,10 @@ class EntityExtractionService:
             signal.raw_markdown, ENTITY_TYPES
         )
 
+        grounded = ground_entities(extracted, signal.raw_markdown)
+
         entity_ids: list[str] = []
-        for extracted_entity in extracted:
+        for extracted_entity in grounded:
             entity_id = await self._resolve_entity(extracted_entity)
             entity_ids.append(entity_id)
 
