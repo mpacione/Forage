@@ -12,6 +12,7 @@ from src.api.schemas.responses import (
     ErrorDetail,
     ErrorResponse,
     SignalDetailResponse,
+    StatusSummaryResponse,
 )
 from src.fetcher.url_normalizer import normalize_signal_url
 from src.models.signal import ProcessingStatus, Signal
@@ -90,6 +91,13 @@ async def create_signal(
         signal_id=signal_id,
         processing_status=signal.processing_status.value,
     )
+
+
+@router.get("/signals/status-summary")
+async def get_status_summary(request: Request) -> StatusSummaryResponse:
+    signal_repo = request.app.state.signal_repo
+    counts = await signal_repo.count_by_status()
+    return StatusSummaryResponse(counts=counts, total=sum(counts.values()))
 
 
 @router.get("/signals/{signal_id}", response_model=None)

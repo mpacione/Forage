@@ -160,6 +160,29 @@ class TestGetSignalById:
         assert body["error"]["code"] == "SIGNAL_NOT_FOUND"
 
 
+class TestGetStatusSummary:
+    def test_returns_counts_from_repository(
+        self, client: TestClient
+    ) -> None:
+        client.post("/signals", json={"url": "https://example.com/a"})
+        client.post("/signals", json={"url": "https://example.com/b"})
+
+        response = client.get("/signals/status-summary")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["counts"]["pending"] == 2
+        assert body["total"] == 2
+
+    def test_returns_empty_counts_when_no_signals(
+        self, client: TestClient
+    ) -> None:
+        response = client.get("/signals/status-summary")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["counts"] == {}
+        assert body["total"] == 0
+
+
 class TestGetHealth:
     def test_returns_200(self, client: TestClient) -> None:
         response = client.get("/health")

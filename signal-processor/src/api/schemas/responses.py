@@ -25,5 +25,10 @@ class SignalDetailResponse(BaseModel):
     entity_ids: list[str] | None = None
 
 
+class StatusSummaryResponse(BaseModel):
+    counts: dict[str, int]
+    total: int
+
+
 class HealthResponse(BaseModel):
     status: str
