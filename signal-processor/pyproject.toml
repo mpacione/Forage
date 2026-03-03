@@ -15,7 +15,11 @@ dependencies = [
     "httpx>=0.28.0",
     "gliner>=0.2.0",
     "trafilatura>=2.0.0",
+    "web-content-extractor>=2.0.0",
 ]
+
+[tool.uv.sources]
+web-content-extractor = { path = "../web-extractor" }
 
 [dependency-groups]
 dev = [

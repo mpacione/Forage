@@ -6,7 +6,7 @@ import signal
 from typing import Any
 
 from src.config.settings import Settings, WorkerSettings
-from src.fetcher.httpx_fetcher import HttpxContentFetcher
+from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
@@ -44,7 +44,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client, model=settings.llm.relationship_model
     )
 
-    content_fetcher = HttpxContentFetcher()
+    content_fetcher = WebExtractorContentFetcher()
     content_fetching_service = ContentFetchingService(
         signal_repo=signal_repo,
         content_fetcher=content_fetcher,
