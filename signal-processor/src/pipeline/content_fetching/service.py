@@ -16,6 +16,11 @@ class ContentFetchingService:
     async def process(self, signal: Signal) -> None:
         fetched = await self._content_fetcher.fetch(signal.url)
 
+        if fetched.word_count == 0 or not fetched.markdown.strip():
+            raise ValueError(
+                f"Fetched empty content (0 words) from {signal.url}"
+            )
+
         await self._signal_repo.save_content(
             signal.id,
             raw_markdown=fetched.markdown,

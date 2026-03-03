@@ -293,3 +293,87 @@ class TestContentFetchingAuthor:
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.author is None
+
+
+class TestContentFetchingEmptyContent:
+    async def test_raises_when_word_count_is_zero(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        empty_content = FetchedContent(
+            markdown="",
+            word_count=0,
+            token_count=0,
+        )
+        fetcher = FakeContentFetcher(content=empty_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="empty content"):
+            await service.process(signal)
+
+    async def test_raises_when_markdown_is_whitespace_only(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        whitespace_content = FetchedContent(
+            markdown="   \n  ",
+            word_count=0,
+            token_count=0,
+        )
+        fetcher = FakeContentFetcher(content=whitespace_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="empty content"):
+            await service.process(signal)
+
+    async def test_does_not_update_status_when_content_is_empty(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        empty_content = FetchedContent(
+            markdown="",
+            word_count=0,
+            token_count=0,
+        )
+        fetcher = FakeContentFetcher(content=empty_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        with pytest.raises(ValueError):
+            await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.PENDING
