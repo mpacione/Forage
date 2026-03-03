@@ -172,7 +172,7 @@ Minor fixes needed to make everything work together:
 | `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata (image, title, date). `extract()` discards all metadata. |
 | Semaphore concurrency over Batch API | Pipeline stages are sequential per signal — Anthropic Batch API doesn't help. `asyncio.Semaphore` gives per-signal concurrency with simpler code. |
 | Web-extractor as path dependency | `web-content-extractor` at `../web-extractor` via `[tool.uv.sources]`. Avoids publishing to PyPI while both repos are in the same monorepo. |
-| sys.modules isolation for namespace collision | Both packages use `src/` as top-level. Temporarily swapping sys.modules/sys.path during import is reliable because initialization happens once at worker startup. |
+| sys.modules isolation for namespace collision | Both packages use `src/` as top-level. Eagerly load ALL web-extractor `src.*` submodules via `pkgutil.walk_packages` during init, then overlay into `sys.modules`. WE wins for conflicting parent keys (`src`, `src.models`, `src.config`) so Pydantic forward-ref resolution works; SP-specific submodule entries (`src.models.signal`, etc.) remain untouched. |
 | All 14K URLs ingested, no filtering | The web-extractor has 14+ specialized extractors (YouTube, PDF, social media, etc.). URLs that can't be extracted fail gracefully into the DLQ. |
 | Batch insert via UNWIND | Neo4j `UNWIND $signals AS data CREATE (s:Signal {...})` is ~10x faster than individual CREATE statements for bulk ingestion. |
 
@@ -320,7 +320,7 @@ Replaced `HttpxContentFetcher` (httpx + trafilatura only) with `WebExtractorCont
 - [x] `web-content-extractor>=2.0.0` path dependency via `[tool.uv.sources]`
 - [x] Worker `main.py` swapped to use `WebExtractorContentFetcher`
 - [x] `HttpxContentFetcher` retained as lightweight fallback for testing
-- [x] **Solved `src/` namespace collision**: both packages use `src/` as top-level package. `_create_web_extractor_deps()` temporarily swaps `sys.modules` and `sys.path` during import, instantiates service objects, then restores signal-processor's modules. Keeps web-extractor module references alive to prevent GC.
+- [x] **Solved `src/` namespace collision**: both packages use `src/` as top-level package. `_create_web_extractor_deps()` temporarily swaps `sys.modules` and `sys.path` during import, eagerly loads ALL web-extractor `src.*` submodules via `pkgutil.walk_packages`, then overlays them into `sys.modules` with web-extractor parent keys winning for Pydantic forward-ref resolution. See "Runtime namespace fix" below.
 - [x] 6 new tests (use `__new__` to bypass `__init__` isolation in test context)
 
 #### 7. Slack Markdown Parser + Bulk URL Ingestion ✅ (`d563929`)
@@ -363,6 +363,33 @@ REST endpoint for monitoring batch progress programmatically.
 - [x] `StatusSummaryResponse` schema added to `responses.py`
 - [x] Route placed before `{signal_id}` to avoid path parameter capture conflict
 - [x] 2 new tests
+
+#### 11. Runtime Namespace Fix + E2E Smoke Tests (`740ce48`)
+
+Resolved a runtime failure in the web-extractor integration where lazy imports inside `ExtractionService.extract()` couldn't find web-extractor modules after `sys.modules` was restored to signal-processor's versions.
+
+- [x] `_create_web_extractor_deps()` now eagerly loads ALL web-extractor `src.*` submodules via `pkgutil.walk_packages` during initialization
+- [x] Changed sys.modules merge strategy: web-extractor parent keys (`src`, `src.models`, `src.config`) now **overwrite** signal-processor's versions, fixing Pydantic v2 forward-reference resolution (`ContentMetadata` → `SocialMediaPreview`)
+- [x] SP-specific submodule entries (`src.models.signal`, `src.config.settings`, etc.) remain untouched because WE doesn't have those keys
+- [x] Fixed null title handling in `StructuringService`: changed `"title" not in response_data` → `not response_data.get("title")` to catch both missing and null values
+- [x] E2E smoke tests with real URLs: GitHub repo extraction verified through full pipeline (14 entities, 22 relationships)
+- [x] Default test URL changed from Wikipedia (403) to theconversation.com article
+- [x] 380 unit + 10 integration + 3 e2e tests passing
+
+---
+
+### Known issues (discovered during smoke testing)
+
+Issues identified while testing diverse URL types before the batch run:
+
+| Issue | Impact | Notes |
+|-------|--------|-------|
+| YouTube transcript extraction fails: `'YouTubeTranscriptApi' object has no attribute 'fetch'` | YouTube URLs will fail to DLQ | Library API incompatibility in web-extractor's youtube_transcript extractor. Needs fix in web-extractor. |
+| Many sites block scrapers (BBC, Ars Technica, Nature) | Content fetching returns 0 words, signals fail to DLQ | Expected for ~10-20% of URLs. DLQ retry won't help. Could add browser-based fallback in future. |
+| LLM returns `title=null` for thin/unusual content | Was crashing with Pydantic error, now raises ValueError | Fixed: guard catches null titles. Signals fail gracefully to DLQ. |
+| Web-extractor dependency pins use `^` (caret) | Version resolution conflicts during install | Loosened to `>=` in web-extractor's pyproject.toml (outside signal-processor repo). |
+
+---
 
 ### Tier 3: Post-batch analysis and enrichment
 
