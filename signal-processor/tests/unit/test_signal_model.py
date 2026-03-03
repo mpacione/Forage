@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.models.signal import (
+    IN_PROGRESS_TO_ACTIONABLE,
     ProcessingStatus,
     RelatedSignalSummary,
     Sentiment,
@@ -136,6 +137,28 @@ class TestSignalCard:
             source_url="https://example.com",
         )
         assert card.topics == []
+
+class TestInProgressToActionableMapping:
+    def test_extracting_maps_to_pending(self) -> None:
+        assert IN_PROGRESS_TO_ACTIONABLE[ProcessingStatus.EXTRACTING] == ProcessingStatus.PENDING
+
+    def test_structuring_maps_to_extracted(self) -> None:
+        assert IN_PROGRESS_TO_ACTIONABLE[ProcessingStatus.STRUCTURING] == ProcessingStatus.EXTRACTED
+
+    def test_entity_extracting_maps_to_structured(self) -> None:
+        assert IN_PROGRESS_TO_ACTIONABLE[ProcessingStatus.ENTITY_EXTRACTING] == ProcessingStatus.STRUCTURED
+
+    def test_graph_linking_maps_to_entities_resolved(self) -> None:
+        assert IN_PROGRESS_TO_ACTIONABLE[ProcessingStatus.GRAPH_LINKING] == ProcessingStatus.ENTITIES_RESOLVED
+
+    def test_implications_enriching_maps_to_graph_linked(self) -> None:
+        assert IN_PROGRESS_TO_ACTIONABLE[ProcessingStatus.IMPLICATIONS_ENRICHING] == ProcessingStatus.GRAPH_LINKED
+
+    def test_covers_all_in_progress_statuses(self) -> None:
+        from src.models.signal import IN_PROGRESS_STATUSES
+
+        assert set(IN_PROGRESS_TO_ACTIONABLE.keys()) == IN_PROGRESS_STATUSES
+
 
     def test_card_with_related_signals(self) -> None:
         related = RelatedSignalSummary(

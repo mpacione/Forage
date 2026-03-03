@@ -38,6 +38,14 @@ IN_PROGRESS_STATUSES = frozenset({
     ProcessingStatus.IMPLICATIONS_ENRICHING,
 })
 
+IN_PROGRESS_TO_ACTIONABLE: dict[ProcessingStatus, ProcessingStatus] = {
+    ProcessingStatus.EXTRACTING: ProcessingStatus.PENDING,
+    ProcessingStatus.STRUCTURING: ProcessingStatus.EXTRACTED,
+    ProcessingStatus.ENTITY_EXTRACTING: ProcessingStatus.STRUCTURED,
+    ProcessingStatus.GRAPH_LINKING: ProcessingStatus.ENTITIES_RESOLVED,
+    ProcessingStatus.IMPLICATIONS_ENRICHING: ProcessingStatus.GRAPH_LINKED,
+}
+
 TERMINAL_STATUSES = frozenset({
     ProcessingStatus.IMPLICATIONS_ENRICHED,
     ProcessingStatus.FAILED,

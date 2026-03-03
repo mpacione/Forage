@@ -157,6 +157,18 @@ class Neo4jSignalRepository:
                 "entity_ids": json.dumps(entity_ids),
             })
 
+    async def reset_for_retry(
+        self, signal_id: str, target_status: str
+    ) -> None:
+        query = """
+        MATCH (s:Signal {id: $id})
+        SET s.processing_status = $status,
+            s.failure_stage = null,
+            s.failure_message = null
+        """
+        async with self._driver.session() as session:
+            await session.run(query, {"id": signal_id, "status": target_status})
+
     async def set_failure_info(
         self,
         signal_id: str,

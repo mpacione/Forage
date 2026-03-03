@@ -86,6 +86,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         signal_repo=signal_repo,
         dispatcher=dispatcher,
         worker_settings=settings.worker,
+        dead_letter_repo=dead_letter_repo,
     )
 
     return {
@@ -128,11 +129,14 @@ def create_polling_worker(
     signal_repo: Any,
     dispatcher: PipelineDispatcher,
     worker_settings: WorkerSettings,
+    dead_letter_repo: Any = None,
 ) -> PollingWorker:
     return PollingWorker(
         signal_repo=signal_repo,
         dispatcher=dispatcher,
         poll_interval=worker_settings.poll_interval_seconds,
+        dead_letter_repo=dead_letter_repo,
+        dlq_sweep_interval=worker_settings.dlq_sweep_interval_seconds,
     )
 
 

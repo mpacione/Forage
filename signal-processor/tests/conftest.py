@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from src.models.dead_letter import DeadLetterEntry, ErrorType
@@ -124,6 +124,15 @@ class InMemorySignalRepository:
         if signal is not None:
             signal.entity_ids = entity_ids
 
+    async def reset_for_retry(
+        self, signal_id: str, target_status: str
+    ) -> None:
+        signal = self._signals.get(signal_id)
+        if signal is not None:
+            signal.processing_status = ProcessingStatus(target_status)
+            signal.failure_stage = None
+            signal.failure_message = None
+
     async def set_failure_info(
         self,
         signal_id: str,
@@ -186,7 +195,7 @@ class InMemoryDeadLetterRepository:
         return entry_id
 
     async def list_retryable(self) -> list[DeadLetterEntry]:
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         return [
             e
             for e in self._entries.values()

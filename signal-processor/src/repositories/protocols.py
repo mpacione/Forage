@@ -89,6 +89,10 @@ class SignalRepository(Protocol):
         self, filters: SignalFilters
     ) -> PaginatedResult: ...
 
+    async def reset_for_retry(
+        self, signal_id: str, target_status: str
+    ) -> None: ...
+
     async def fetch_next_actionable(self) -> Signal | None: ...
 
 
