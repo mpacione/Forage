@@ -323,6 +323,18 @@ Replaced `HttpxContentFetcher` (httpx + trafilatura only) with `WebExtractorCont
 - [x] **Solved `src/` namespace collision**: both packages use `src/` as top-level package. `_create_web_extractor_deps()` temporarily swaps `sys.modules` and `sys.path` during import, eagerly loads ALL web-extractor `src.*` submodules via `pkgutil.walk_packages`, then overlays them into `sys.modules` with web-extractor parent keys winning for Pydantic forward-ref resolution. See "Runtime namespace fix" below.
 - [x] 6 new tests (use `__new__` to bypass `__init__` isolation in test context)
 
+**Web-extractor extraction pipeline** (for reference — avoids needing to re-research the web-extractor codebase):
+
+The web-extractor (`../web-extractor`) implements a 5-tier extraction pipeline orchestrated by `SmartExtractionHandler`:
+
+1. **Dead link detection** (`dead_link_detection.py`): Checks HTTP status, DNS, SSL. Dead links route to archive recovery (Wayback Machine, Archive.today, Perma.cc, Bing Cache via `archive_recovery.py`).
+2. **Primary extraction** (`smart_extraction_handler.py`): `IntelligentContentDetector` samples first 8KB via HTTP Range header to classify content type. `ExtractorRouter` maps each content type to an ordered list of specialized extractors. 14 extractors: Trafilatura, Readability, Newspaper3k, Goose3, Playwright, YouTube Transcript, PDF, Social Media, E-commerce, Review Site, GitHub, Forum, Scientific Paper, BrightData.
+3. **Quality analysis** (`extraction_quality_analyzer.py`): Scores extraction results. Per-content-type thresholds. Detects error pages, paywalls, cookie walls, loading states. Global minimum: 30 words (API URLs exempt). Sets `needs_brightdata` flag if quality is poor.
+4. **Playwright fallback** (free): Browser-based rendering for JS-heavy sites. No API key needed.
+5. **Bright Data API** (paid): Final escalation via `BrightDataExtractor`. Requires `BRIGHTDATA_API_KEY`. Auto-escalates on blocked/timeout by default (`brightdata_escalate_on_blocked_or_timeout=True`). `BrightDataContentCleaner` cleans post-extraction output.
+
+Key config: `BRIGHTDATA_API_KEY` (env var), `force_brightdata` (per-request flag), quality thresholds per content type in `ExtractionSettings`.
+
 #### 7. Slack Markdown Parser + Bulk URL Ingestion ✅ (`d563929`)
 
 Parses 70 Slack export markdown files (14,823 URLs total) and bulk-ingests them as PENDING signals. ALL URLs ingested — the web-extractor handles every type. Failures land in DLQ for retry.
@@ -382,12 +394,13 @@ Resolved a runtime failure in the web-extractor integration where lazy imports i
 
 Issues identified while testing diverse URL types before the batch run:
 
-| Issue | Impact | Notes |
-|-------|--------|-------|
-| YouTube transcript extraction fails: `'YouTubeTranscriptApi' object has no attribute 'fetch'` | YouTube URLs will fail to DLQ | Library API incompatibility in web-extractor's youtube_transcript extractor. Needs fix in web-extractor. |
-| Many sites block scrapers (BBC, Ars Technica, Nature) | Content fetching returns 0 words, signals fail to DLQ | Expected for ~10-20% of URLs. DLQ retry won't help. Could add browser-based fallback in future. |
-| LLM returns `title=null` for thin/unusual content | Was crashing with Pydantic error, now raises ValueError | Fixed: guard catches null titles. Signals fail gracefully to DLQ. |
-| Web-extractor dependency pins use `^` (caret) | Version resolution conflicts during install | Loosened to `>=` in web-extractor's pyproject.toml (outside signal-processor repo). |
+| Issue | Impact | Status | Notes |
+|-------|--------|--------|-------|
+| YouTube transcript extraction errors for some videos | ~1,190 YouTube URLs (~8%) may fail to DLQ | Expected | The `fetch()` API is correct in youtube-transcript-api 0.6.2. Failures are video-specific (deleted, private, no captions). Web-extractor handles gracefully. |
+| Sites blocking scrapers (BBC, Ars Technica, Nature) | Some URLs return 0 words initially | Handled | Web-extractor's 5-tier fallback chain handles this: Primary extractors → Quality Analysis → Playwright (free browser) → Bright Data API (paid). Only truly unreachable URLs fail to DLQ. |
+| LLM returns `title=null` for thin/unusual content | Signals fail to DLQ with ValueError | Fixed | Guard catches null titles (`740ce48`). Whitespace-only titles also now rejected (`545a6c0`). Structuring prompt updated to enforce non-null title (`5a826dc`). |
+| Empty content reaches LLM pipeline | Wasted LLM API calls on 0-word signals | Fixed | Empty content guard added in content fetching service (`65d3308`). Rare with web-extractor's fallback chain, but prevents waste when it does occur. |
+| Web-extractor dependency pins use `^` (caret) | Version resolution conflicts during install | Fixed | Loosened to `>=` in web-extractor's pyproject.toml (outside signal-processor repo). |
 
 ---
 
