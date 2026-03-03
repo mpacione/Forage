@@ -193,3 +193,120 @@ class TestPollingWorkerErrorResilience:
         await worker.poll_once()
 
         assert len(failing_dispatcher.dispatched) == 1
+
+
+class TestPollBatch:
+    async def test_returns_zero_when_no_actionable_signals(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dispatcher: FakeDispatcher,
+    ) -> None:
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            max_concurrent=3,
+        )
+        result = await worker.poll_batch()
+
+        assert result == 0
+        assert len(dispatcher.dispatched) == 0
+
+    async def test_dispatches_multiple_signals(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dispatcher: FakeDispatcher,
+    ) -> None:
+        for i in range(3):
+            await signal_repo.create(make_signal({
+                "processing_status": ProcessingStatus.PENDING,
+                "url": f"https://example.com/batch-{i}",
+            }))
+
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            max_concurrent=5,
+        )
+        result = await worker.poll_batch()
+
+        assert result == 3
+        assert len(dispatcher.dispatched) == 3
+
+    async def test_respects_max_concurrent_limit(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dispatcher: FakeDispatcher,
+    ) -> None:
+        for i in range(5):
+            await signal_repo.create(make_signal({
+                "processing_status": ProcessingStatus.PENDING,
+                "url": f"https://example.com/batch-{i}",
+            }))
+
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            max_concurrent=2,
+        )
+        result = await worker.poll_batch()
+
+        assert result == 2
+        assert len(dispatcher.dispatched) == 2
+
+    async def test_one_dispatch_failure_does_not_block_others(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        call_count = 0
+
+        class SelectiveFailDispatcher:
+            def __init__(self) -> None:
+                self.dispatched: list[Signal] = []
+
+            async def dispatch(self, signal: Signal) -> None:
+                nonlocal call_count
+                call_count += 1
+                self.dispatched.append(signal)
+                if call_count == 1:
+                    raise RuntimeError("first one fails")
+
+        for i in range(3):
+            await signal_repo.create(make_signal({
+                "processing_status": ProcessingStatus.PENDING,
+                "url": f"https://example.com/batch-{i}",
+            }))
+
+        d = SelectiveFailDispatcher()
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=d,
+            max_concurrent=5,
+        )
+        result = await worker.poll_batch()
+
+        assert result == 3
+        assert len(d.dispatched) == 3
+
+    async def test_run_loop_uses_poll_batch_when_concurrent(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dispatcher: FakeDispatcher,
+    ) -> None:
+        await signal_repo.create(make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/concurrent-1",
+        }))
+
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            poll_interval=0.01,
+            max_concurrent=3,
+        )
+
+        task = asyncio.create_task(worker.run())
+        await asyncio.sleep(0.05)
+        worker.request_shutdown()
+        await asyncio.wait_for(task, timeout=1.0)
+
+        assert len(dispatcher.dispatched) >= 1

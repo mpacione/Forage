@@ -30,6 +30,7 @@ class WorkerSettings(BaseSettings):
     poll_interval_seconds: float = 2.0
     max_retries: int = 4
     dlq_sweep_interval_seconds: float = 300.0
+    max_concurrent_signals: int = 1
 
     model_config = {"env_prefix": "WORKER_"}
 

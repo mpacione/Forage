@@ -137,6 +137,7 @@ def create_polling_worker(
         poll_interval=worker_settings.poll_interval_seconds,
         dead_letter_repo=dead_letter_repo,
         dlq_sweep_interval=worker_settings.dlq_sweep_interval_seconds,
+        max_concurrent=worker_settings.max_concurrent_signals,
     )
 
 
