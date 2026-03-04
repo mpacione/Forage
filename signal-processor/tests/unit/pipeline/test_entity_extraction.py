@@ -12,6 +12,7 @@ from src.pipeline.entities.service import (
     ExtractedEntity,
     cap_entities,
     filter_author_entities,
+    filter_source_publication,
 )
 from tests.conftest import InMemorySignalRepository, make_signal
 from tests.unit.pipeline.test_embedding import FakeEmbeddingService
@@ -445,6 +446,188 @@ class TestCapEntities:
         ]
         result = cap_entities(entities, 25)
         assert len(result) == 25
+
+
+class TestFilterAuthorPartialMatch:
+    def test_filters_person_with_middle_name_added(self) -> None:
+        entities = [
+            ExtractedEntity(name="Jane Q. Reporter", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "Jane Reporter")
+        assert len(result) == 1
+        assert result[0].name == "OpenAI"
+
+    def test_filters_person_with_middle_initial_in_author(self) -> None:
+        entities = [
+            ExtractedEntity(name="Jane Reporter", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "Jane Q. Reporter")
+        assert len(result) == 1
+        assert result[0].name == "OpenAI"
+
+    def test_keeps_different_person_with_same_last_name(self) -> None:
+        entities = [
+            ExtractedEntity(name="Bob Reporter", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "Jane Reporter")
+        assert len(result) == 2
+
+    def test_keeps_different_person_with_same_first_name(self) -> None:
+        entities = [
+            ExtractedEntity(name="Jane Smith", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "Jane Reporter")
+        assert len(result) == 2
+
+    def test_partial_match_only_applies_to_person_entities(self) -> None:
+        entities = [
+            ExtractedEntity(name="Jane Q. Reporter", type="ORGANIZATION", confidence=0.90),
+        ]
+        result = filter_author_entities(entities, "Jane Reporter")
+        assert len(result) == 1
+
+    def test_single_word_author_uses_exact_match_only(self) -> None:
+        entities = [
+            ExtractedEntity(name="Jane Reuters", type="PERSON", confidence=0.90),
+        ]
+        result = filter_author_entities(entities, "Reuters")
+        assert len(result) == 1
+
+    def test_single_word_entity_uses_exact_match_only(self) -> None:
+        entities = [
+            ExtractedEntity(name="Reporter", type="PERSON", confidence=0.90),
+        ]
+        result = filter_author_entities(entities, "Jane Reporter")
+        assert len(result) == 1
+
+
+class TestFilterSourcePublication:
+    def test_filters_publication_matching_domain(self) -> None:
+        entities = [
+            ExtractedEntity(name="The New York Times", type="PUBLICATION", confidence=0.85),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_source_publication(entities, "nytimes.com")
+        assert len(result) == 1
+        assert result[0].name == "OpenAI"
+
+    def test_filters_exact_domain_match(self) -> None:
+        entities = [
+            ExtractedEntity(name="Reuters", type="PUBLICATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "reuters.com")
+        assert len(result) == 0
+
+    def test_filters_domain_with_www_prefix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Ars Technica", type="PUBLICATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "www.arstechnica.com")
+        assert len(result) == 0
+
+    def test_filters_domain_with_country_tld(self) -> None:
+        entities = [
+            ExtractedEntity(name="BBC News", type="PUBLICATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "bbc.co.uk")
+        assert len(result) == 0
+
+    def test_keeps_non_publication_entities(self) -> None:
+        entities = [
+            ExtractedEntity(name="Reuters", type="ORGANIZATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "reuters.com")
+        assert len(result) == 1
+
+    def test_keeps_unrelated_publication(self) -> None:
+        entities = [
+            ExtractedEntity(name="Nature", type="PUBLICATION", confidence=0.90),
+        ]
+        result = filter_source_publication(entities, "nytimes.com")
+        assert len(result) == 1
+
+    def test_returns_all_when_domain_is_empty(self) -> None:
+        entities = [
+            ExtractedEntity(name="Reuters", type="PUBLICATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "")
+        assert len(result) == 1
+
+    def test_handles_the_verge_domain_match(self) -> None:
+        entities = [
+            ExtractedEntity(name="The Verge", type="PUBLICATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "theverge.com")
+        assert len(result) == 0
+
+    def test_skips_very_short_domain_slugs(self) -> None:
+        entities = [
+            ExtractedEntity(name="The Economist", type="PUBLICATION", confidence=0.85),
+        ]
+        result = filter_source_publication(entities, "t.co")
+        assert len(result) == 1
+
+
+class TestSourcePublicationIntegration:
+    async def test_service_excludes_source_publication(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="The New York Times", type="PUBLICATION", confidence=0.85),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "The New York Times reports that OpenAI released a new model.",
+            "domain": "nytimes.com",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        names = {e.name for e in entity_repo._entities.values()}
+        assert "The New York Times" not in names
+        assert "OpenAI" in names
+
+    async def test_service_keeps_unrelated_publication(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="Nature", type="PUBLICATION", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "Nature published a study on AI, with OpenAI contributing.",
+            "domain": "nytimes.com",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        names = {e.name for e in entity_repo._entities.values()}
+        assert "Nature" in names
+        assert "OpenAI" in names
 
 
 class TestAuthorFilteringIntegration:

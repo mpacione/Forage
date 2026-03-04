@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -34,13 +35,83 @@ class ExtractedEntity:
     confidence: float
 
 
+MINIMUM_DOMAIN_SLUG_LENGTH = 3
+MINIMUM_WORD_LENGTH_FOR_DOMAIN_MATCH = 4
+
+_PUBLICATION_SKIP_WORDS = frozenset({
+    "the", "and", "for", "of", "in", "on", "a", "an",
+    "news", "daily", "post", "online", "digital",
+})
+
+
+def _is_author_name_match(entity_name: str, author: str, entity_type: str) -> bool:
+    entity_lower = entity_name.lower()
+    author_lower = author.lower()
+
+    if entity_lower == author_lower:
+        return True
+
+    if entity_type != "PERSON":
+        return False
+
+    entity_parts = entity_lower.split()
+    author_parts = author_lower.split()
+
+    if len(entity_parts) < 2 or len(author_parts) < 2:
+        return False
+
+    return entity_parts[0] == author_parts[0] and entity_parts[-1] == author_parts[-1]
+
+
 def filter_author_entities(
     entities: list[ExtractedEntity], author: str | None
 ) -> list[ExtractedEntity]:
     if author is None:
         return entities
-    author_lower = author.lower()
-    return [e for e in entities if e.name.lower() != author_lower]
+    return [
+        e for e in entities
+        if not _is_author_name_match(e.name, author, e.type)
+    ]
+
+
+def _normalize_to_slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _extract_domain_slug(domain: str) -> str:
+    if domain.startswith("www."):
+        domain = domain[4:]
+    return domain.split(".")[0].lower()
+
+
+def _publication_matches_domain(publication_name: str, domain_slug: str) -> bool:
+    if len(domain_slug) < MINIMUM_DOMAIN_SLUG_LENGTH:
+        return False
+
+    pub_slug = _normalize_to_slug(publication_name)
+
+    if domain_slug in pub_slug or pub_slug in domain_slug:
+        return True
+
+    pub_words = publication_name.lower().split()
+    significant_words = [
+        w for w in pub_words
+        if w not in _PUBLICATION_SKIP_WORDS
+        and len(w) >= MINIMUM_WORD_LENGTH_FOR_DOMAIN_MATCH
+    ]
+    return any(word in domain_slug for word in significant_words)
+
+
+def filter_source_publication(
+    entities: list[ExtractedEntity], domain: str
+) -> list[ExtractedEntity]:
+    if not domain:
+        return entities
+    domain_slug = _extract_domain_slug(domain)
+    return [
+        e for e in entities
+        if not (e.type == "PUBLICATION" and _publication_matches_domain(e.name, domain_slug))
+    ]
 
 
 def cap_entities(
@@ -79,6 +150,7 @@ class EntityExtractionService:
 
         grounded = ground_entities(extracted, signal.raw_markdown)
         grounded = filter_author_entities(grounded, signal.author)
+        grounded = filter_source_publication(grounded, signal.domain)
         grounded = cap_entities(grounded, MAX_ENTITIES)
         grounded = merge_alias_entities(grounded)
 
