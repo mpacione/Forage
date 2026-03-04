@@ -20,35 +20,44 @@ from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.repositories.protocols import SignalFilters
 
+ENTITY_RESOLVED_STATUSES = [
+    "entities_resolved",
+    "graph_linking",
+    "graph_linked",
+    "implications_enriching",
+    "implications_enriched",
+]
+
 
 async def _fetch_signals_with_entities(
     signal_repo: Neo4jSignalRepository,
     entity_repo: Neo4jEntityRepository,
 ) -> tuple[list[tuple[Signal, list[Entity]]], list[Entity]]:
     page_size = 100
-    offset = 0
     pairs: list[tuple[Signal, list[Entity]]] = []
     all_entities_by_id: dict[str, Entity] = {}
 
-    while True:
-        result = await signal_repo.list_signals(
-            SignalFilters(status="entities_resolved", limit=page_size, offset=offset)
-        )
-        if not result.items:
-            break
+    for status in ENTITY_RESOLVED_STATUSES:
+        offset = 0
+        while True:
+            result = await signal_repo.list_signals(
+                SignalFilters(status=status, limit=page_size, offset=offset)
+            )
+            if not result.items:
+                break
 
-        for signal in result.items:
-            if not signal.entity_ids:
-                continue
-            entities = await entity_repo.get_by_ids(signal.entity_ids)
-            pairs.append((signal, entities))
-            for entity in entities:
-                if entity.id:
-                    all_entities_by_id[entity.id] = entity
+            for signal in result.items:
+                if not signal.entity_ids:
+                    continue
+                entities = await entity_repo.get_by_ids(signal.entity_ids)
+                pairs.append((signal, entities))
+                for entity in entities:
+                    if entity.id:
+                        all_entities_by_id[entity.id] = entity
 
-        if offset + page_size >= result.total:
-            break
-        offset += page_size
+            if offset + page_size >= result.total:
+                break
+            offset += page_size
 
     return pairs, list(all_entities_by_id.values())
 
