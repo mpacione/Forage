@@ -10,6 +10,7 @@ from src.pipeline.graph.service import (
     MINIMUM_RELATIONSHIP_STRENGTH,
     ExtractedRelationship,
     GraphLinkingService,
+    deduplicate_bidirectional,
 )
 from tests.conftest import InMemorySignalRepository, make_signal
 
@@ -631,6 +632,97 @@ class TestGraphLinkingConfidenceThreshold:
 
     async def test_minimum_relationship_strength_is_point_six(self) -> None:
         assert MINIMUM_RELATIONSHIP_STRENGTH == 0.6
+
+
+class TestDeduplicateBidirectional:
+    def test_removes_reverse_duplicate_keeping_higher_strength(self) -> None:
+        relationships = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+            ExtractedRelationship(
+                source_entity_name="GPT-5",
+                target_entity_name="OpenAI",
+                relationship_type="CREATED",
+                strength=0.80,
+            ),
+        ]
+        result = deduplicate_bidirectional(relationships)
+        assert len(result) == 1
+        assert result[0].strength == 0.95
+
+    def test_keeps_different_relationships_between_same_entities(self) -> None:
+        relationships = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="LAUNCHED",
+                strength=0.80,
+            ),
+        ]
+        result = deduplicate_bidirectional(relationships)
+        assert len(result) == 2
+
+    def test_keeps_unrelated_relationships(self) -> None:
+        relationships = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+            ExtractedRelationship(
+                source_entity_name="Sam Altman",
+                target_entity_name="OpenAI",
+                relationship_type="LEADS",
+                strength=0.90,
+            ),
+        ]
+        result = deduplicate_bidirectional(relationships)
+        assert len(result) == 2
+
+    def test_handles_empty_list(self) -> None:
+        result = deduplicate_bidirectional([])
+        assert result == []
+
+    def test_handles_single_relationship(self) -> None:
+        relationships = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+        ]
+        result = deduplicate_bidirectional(relationships)
+        assert len(result) == 1
+
+    def test_case_insensitive_entity_name_matching(self) -> None:
+        relationships = [
+            ExtractedRelationship(
+                source_entity_name="openai",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+            ExtractedRelationship(
+                source_entity_name="GPT-5",
+                target_entity_name="OpenAI",
+                relationship_type="CREATED",
+                strength=0.80,
+            ),
+        ]
+        result = deduplicate_bidirectional(relationships)
+        assert len(result) == 1
 
 
 class FakeCritic:

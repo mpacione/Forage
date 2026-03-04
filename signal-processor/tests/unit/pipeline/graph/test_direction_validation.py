@@ -159,6 +159,32 @@ class TestDirectionValidationIsA:
         )
 
 
+class TestDirectionValidationPortfolioOf:
+    def test_organization_portfolio_of_organization_passes_through(self) -> None:
+        result = validate_relationship_direction(
+            "PORTFOLIO_OF", "ORGANIZATION", "ORGANIZATION"
+        )
+        assert result == DirectionResult(
+            source_type="ORGANIZATION", target_type="ORGANIZATION", swapped=False
+        )
+
+    def test_product_portfolio_of_organization_gets_swapped(self) -> None:
+        result = validate_relationship_direction(
+            "PORTFOLIO_OF", "PRODUCT", "ORGANIZATION"
+        )
+        assert result == DirectionResult(
+            source_type="ORGANIZATION", target_type="PRODUCT", swapped=True
+        )
+
+    def test_organization_portfolio_of_product_passes_through(self) -> None:
+        result = validate_relationship_direction(
+            "PORTFOLIO_OF", "ORGANIZATION", "PRODUCT"
+        )
+        assert result == DirectionResult(
+            source_type="ORGANIZATION", target_type="PRODUCT", swapped=False
+        )
+
+
 class TestDirectionValidationNoMatchEitherWay:
     def test_leaves_as_is_when_neither_direction_matches(self) -> None:
         result = validate_relationship_direction(

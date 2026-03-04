@@ -23,6 +23,26 @@ logger = structlog.get_logger()
 MINIMUM_RELATIONSHIP_STRENGTH = 0.6
 
 
+def deduplicate_bidirectional(
+    relationships: list[ExtractedRelationship],
+) -> list[ExtractedRelationship]:
+    seen: dict[tuple[str, str, str], ExtractedRelationship] = {}
+
+    for rel in relationships:
+        source_lower = rel.source_entity_name.lower()
+        target_lower = rel.target_entity_name.lower()
+        rel_type = rel.relationship_type
+
+        pair = tuple(sorted((source_lower, target_lower)))
+        key = (pair[0], pair[1], rel_type)
+
+        existing = seen.get(key)
+        if existing is None or rel.strength > existing.strength:
+            seen[key] = rel
+
+    return list(seen.values())
+
+
 @dataclass(frozen=True)
 class ExtractedRelationship:
     source_entity_name: str
@@ -64,6 +84,7 @@ class GraphLinkingService:
                 extracted = await self._critic.critique(
                     entities, extracted, signal.raw_markdown
                 )
+            extracted = deduplicate_bidirectional(extracted)
             await self._store_relationships(extracted, entities, signal.id)
 
         signal.processing_status = ProcessingStatus.GRAPH_LINKED

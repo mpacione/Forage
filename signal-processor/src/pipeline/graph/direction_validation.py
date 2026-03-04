@@ -19,6 +19,8 @@ class DirectionResult:
     swapped: bool
 
 
+_VALID_PORTFOLIO_TARGETS = frozenset({"ORGANIZATION", "PRODUCT", "TECHNOLOGY"})
+
 _DIRECTION_RULES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "CREATED": (_VALID_SOURCE_TYPES, _VALID_CREATOR_TARGETS),
     "FOUNDED": (frozenset({"PERSON"}), frozenset({"ORGANIZATION"})),
@@ -28,6 +30,7 @@ _DIRECTION_RULES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "INVESTED_IN": (_VALID_SOURCE_TYPES, _VALID_INVESTMENT_TARGETS),
     "ACQUIRED": (_VALID_SOURCE_TYPES, _VALID_ACQUISITION_TARGETS),
     "IS_A": (_VALID_IS_A_SOURCES, _VALID_IS_A_TARGETS),
+    "PORTFOLIO_OF": (frozenset({"ORGANIZATION"}), _VALID_PORTFOLIO_TARGETS),
 }
 
 
