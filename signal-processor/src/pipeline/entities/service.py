@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.entities.alias_matching import merge_alias_entities
+from src.pipeline.entities.blocklist import filter_generic_entities
 from src.pipeline.entities.grounding import ground_entities
 from src.repositories.protocols import EntityRepository, SignalRepository
 
@@ -192,6 +193,7 @@ class EntityExtractionService:
         grounded = ground_entities(extracted, signal.raw_markdown)
         grounded = filter_author_entities(grounded, signal.author)
         grounded = filter_source_publication(grounded, signal.domain)
+        grounded = filter_generic_entities(grounded)
         grounded = correct_org_product_types(grounded)
         grounded = cap_entities(grounded, MAX_ENTITIES)
         grounded = merge_alias_entities(grounded)

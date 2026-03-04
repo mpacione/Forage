@@ -785,6 +785,37 @@ class TestOrgProductCorrectionIntegration:
         assert gpt5.type == "PRODUCT"
 
 
+class TestGenericBlocklistIntegration:
+    async def test_service_filters_generic_entities(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="sensor", type="TECHNOLOGY", confidence=0.85),
+            ExtractedEntity(name="platform", type="PRODUCT", confidence=0.75),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "The sensor platform was built by OpenAI.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        names = {e.name for e in entity_repo._entities.values()}
+        assert "sensor" not in names
+        assert "platform" not in names
+        assert "OpenAI" in names
+
+
 class TestAuthorFilteringIntegration:
     async def test_service_excludes_author_entity(
         self,
