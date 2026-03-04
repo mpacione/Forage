@@ -19,3 +19,15 @@ class EntityRelationship(BaseModel):
     strength: float = Field(ge=0.0, le=1.0)
     reasoning: str | None = None
     signal_id: str | None = None
+
+
+def find_missing_relationship_entity_ids(
+    entity_id_to_name: dict[str, str],
+    relationships: list[EntityRelationship],
+) -> list[str]:
+    known = set(entity_id_to_name.keys())
+    referenced: set[str] = set()
+    for r in relationships:
+        referenced.add(r.source_entity_id)
+        referenced.add(r.target_entity_id)
+    return sorted(referenced - known)

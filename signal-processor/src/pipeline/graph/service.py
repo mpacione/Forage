@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+import structlog
+
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.graph.direction_validation import validate_relationship_direction
@@ -15,6 +17,8 @@ from src.repositories.protocols import (
 
 if TYPE_CHECKING:
     from src.pipeline.graph.critic import RelationshipCritic
+
+logger = structlog.get_logger()
 
 MINIMUM_RELATIONSHIP_STRENGTH = 0.6
 
@@ -83,14 +87,28 @@ class GraphLinkingService:
             for entity in entities
         }
 
+        stored_count = 0
+        skipped_count = 0
+
         for rel in extracted:
             if rel.strength < MINIMUM_RELATIONSHIP_STRENGTH:
+                skipped_count += 1
                 continue
 
             source_id = name_to_id.get(rel.source_entity_name.lower())
             target_id = name_to_id.get(rel.target_entity_name.lower())
 
             if source_id is None or target_id is None:
+                skipped_count += 1
+                logger.warning(
+                    "relationship_entity_not_found",
+                    signal_id=signal_id,
+                    source_name=rel.source_entity_name,
+                    target_name=rel.target_entity_name,
+                    source_found=source_id is not None,
+                    target_found=target_id is not None,
+                    available_names=sorted(name_to_id.keys()),
+                )
                 continue
 
             normalized_type = normalize_relationship_type(rel.relationship_type)
@@ -114,3 +132,12 @@ class GraphLinkingService:
                 signal_id=signal_id,
             )
             await self._relationship_repo.create(relationship)
+            stored_count += 1
+
+        logger.info(
+            "graph_linking_complete",
+            signal_id=signal_id,
+            extracted_count=len(extracted),
+            stored_count=stored_count,
+            skipped_count=skipped_count,
+        )

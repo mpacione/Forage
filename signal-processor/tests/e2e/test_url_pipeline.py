@@ -12,6 +12,7 @@ from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
+from src.models.entity import find_missing_relationship_entity_ids
 from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
 from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.service import EntityExtractionService
@@ -501,6 +502,15 @@ async def _run_full_pipeline(
         entity_id_to_name = {e.id: e.name for e in entities if e.id}
 
         all_relationships = await relationship_repo.find_by_signal(signal_id)
+
+        missing_ids = find_missing_relationship_entity_ids(
+            entity_id_to_name, all_relationships
+        )
+        if missing_ids:
+            missing_entities = await entity_repo.get_by_ids(missing_ids)
+            for e in missing_entities:
+                if e.id:
+                    entity_id_to_name[e.id] = e.name
 
         _print_card_summary(final_signal, entities, all_relationships, entity_id_to_name)
 

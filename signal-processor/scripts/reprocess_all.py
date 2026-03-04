@@ -18,6 +18,7 @@ from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
+from src.models.entity import find_missing_relationship_entity_ids
 from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
 from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.embedding import LiteLLMEmbeddingService
@@ -261,6 +262,15 @@ async def _run(urls: list[str] | None, append: bool = False) -> None:
                     entities = await entity_repo.get_by_ids(final.entity_ids)
                 entity_id_to_name = {e.id: e.name for e in entities if e.id}
                 relationships = await relationship_repo.find_by_signal(signal_id)
+
+                missing_ids = find_missing_relationship_entity_ids(
+                    entity_id_to_name, relationships
+                )
+                if missing_ids:
+                    missing_entities = await entity_repo.get_by_ids(missing_ids)
+                    for e in missing_entities:
+                        if e.id:
+                            entity_id_to_name[e.id] = e.name
 
                 from tests.e2e.test_url_pipeline import _generate_card_html
                 html = _generate_card_html(
