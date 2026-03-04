@@ -46,8 +46,8 @@ Each stage is a self-contained service that reads a signal, persists results, an
 |-------|---------|-------------|--------|
 | **Content Fetching** | `ContentFetchingService` | Extracts content via [web-extractor](../web-extractor) (14+ specialized extractors with multi-tier fallback) | Raw markdown, word count, token count, hero image URL, author |
 | **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment, author, content type |
-| **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities, then grounds them against source text | Entities (PERSON, ORG, TECH, CONCEPT, etc.) verified in source |
-| **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities | Relationships (CREATED, USES, COMPETES_WITH, etc.) |
+| **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities, grounds them against source text, deduplicates via embedding similarity | Entities (PERSON, ORG, TECH, CONCEPT, etc.) verified in source, deduplicated by cosine similarity (≥0.85) |
+| **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities, then a Haiku critic pass validates/corrects them | Relationships (~37 canonical types), confidence-filtered (≥0.6), direction-validated |
 | **Implications** | `ImplicationsEnrichmentService` | LLM generates strategic analysis | Implications text enriched with entity/relationship context |
 
 Failures go to a dead letter queue with configurable retry. The worker periodically sweeps the DLQ and re-queues retryable entries (respecting `max_retries`).
@@ -154,8 +154,8 @@ signal-processor/
 │   ├── pipeline/         # Processing stage services
 │   │   ├── content_fetching/
 │   │   ├── structuring/
-│   │   ├── entities/
-│   │   ├── graph/
+│   │   ├── entities/     # Entity extraction + embedding dedup
+│   │   ├── graph/        # Relationship extraction, critic, direction validation
 │   │   └── implications/
 │   ├── repositories/     # Data access layer
 │   │   ├── protocols.py  # Repository interfaces
@@ -182,6 +182,11 @@ uv run pytest tests/e2e/ -v -s -m e2e
 # E2E with a specific URL
 E2E_TEST_URL="https://example.com/article" uv run pytest tests/e2e/ -v -s -m e2e
 
+# Batch reprocess — wipes Neo4j, processes 35 URLs through full pipeline,
+# renders HTML review cards to e2e-output/review/
+# WARNING: destructive — wipes all signals, entities, relationships from Neo4j
+uv run pytest tests/e2e/test_batch_reprocess.py -m reprocess -s -v
+
 # Lint + type check
 uv run ruff check src/ tests/
 uv run mypy src/
@@ -207,6 +212,7 @@ All settings are driven by environment variables with sensible defaults.
 | `WORKER_MAX_RETRIES` | `4` | Max retries before permanent failure |
 | `WORKER_DLQ_SWEEP_INTERVAL_SECONDS` | `300.0` | How often the worker checks the DLQ for retryable entries |
 | `WORKER_MAX_CONCURRENT_SIGNALS` | `1` | Max signals processed concurrently by the worker |
+| `PIPELINE_ENTITY_SIMILARITY_THRESHOLD` | `0.85` | Cosine similarity threshold for embedding-based entity deduplication |
 | `BRIGHTDATA_API_KEY` | | Bright Data API key for paid extraction fallback (optional) |
 
 ## Data model
@@ -250,7 +256,7 @@ Terminal states: `IMPLICATIONS_ENRICHED`, `FAILED`, `DEDUPLICATED`. Failed signa
 A completed signal carries:
 - **SignalCard**: title, description, topics, sentiment, signal strength, maturity, implications, hero image, author, content type
 - **Entities**: named entities (people, orgs, tech, locations, etc.) stored as graph nodes
-- **Relationships**: typed edges between entities (CREATED, USES, COMPETES_WITH, etc.)
+- **Relationships**: typed edges between entities (~37 canonical types including CREATED, USES, COMPETES_WITH, PORTFOLIO_OF, etc.) with confidence scores and signal provenance
 
 ## Design decisions
 

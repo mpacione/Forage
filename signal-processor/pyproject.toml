@@ -82,6 +82,7 @@ asyncio_mode = "auto"
 markers = [
     "integration: marks tests that need a real Neo4j instance",
     "e2e: marks end-to-end tests requiring full infrastructure (Neo4j + LLM keys)",
+    "reprocess: marks batch reprocess tests that wipe Neo4j and regenerate all cards",
 ]
 
 [tool.coverage.run]

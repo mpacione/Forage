@@ -629,6 +629,77 @@ Replaced static example-based type list with full dynamic enumeration. Added IS_
 
 **Total Tier 5 test count: 55 new tests. Full suite: 638 tests passing.**
 
+#### Post-Tier 5: Orphan Entity Fix + Diagnostics ✅ (`2bb3df5`)
+
+After Tier 5 reprocessing (20/35 URLs succeeded), HTML review cards rendered entity UUIDs instead of names for ~23 relationship edges. Root cause: entities referenced in relationships but not in the signal's `entity_ids` array. Two callers built `name_to_id` maps only from `signal.entity_ids`, missing entities brought in via cross-signal dedup or embedding resolution.
+
+- [x] `find_missing_relationship_entity_ids()` pure function in `src/models/entity.py` (line 73–91)
+  - Compares `entity_id_to_name` map keys against all source/target IDs in relationships
+  - Returns `list[str]` of IDs present in relationships but absent from the map
+- [x] Wired into `tests/e2e/test_url_pipeline.py` (lines 506–514) — fetches missing entities before HTML render
+- [x] Wired into `scripts/reprocess_all.py` (lines 266–273) — same resolution before card generation
+- [x] Structured logging in `GraphLinkingService._store_relationships()` (`src/pipeline/graph/service.py`):
+  - `relationship_entity_not_found` warning: logs entity name + signal ID when lookup fails
+  - `graph_linking_complete` info: logs signal_id, extracted_count, stored_count, skipped_count
+- [x] 6 unit tests in `tests/unit/test_card_rendering.py`
+
+#### Batch Reprocess E2E Test ✅
+
+Formalized the ad-hoc `scripts/reprocess_all.py --urls` workflow as a proper pytest e2e test. Runs the full Tier 5 pipeline (embedding service + Haiku critic) against 35 curated URLs, then renders HTML review cards.
+
+**Key file:** `tests/e2e/test_batch_reprocess.py` (338 lines)
+
+- [x] `REPROCESS_URLS` constant — 35 URLs covering diverse domains (news, tech, science, defense, space)
+- [x] `_wipe_neo4j()` helper — deletes all signals, entities, relationships, dead letters
+- [x] `_process_single_url()` — creates signal, dispatches through all 5 pipeline stages, handles failures
+- [x] `_render_review_cards()` — fetches entities + relationships, resolves orphan entity IDs, generates HTML
+- [x] `test_batch_reprocess()` — full test function with Tier 5 wiring (embedding service + critic)
+- [x] `@pytest.mark.reprocess` marker for selective filtering
+- [x] Marker added to `pyproject.toml` (line 85)
+- [x] Outputs HTML cards to `e2e-output/review/` for manual inspection
+
+**Latest reprocess results (2025-03-04):**
+- 22/35 URLs succeeded (13 failed at content fetching — dead links, 403s, timeouts)
+- 0 orphan entity rendering bugs (down from 23)
+- 0 relationship entity UUID leaks
+- 1 relationship skipped by confidence threshold (across all 22 cards)
+- Runtime: ~28 minutes
+
+**Run with:**
+```bash
+uv run pytest tests/e2e/test_batch_reprocess.py -m reprocess -s -v
+```
+
+---
+
+### Pipeline Architecture Reference
+
+Key files and their roles in the processing pipeline, for future iteration:
+
+| Component | File | Key Lines | Role |
+|-----------|------|-----------|------|
+| **Pipeline dispatcher** | `src/worker/dispatcher.py` | 1–80 | Routes signals to stage functions by ProcessingStatus |
+| **Worker wiring** | `src/worker/main.py` | 33–111 | Creates all components, wires embedding + critic |
+| **Content fetching** | `src/pipeline/content_fetching/service.py` | — | PENDING → EXTRACTED, delegates to web-extractor |
+| **Structuring** | `src/pipeline/structuring/service.py` | — | EXTRACTED → STRUCTURED, LLM structures into SignalCard |
+| **Entity extraction** | `src/pipeline/entities/service.py` | 1–180 | STRUCTURED → ENTITIES_RESOLVED, 3-step cascade: exact → embedding → create |
+| **Entity grounding** | `src/pipeline/entities/grounding.py` | — | Pure function: word-boundary regex match against raw markdown |
+| **Entity quality gate** | `src/pipeline/entities/quality_gate.py` | — | Pure function: rejects generic terms, single chars, numeric-only |
+| **Embedding service** | `src/pipeline/entities/embedding.py` | 1–30 | Protocol + LiteLLM impl (text-embedding-3-small, 1536 dims) |
+| **Graph linking** | `src/pipeline/graph/service.py` | 1–130 | ENTITIES_RESOLVED → GRAPH_LINKED, extraction + critic + confidence filter + direction validation + storage |
+| **Relationship types** | `src/pipeline/graph/relationship_types.py` | — | ~90 synonym → ~37 canonical type map + `get_canonical_types()` |
+| **Direction validation** | `src/pipeline/graph/direction_validation.py` | — | Rule-based swaps for CREATED, FOUNDED, IS_A, etc. |
+| **Relationship critic** | `src/pipeline/graph/critic.py` | — | Haiku LLM pass: validate/correct relationships post-extraction |
+| **Implications** | `src/pipeline/implications/service.py` | — | GRAPH_LINKED → IMPLICATIONS_ENRICHED, strategic analysis |
+| **Orphan entity helper** | `src/models/entity.py` | 73–91 | `find_missing_relationship_entity_ids()` for card rendering |
+| **Relationship extractor** | `src/llm/relationship_extractor.py` | — | LLM prompt with `{canonical_types}` constraint |
+| **Neo4j schema** | `src/repositories/neo4j/schema.py` | — | Constraints, indexes, vector index (entity_embedding) |
+| **Neo4j entity repo** | `src/repositories/neo4j/entity_repo.py` | — | CRUD + `find_similar_by_embedding()` vector search |
+| **Neo4j relationship repo** | `src/repositories/neo4j/relationship_repo.py` | — | MERGE-based edge creation with signal_id provenance |
+| **Batch reprocess test** | `tests/e2e/test_batch_reprocess.py` | — | Full pipeline integration test with 35 URLs |
+| **Single URL e2e test** | `tests/e2e/test_url_pipeline.py` | — | Single URL pipeline test with HTML card output |
+| **Prompt templates** | `prompts/` | — | All LLM prompts (structuring, entity_extraction, graph_linking, graph_critic, implications) |
+
 ---
 
 #### 8. Community Detection
@@ -654,20 +725,21 @@ Replace pure LLM entity extraction with a two-stage approach: GLiNER for grounde
 - [ ] Span anchoring: store character positions for future provenance/citation features
 - [ ] Evaluate accuracy across entity types on real corpus data
 
-#### 10. Entity Embeddings
+#### 10. Entity Embeddings ✅ (completed in Tier 5 Phase 2)
 
-Enable semantic similarity search for entity resolution beyond exact name matching.
+Implemented in Tier 5 Phase 2 — see above.
 
-- [ ] Embedding pipeline: generate embeddings for entity descriptions
-- [ ] `find_similar_by_embedding` implementation (stubbed in Neo4j repo)
-- [ ] Vector index on Entity.embedding in Neo4j
+- [x] Embedding pipeline: `LiteLLMEmbeddingService` using text-embedding-3-small (1536 dims)
+- [x] `find_similar_by_embedding()` implemented with HNSW cosine similarity
+- [x] Vector index `entity_embedding` created in Neo4j schema
+- [x] 3-step resolution cascade: exact match → embedding similarity → create new
 
-#### 11. Neo4j Full-Text & Vector Indexes
+#### 11. Neo4j Full-Text & Vector Indexes (partially complete)
 
-Deferred until data is populated and search features are needed.
+Vector index implemented in Tier 5 Phase 2. Full-text search deferred.
 
+- [x] Vector index on Entity.embedding (HNSW cosine, 1536 dims)
 - [ ] Full-text index on Signal title/description/implications
-- [ ] Vector index on Entity.embedding
 
 #### 12. Monitoring & Observability
 
