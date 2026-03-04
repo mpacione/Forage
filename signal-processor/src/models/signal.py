@@ -133,6 +133,8 @@ class SignalCard(BaseModel):
     content_type: str | None = None
     shared_by: str | None = None
     related_signals: list[RelatedSignalSummary] | None = None
+    novelty_score: float | None = None
+    source_diversity_score: float | None = None
 
 
 class Signal(BaseModel):

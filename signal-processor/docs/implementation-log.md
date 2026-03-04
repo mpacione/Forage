@@ -408,31 +408,64 @@ Issues identified while testing diverse URL types before the batch run:
 
 These features require a populated knowledge graph to be useful. Build after the batch run.
 
-#### 5. Entity Hallucination Audit
+#### 5. Entity Hallucination Audit ✅ (`3402290`)
 
-Diagnostic script (not a pipeline change) to measure how well the grounding check is working across the corpus. Informs whether the hybrid NER approach (Tier 4) is worth pursuing.
+Diagnostic analysis measuring how well the grounding check works across the corpus. Pure functions + CLI script — no pipeline changes.
 
-- [ ] Query Neo4j for all signals with resolved entities
-- [ ] Fuzzy match each entity name against its signal's raw markdown
-- [ ] Report: total entities, grounded count, ungrounded count, ungrounded entity names + source signals
-- [ ] Output CSV for review
+- [x] `MatchCategory` enum: `EXACT`, `SURNAME_FALLBACK`, `NO_MATCH`
+- [x] `categorize_match()` — word-boundary regex for single-word entities, full-name + surname fallback for multi-word
+- [x] `build_entity_signal_matches()` — matches each entity against its signal's raw markdown
+- [x] `AuditSummary` dataclass with `HighMentionGap` — flags entities with high mention counts but low grounding rates
+- [x] `summarize_audit()` — corpus-level aggregation: total entities, match category breakdown, high-mention-gap entities
+- [x] `format_matches_as_csv_rows()` — CSV export with header constant
+- [x] CLI script: `scripts/entity_audit.py` — queries Neo4j, runs audit, writes CSV + console summary
+- [x] 18 unit tests
 
-#### 6. Signal-to-Signal Relationship Discovery
+#### 6. Signal-to-Signal Relationship Discovery ✅ (`2c457d3`)
 
-Heuristic relationship detection between signals (not just entities). SUCCESSOR, BUILDS_ON, TENSION relationships based on temporal succession, topic overlap, and conflicting implications. Plus single-hop expansion to discover indirect connections.
+Discovers relationships between signals via shared entities. Jaccard similarity over shared entity sets determines relationship strength. Persists `related_signals` summaries to signal cards.
 
-- [ ] Heuristic relationship rules (temporal succession, topic overlap, conflicting implications)
-- [ ] Single-hop expansion queries against the graph
-- [ ] New pipeline stage between GRAPH_LINKED and IMPLICATIONS_ENRICHED
+- [x] `SignalRelationship` frozen dataclass: source/target signal IDs, relationship type, strength, shared entity names
+- [x] `build_entity_to_signals_index()` — maps entity ID → signal IDs
+- [x] `compute_jaccard_strength()` — Jaccard similarity between two sets
+- [x] `discover_relationships()` — pairwise comparison of all signals sharing entities, filtered by `min_shared_entities` threshold
+- [x] `group_by_signal()` — groups relationships into `RelatedSignalSummary` lists per signal for card persistence
+- [x] `RelationshipDiscoverySummary` dataclass + `summarize_discovery()` — corpus-level stats
+- [x] `format_relationships_as_csv_rows()` — CSV export
+- [x] CLI script: `scripts/discover_signal_relationships.py` — queries Neo4j, discovers relationships, writes CSV, `--persist` flag writes `related_signals` to signal cards via `save_card()`
+- [x] 21 unit tests
 
-#### 7. Foresight Metrics
+#### 7. Foresight Metrics ✅
 
-SignalCard fields defined in the spec but not yet populated. These require graph queries against existing data.
+Corpus-relative foresight metrics computed as a batch analysis. Adds two NEW fields to `SignalCard` (`novelty_score`, `source_diversity_score`) without altering any existing LLM-assigned values. Idempotent and cron-safe.
 
-- [ ] Corpus novelty: TF-IDF or embedding distance from existing signals
-- [ ] Source diversity: count distinct sources per topic cluster
-- [ ] Signal horizon classification (NEAR / MID / FAR)
-- [ ] Populate metrics during implications enrichment stage
+**Model change** — `SignalCard` in `src/models/signal.py`:
+- [x] `novelty_score: float | None = None` — corpus-relative topic novelty (0–1)
+- [x] `source_diversity_score: float | None = None` — corpus-relative source diversity (0–1)
+- Backward-compatible: `None` defaults mean existing cards deserialize fine
+
+**Pure analysis module** — `src/batch/foresight_metrics.py`:
+- [x] `TopicMetrics` frozen dataclass: topic, signal_count, source_count, source_diversity_ratio, avg_signal_strength
+- [x] `SignalForesightMetrics` frozen dataclass: signal_id, title, novelty_score, source_diversity_score, entity_overlap_count, topic_count
+- [x] `ForesightAnalysisSummary` frozen dataclass: corpus-level totals, avg/median novelty, top-10 lists
+- [x] `build_topic_to_signals_index()` — maps topic → signal IDs
+- [x] `compute_topic_metrics()` — per-topic signal count, source diversity, avg strength
+- [x] `compute_signal_novelty()` — `1.0 - max(Jaccard similarity to any other signal's topics)`. Reuses `compute_jaccard_strength` from signal_relationships
+- [x] `compute_signal_foresight_metrics()` — main orchestrator combining novelty, source diversity, entity overlap; sorted by novelty descending
+- [x] `summarize_foresight_analysis()` — corpus-level summary with top-10 novel signals, saturated topics, diverse topics
+- [x] `format_signal_metrics_as_csv_rows()` / `format_topic_metrics_as_csv_rows()` — CSV export with header constants
+
+**CLI script** — `scripts/compute_foresight_metrics.py`:
+- [x] `--signal-output` / `--topic-output` — CSV output paths (defaults: `foresight_signal_metrics.csv`, `foresight_topic_metrics.csv`)
+- [x] `--quiet` — suppresses console summary (for cron/automated runs)
+- [x] Always persists `novelty_score` and `source_diversity_score` to each signal's card via `save_card()`
+- [x] Idempotent — safe to re-run after each batch or on a cron schedule
+
+**Key design decisions:**
+- New fields are ADDITIVE — original LLM-assigned `signal_strength`, `maturity`, `signal_horizon_type`, `effective_freshness` are never modified
+- `novelty_score` and `source_diversity_score` kept as independent fields rather than folded into a composite score, preserving transparency for downstream consumers
+- Reuses `compute_jaccard_strength` and `build_entity_to_signals_index` from signal_relationships module
+- [x] 30 unit tests
 
 #### 8. Community Detection
 
