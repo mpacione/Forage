@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     worker: WorkerSettings = WorkerSettings()
     pipeline: PipelineSettings = PipelineSettings()
 
+    brightdata_api_key: str = ""
+
     debug: bool = False
     log_level: str = "INFO"
     extracted_content_path: str = "/data/extracted"

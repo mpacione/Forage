@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import tiktoken
@@ -11,8 +12,10 @@ _FAILED_STATUS = "failed"
 
 class WebExtractorContentFetcher:
 
-    def __init__(self) -> None:
-        service, settings, self._we_modules = _create_web_extractor_deps()
+    def __init__(self, brightdata_api_key: str = "") -> None:
+        service, settings, self._we_modules = _create_web_extractor_deps(
+            brightdata_api_key=brightdata_api_key,
+        )
         self._service = service
         self._settings = settings
         self._encoding = tiktoken.get_encoding("cl100k_base")
@@ -42,7 +45,9 @@ class WebExtractorContentFetcher:
         )
 
 
-def _create_web_extractor_deps() -> tuple[Any, Any, dict[str, Any]]:
+def _create_web_extractor_deps(
+    brightdata_api_key: str = "",
+) -> tuple[Any, Any, dict[str, Any]]:
     """Load web-extractor service and settings, handling src namespace collision.
 
     Both signal-processor and web-content-extractor ship a top-level ``src``
@@ -79,6 +84,9 @@ def _create_web_extractor_deps() -> tuple[Any, Any, dict[str, Any]]:
     sys.path = [str(site_packages)] + [
         p for p in sys.path if "signal-processor" not in p
     ]
+
+    if brightdata_api_key:
+        os.environ["BRIGHTDATA_API_KEY"] = brightdata_api_key
 
     try:
         from src.config import Settings  # type: ignore[import-not-found]

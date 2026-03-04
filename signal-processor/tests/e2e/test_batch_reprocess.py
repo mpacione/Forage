@@ -259,7 +259,9 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
             llm_client=llm_client, model=e2e_settings.llm.default_model
         )
 
-        content_fetcher = WebExtractorContentFetcher()
+        content_fetcher = WebExtractorContentFetcher(
+            brightdata_api_key=e2e_settings.brightdata_api_key,
+        )
         content_fetching_service = ContentFetchingService(
             signal_repo=signal_repo,
             content_fetcher=content_fetcher,

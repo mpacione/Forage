@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
-
-import pytest
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 
@@ -148,3 +145,21 @@ class TestWebExtractorContentFetcher:
 
         assert result.hero_image_url is None
         assert result.author is None
+
+
+class TestBrightDataKeyPropagation:
+    def test_passes_brightdata_key_to_create_deps(self) -> None:
+        with patch(
+            "src.fetcher.web_extractor_fetcher._create_web_extractor_deps"
+        ) as mock_create:
+            mock_create.return_value = (MagicMock(), MagicMock(), {})
+            WebExtractorContentFetcher(brightdata_api_key="test-key-abc")
+            mock_create.assert_called_once_with(brightdata_api_key="test-key-abc")
+
+    def test_passes_empty_key_by_default(self) -> None:
+        with patch(
+            "src.fetcher.web_extractor_fetcher._create_web_extractor_deps"
+        ) as mock_create:
+            mock_create.return_value = (MagicMock(), MagicMock(), {})
+            WebExtractorContentFetcher()
+            mock_create.assert_called_once_with(brightdata_api_key="")

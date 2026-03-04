@@ -52,7 +52,9 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client, model=settings.llm.default_model
     )
 
-    content_fetcher = WebExtractorContentFetcher()
+    content_fetcher = WebExtractorContentFetcher(
+        brightdata_api_key=settings.brightdata_api_key,
+    )
     content_fetching_service = ContentFetchingService(
         signal_repo=signal_repo,
         content_fetcher=content_fetcher,
