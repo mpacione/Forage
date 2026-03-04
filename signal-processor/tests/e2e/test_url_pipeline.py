@@ -500,16 +500,7 @@ async def _run_full_pipeline(
 
         entity_id_to_name = {e.id: e.name for e in entities if e.id}
 
-        all_relationships: list = []
-        for eid in final_signal.entity_ids:
-            rels = await relationship_repo.find_by_entity(eid)
-            for r in rels:
-                if not any(
-                    existing.source_entity_id == r.source_entity_id
-                    and existing.target_entity_id == r.target_entity_id
-                    for existing in all_relationships
-                ):
-                    all_relationships.append(r)
+        all_relationships = await relationship_repo.find_by_signal(signal_id)
 
         _print_card_summary(final_signal, entities, all_relationships, entity_id_to_name)
 

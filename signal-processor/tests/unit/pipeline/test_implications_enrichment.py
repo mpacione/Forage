@@ -11,6 +11,8 @@ from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.repositories.protocols import LLMResponse
 from tests.conftest import FakeLLMClient, InMemorySignalRepository, make_signal
 
+KNOWN_SIGNAL_ID = "sig-implications-test"
+
 ENRICHED_IMPLICATIONS = (
     "This announcement signals a major shift in the AI landscape. "
     "OpenAI's GPT-5 could reshape competitive dynamics among AI providers. "
@@ -85,9 +87,19 @@ class InMemoryRelationshipRepository:
             if r.source_entity_id == entity_id or r.target_entity_id == entity_id
         ]
 
+    async def find_by_signal(
+        self, signal_id: str
+    ) -> list[EntityRelationship]:
+        return [
+            r
+            for r in self._relationships.values()
+            if r.signal_id == signal_id
+        ]
+
 
 def _make_structured_signal(overrides: dict | None = None) -> dict:
     defaults: dict = {
+        "id": KNOWN_SIGNAL_ID,
         "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHING,
         "entity_ids": ["ent-1", "ent-2"],
         "card": SignalCard(
@@ -138,6 +150,7 @@ def relationship_repo() -> InMemoryRelationshipRepository:
         relationship_type="created",
         strength=0.95,
         reasoning="OpenAI developed GPT-5",
+        signal_id=KNOWN_SIGNAL_ID,
     )
     return repo
 

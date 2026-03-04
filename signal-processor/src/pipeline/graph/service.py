@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, Signal
+from src.pipeline.graph.direction_validation import validate_relationship_direction
+from src.pipeline.graph.relationship_types import normalize_relationship_type
 from src.repositories.protocols import (
     EntityRepository,
     RelationshipRepository,
     SignalRepository,
 )
+
+if TYPE_CHECKING:
+    from src.pipeline.graph.critic import RelationshipCritic
+
+MINIMUM_RELATIONSHIP_STRENGTH = 0.6
 
 
 @dataclass(frozen=True)
@@ -34,11 +41,13 @@ class GraphLinkingService:
         entity_repo: EntityRepository,
         relationship_repo: RelationshipRepository,
         relationship_extractor: RelationshipExtractor,
+        relationship_critic: RelationshipCritic | None = None,
     ) -> None:
         self._signal_repo = signal_repo
         self._entity_repo = entity_repo
         self._relationship_repo = relationship_repo
         self._relationship_extractor = relationship_extractor
+        self._critic = relationship_critic
 
     async def process(self, signal: Signal) -> None:
         entities = await self._entity_repo.get_by_ids(signal.entity_ids)
@@ -47,7 +56,11 @@ class GraphLinkingService:
             extracted = await self._relationship_extractor.extract(
                 signal.raw_markdown, entities
             )
-            await self._store_relationships(extracted, entities)
+            if self._critic is not None:
+                extracted = await self._critic.critique(
+                    entities, extracted, signal.raw_markdown
+                )
+            await self._store_relationships(extracted, entities, signal.id)
 
         signal.processing_status = ProcessingStatus.GRAPH_LINKED
         await self._signal_repo.update_status(
@@ -58,25 +71,46 @@ class GraphLinkingService:
         self,
         extracted: list[ExtractedRelationship],
         entities: list[Entity],
+        signal_id: str,
     ) -> None:
         name_to_id = {
             entity.name.lower(): entity.id
             for entity in entities
             if entity.id is not None
         }
+        name_to_type = {
+            entity.name.lower(): entity.type
+            for entity in entities
+        }
 
         for rel in extracted:
+            if rel.strength < MINIMUM_RELATIONSHIP_STRENGTH:
+                continue
+
             source_id = name_to_id.get(rel.source_entity_name.lower())
             target_id = name_to_id.get(rel.target_entity_name.lower())
 
             if source_id is None or target_id is None:
                 continue
 
+            normalized_type = normalize_relationship_type(rel.relationship_type)
+
+            source_entity_type = name_to_type.get(rel.source_entity_name.lower(), "")
+            target_entity_type = name_to_type.get(rel.target_entity_name.lower(), "")
+
+            direction = validate_relationship_direction(
+                normalized_type, source_entity_type, target_entity_type
+            )
+
+            if direction.swapped:
+                source_id, target_id = target_id, source_id
+
             relationship = EntityRelationship(
                 source_entity_id=source_id,
                 target_entity_id=target_id,
-                relationship_type=rel.relationship_type,
+                relationship_type=normalized_type,
                 strength=rel.strength,
                 reasoning=rel.reasoning,
+                signal_id=signal_id,
             )
             await self._relationship_repo.create(relationship)

@@ -96,3 +96,33 @@ class TestLLMRelationshipExtractor:
         )
         result = await extractor.extract("text", [make_entity("X")])
         assert result == []
+
+
+class TestRelationshipExtractorSchemaConstraint:
+    @pytest.fixture
+    def llm_client(self) -> FakeLLMClient:
+        return FakeLLMClient()
+
+    @pytest.fixture
+    def extractor(self, llm_client: FakeLLMClient) -> LLMRelationshipExtractor:
+        return LLMRelationshipExtractor(llm_client, model="claude-haiku-4-20250414")
+
+    async def test_prompt_includes_canonical_types(
+        self, llm_client: FakeLLMClient, extractor: LLMRelationshipExtractor
+    ) -> None:
+        entities = [make_entity("OpenAI"), make_entity("GPT-5", "TECHNOLOGY")]
+        await extractor.extract("OpenAI created GPT-5.", entities)
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "PORTFOLIO_OF" in user_message
+        assert "COLLABORATED_WITH" in user_message
+        assert "TESTIFIED_BEFORE" in user_message
+
+    async def test_prompt_contains_must_be_constraint(
+        self, llm_client: FakeLLMClient, extractor: LLMRelationshipExtractor
+    ) -> None:
+        entities = [make_entity("OpenAI")]
+        await extractor.extract("OpenAI news.", entities)
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "MUST be one of" in user_message

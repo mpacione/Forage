@@ -34,7 +34,19 @@ class Neo4jEntityRepository:
         async with self._driver.session() as session:
             result = await session.run(query, params)
             record = await result.single()
-            return record["id"]
+            created_id: str = record["id"]
+
+            if entity.embedding is not None:
+                embedding_query = """
+                MATCH (e:Entity {id: $id})
+                SET e.embedding = $embedding
+                """
+                await session.run(embedding_query, {
+                    "id": created_id,
+                    "embedding": entity.embedding,
+                })
+
+            return created_id
 
     async def get_by_ids(self, entity_ids: list[str]) -> list[Entity]:
         query = "MATCH (e:Entity) WHERE e.id IN $ids RETURN e"
@@ -57,7 +69,21 @@ class Neo4jEntityRepository:
     async def find_similar_by_embedding(
         self, embedding: list[float], threshold: float
     ) -> list[Entity]:
-        return []
+        query = """
+        CALL db.index.vector.queryNodes('entity_embedding', 10, $embedding)
+        YIELD node, score
+        WHERE score >= $threshold
+        RETURN node, score
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {
+                "embedding": embedding,
+                "threshold": threshold,
+            })
+            entities = []
+            async for record in result:
+                entities.append(self._record_to_entity(record["node"]))
+            return entities
 
     async def merge_descriptions(
         self, entity_id: str, new_description: str

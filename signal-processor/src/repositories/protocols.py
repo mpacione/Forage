@@ -15,6 +15,7 @@ class FetchedContent:
     token_count: int
     hero_image_url: str | None = None
     author: str | None = None
+    redirect_detected: bool = False
 
 
 class SignalFilters:
@@ -127,6 +128,10 @@ class RelationshipRepository(Protocol):
 
     async def find_by_entity(
         self, entity_id: str
+    ) -> list[EntityRelationship]: ...
+
+    async def find_by_signal(
+        self, signal_id: str
     ) -> list[EntityRelationship]: ...
 
 

@@ -12,7 +12,9 @@ from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.signal import ProcessingStatus
 from src.pipeline.content_fetching.service import ContentFetchingService
+from src.pipeline.entities.embedding import LiteLLMEmbeddingService
 from src.pipeline.entities.service import EntityExtractionService
+from src.pipeline.graph.critic import RelationshipCritic
 from src.pipeline.graph.service import GraphLinkingService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
@@ -44,6 +46,11 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client, model=settings.llm.relationship_model
     )
 
+    embedding_service = LiteLLMEmbeddingService()
+    relationship_critic = RelationshipCritic(
+        llm_client=llm_client, model=settings.llm.default_model
+    )
+
     content_fetcher = WebExtractorContentFetcher()
     content_fetching_service = ContentFetchingService(
         signal_repo=signal_repo,
@@ -57,12 +64,15 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         signal_repo=signal_repo,
         entity_repo=entity_repo,
         entity_extractor=entity_extractor,
+        embedding_service=embedding_service,
+        entity_similarity_threshold=settings.pipeline.entity_similarity_threshold,
     )
     graph_service = GraphLinkingService(
         signal_repo=signal_repo,
         entity_repo=entity_repo,
         relationship_repo=relationship_repo,
         relationship_extractor=relationship_extractor,
+        relationship_critic=relationship_critic,
     )
     implications_service = ImplicationsEnrichmentService(
         signal_repo=signal_repo,

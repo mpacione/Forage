@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus
-from src.pipeline.entities.service import EntityExtractionService, ExtractedEntity
+from src.pipeline.entities.service import (
+    ENTITY_TYPES,
+    EntityExtractionService,
+    ExtractedEntity,
+    cap_entities,
+    filter_author_entities,
+)
 from tests.conftest import InMemorySignalRepository, make_signal
+from tests.unit.pipeline.test_embedding import FakeEmbeddingService
 
 
 class FakeEntityExtractor:
@@ -48,7 +57,14 @@ class InMemoryEntityRepository:
     async def find_similar_by_embedding(
         self, embedding: list[float], threshold: float
     ) -> list[Entity]:
-        return []
+        results = []
+        for entity in self._entities.values():
+            if entity.embedding is None:
+                continue
+            score = _cosine_similarity(embedding, entity.embedding)
+            if score >= threshold:
+                results.append(entity)
+        return results
 
     async def merge_descriptions(
         self, entity_id: str, new_description: str
@@ -60,6 +76,17 @@ class InMemoryEntityRepository:
             else:
                 entity.description = new_description
             entity.mention_count += 1
+
+
+def _cosine_similarity(a: list[float], b: list[float]) -> float:
+    if len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(x * x for x in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
 
 
 SAMPLE_MARKDOWN = (
@@ -325,3 +352,313 @@ class TestEntityGroundingIntegration:
         names = {e.name for e in entity_repo._entities.values()}
         assert "OpenAI" in names
         assert "Hallucinated Corp" not in names
+
+
+class TestPublicationEntityType:
+    def test_publication_in_entity_types(self) -> None:
+        assert "PUBLICATION" in ENTITY_TYPES
+
+    def test_entity_types_still_contains_original_types(self) -> None:
+        for original_type in [
+            "PERSON", "ORGANIZATION", "TECHNOLOGY", "CONCEPT",
+            "MATERIAL", "PRODUCT", "LOCATION", "EVENT",
+        ]:
+            assert original_type in ENTITY_TYPES
+
+
+class TestFilterAuthorEntities:
+    def test_removes_entity_matching_author(self) -> None:
+        entities = [
+            ExtractedEntity(name="John Smith", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "John Smith")
+        assert len(result) == 1
+        assert result[0].name == "OpenAI"
+
+    def test_case_insensitive_matching(self) -> None:
+        entities = [
+            ExtractedEntity(name="John Smith", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "john smith")
+        assert len(result) == 1
+        assert result[0].name == "OpenAI"
+
+    def test_returns_all_when_author_is_none(self) -> None:
+        entities = [
+            ExtractedEntity(name="John Smith", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, None)
+        assert len(result) == 2
+
+    def test_does_not_filter_non_matching_entities(self) -> None:
+        entities = [
+            ExtractedEntity(name="Sam Altman", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = filter_author_entities(entities, "John Smith")
+        assert len(result) == 2
+
+    def test_returns_empty_list_when_all_match_author(self) -> None:
+        entities = [
+            ExtractedEntity(name="John Smith", type="PERSON", confidence=0.90),
+        ]
+        result = filter_author_entities(entities, "John Smith")
+        assert len(result) == 0
+
+
+class TestCapEntities:
+    def test_limits_to_max_count(self) -> None:
+        entities = [
+            ExtractedEntity(name=f"Entity-{i}", type="CONCEPT", confidence=0.5 + i * 0.01)
+            for i in range(30)
+        ]
+        result = cap_entities(entities, 25)
+        assert len(result) == 25
+
+    def test_keeps_highest_confidence_entities(self) -> None:
+        entities = [
+            ExtractedEntity(name="Low", type="CONCEPT", confidence=0.50),
+            ExtractedEntity(name="High", type="CONCEPT", confidence=0.99),
+            ExtractedEntity(name="Medium", type="CONCEPT", confidence=0.75),
+        ]
+        result = cap_entities(entities, 2)
+        names = {e.name for e in result}
+        assert "High" in names
+        assert "Medium" in names
+        assert "Low" not in names
+
+    def test_passes_through_unchanged_when_under_limit(self) -> None:
+        entities = [
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+            ExtractedEntity(name="GPT-5", type="TECHNOLOGY", confidence=0.90),
+        ]
+        result = cap_entities(entities, 25)
+        assert len(result) == 2
+
+    def test_passes_through_unchanged_when_at_limit(self) -> None:
+        entities = [
+            ExtractedEntity(name=f"Entity-{i}", type="CONCEPT", confidence=0.80)
+            for i in range(25)
+        ]
+        result = cap_entities(entities, 25)
+        assert len(result) == 25
+
+
+class TestAuthorFilteringIntegration:
+    async def test_service_excludes_author_entity(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="Jane Reporter", type="PERSON", confidence=0.90),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "Jane Reporter writes about OpenAI and their new model.",
+            "author": "Jane Reporter",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        names = {e.name for e in entity_repo._entities.values()}
+        assert "Jane Reporter" not in names
+        assert "OpenAI" in names
+
+
+class TestEntityCapIntegration:
+    async def test_service_caps_entities_at_max(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        many_entities = [
+            ExtractedEntity(
+                name=f"Entity{i}",
+                type="CONCEPT",
+                confidence=0.70 + i * 0.005,
+            )
+            for i in range(30)
+        ]
+        text_with_all = " ".join(f"Entity{i}" for i in range(30))
+
+        extractor = FakeEntityExtractor(results=many_entities)
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": text_with_all,
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(entity_repo._entities) == 25
+
+
+class TestEmbeddingEntityResolution:
+    async def test_resolves_entity_by_embedding_when_name_differs(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entity_repo = InMemoryEntityRepository()
+        similar_embedding = [0.9, 0.1, 0.0]
+        existing = Entity(
+            name="MHD",
+            type="CONCEPT",
+            description="magnetohydrodynamics",
+            embedding=similar_embedding,
+        )
+        await entity_repo.create(existing)
+
+        embedding_service = FakeEmbeddingService(
+            embeddings={"magnetohydrodynamics": [0.89, 0.11, 0.01]}
+        )
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(
+                name="magnetohydrodynamics",
+                type="CONCEPT",
+                confidence=0.85,
+            ),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+            embedding_service=embedding_service,
+            entity_similarity_threshold=0.85,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "Research on magnetohydrodynamics continues to advance.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(entity_repo._entities) == 1
+        entity = next(iter(entity_repo._entities.values()))
+        assert entity.mention_count == 2
+
+    async def test_falls_back_to_create_when_no_embedding_match(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entity_repo = InMemoryEntityRepository()
+
+        embedding_service = FakeEmbeddingService(
+            embeddings={"OpenAI": [0.5, 0.5, 0.0]}
+        )
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(
+                name="OpenAI",
+                type="ORGANIZATION",
+                confidence=0.95,
+            ),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+            embedding_service=embedding_service,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "OpenAI released a new model.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(entity_repo._entities) == 1
+        entity = next(iter(entity_repo._entities.values()))
+        assert entity.embedding == [0.5, 0.5, 0.0]
+
+    async def test_skips_embedding_when_service_not_provided(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(
+                name="OpenAI",
+                type="ORGANIZATION",
+                confidence=0.95,
+            ),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "OpenAI released a new model.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(entity_repo._entities) == 1
+        entity = next(iter(entity_repo._entities.values()))
+        assert entity.embedding is None
+
+    async def test_embedding_match_filtered_by_type(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entity_repo = InMemoryEntityRepository()
+        similar_embedding = [0.9, 0.1, 0.0]
+        existing = Entity(
+            name="MHD",
+            type="CONCEPT",
+            description="magnetohydrodynamics",
+            embedding=similar_embedding,
+        )
+        await entity_repo.create(existing)
+
+        embedding_service = FakeEmbeddingService(
+            embeddings={"MHD Corp": [0.89, 0.11, 0.01]}
+        )
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(
+                name="MHD Corp",
+                type="ORGANIZATION",
+                confidence=0.85,
+            ),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+            embedding_service=embedding_service,
+            entity_similarity_threshold=0.85,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "MHD Corp announced a new partnership.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(entity_repo._entities) == 2

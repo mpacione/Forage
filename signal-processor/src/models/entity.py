@@ -18,3 +18,4 @@ class EntityRelationship(BaseModel):
     relationship_type: str
     strength: float = Field(ge=0.0, le=1.0)
     reasoning: str | None = None
+    signal_id: str | None = None

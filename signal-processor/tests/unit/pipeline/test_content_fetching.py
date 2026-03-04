@@ -11,9 +11,9 @@ from tests.conftest import InMemorySignalRepository, make_signal
 class FakeContentFetcher:
     def __init__(self, content: FetchedContent | None = None) -> None:
         self._content = content or FetchedContent(
-            markdown="# Fetched Article\n\nThis is the fetched content.",
-            word_count=7,
-            token_count=10,
+            markdown="# Fetched Article\n\nThis is the fetched content with enough words to pass quality gates easily in tests.",
+            word_count=100,
+            token_count=140,
         )
         self.calls: list[str] = []
 
@@ -80,7 +80,7 @@ class TestContentFetchingSuccess:
 
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
-        assert updated.raw_markdown == "# Fetched Article\n\nThis is the fetched content."
+        assert updated.raw_markdown == "# Fetched Article\n\nThis is the fetched content with enough words to pass quality gates easily in tests."
 
     async def test_saves_fetched_word_count(
         self,
@@ -99,7 +99,7 @@ class TestContentFetchingSuccess:
 
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
-        assert updated.raw_word_count == 7
+        assert updated.raw_word_count == 100
 
     async def test_saves_fetched_token_count(
         self,
@@ -118,7 +118,7 @@ class TestContentFetchingSuccess:
 
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
-        assert updated.raw_token_count == 10
+        assert updated.raw_token_count == 140
 
 
 class TestContentFetchingInteraction:
@@ -147,8 +147,8 @@ class TestContentFetchingInteraction:
     ) -> None:
         custom_content = FetchedContent(
             markdown="# Custom Content\n\nLots of interesting data here.",
-            word_count=42,
-            token_count=58,
+            word_count=100,
+            token_count=140,
         )
         fetcher = FakeContentFetcher(content=custom_content)
         service = ContentFetchingService(
@@ -169,8 +169,8 @@ class TestContentFetchingInteraction:
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.raw_markdown == "# Custom Content\n\nLots of interesting data here."
-        assert updated.raw_word_count == 42
-        assert updated.raw_token_count == 58
+        assert updated.raw_word_count == 100
+        assert updated.raw_token_count == 140
 
 
 class TestContentFetchingHeroImage:
@@ -180,8 +180,8 @@ class TestContentFetchingHeroImage:
     ) -> None:
         content_with_image = FetchedContent(
             markdown="# Article\n\nContent here.",
-            word_count=3,
-            token_count=5,
+            word_count=100,
+            token_count=140,
             hero_image_url="https://example.com/hero.jpg",
         )
         fetcher = FakeContentFetcher(content=content_with_image)
@@ -210,8 +210,8 @@ class TestContentFetchingHeroImage:
     ) -> None:
         content_without_image = FetchedContent(
             markdown="# Article\n\nContent here.",
-            word_count=3,
-            token_count=5,
+            word_count=100,
+            token_count=140,
         )
         fetcher = FakeContentFetcher(content=content_without_image)
         service = ContentFetchingService(
@@ -241,8 +241,8 @@ class TestContentFetchingAuthor:
     ) -> None:
         content_with_author = FetchedContent(
             markdown="# Article\n\nContent here.",
-            word_count=3,
-            token_count=5,
+            word_count=100,
+            token_count=140,
             author="Jane Doe",
         )
         fetcher = FakeContentFetcher(content=content_with_author)
@@ -271,8 +271,8 @@ class TestContentFetchingAuthor:
     ) -> None:
         content_without_author = FetchedContent(
             markdown="# Article\n\nContent here.",
-            word_count=3,
-            token_count=5,
+            word_count=100,
+            token_count=140,
         )
         fetcher = FakeContentFetcher(content=content_without_author)
         service = ContentFetchingService(
@@ -377,3 +377,119 @@ class TestContentFetchingEmptyContent:
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.processing_status == ProcessingStatus.PENDING
+
+
+class TestContentFetchingRedirectDetection:
+    async def test_raises_when_redirect_detected(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        redirected_content = FetchedContent(
+            markdown="# Some Content\n\nRedirected landing page.",
+            word_count=100,
+            token_count=140,
+            redirect_detected=True,
+        )
+        fetcher = FakeContentFetcher(content=redirected_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="redirect"):
+            await service.process(signal)
+
+    async def test_processes_normally_when_no_redirect(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        normal_content = FetchedContent(
+            markdown="# Good Article\n\nPlenty of real content here.",
+            word_count=100,
+            token_count=140,
+            redirect_detected=False,
+        )
+        fetcher = FakeContentFetcher(content=normal_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+
+class TestContentFetchingMinimumWordCount:
+    async def test_raises_when_word_count_below_minimum(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        thin_content = FetchedContent(
+            markdown="Short content.",
+            word_count=20,
+            token_count=28,
+        )
+        fetcher = FakeContentFetcher(content=thin_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="insufficient content"):
+            await service.process(signal)
+
+    async def test_accepts_word_count_at_minimum_boundary(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        boundary_content = FetchedContent(
+            markdown="# Article at boundary\n\nExactly enough words.",
+            word_count=50,
+            token_count=70,
+        )
+        fetcher = FakeContentFetcher(content=boundary_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED

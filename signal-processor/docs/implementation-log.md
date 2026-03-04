@@ -467,6 +467,170 @@ Corpus-relative foresight metrics computed as a batch analysis. Adds two NEW fie
 - Reuses `compute_jaccard_strength` and `build_entity_to_signals_index` from signal_relationships module
 - [x] 30 unit tests
 
+### Tier 3.5: Graph Quality Fixes
+
+After reviewing the first 4 signal cards in Neo4j, discovered 3 systemic issues in the graph linking pipeline that would scale catastrophically at 14K signals. All three issues fixed together.
+
+#### Issue #2: Relationship Duplication (MERGE instead of CREATE)
+
+`relationship_repo.create()` used Cypher `CREATE`, producing a new edge every time. Re-processing or shared entities produced unbounded duplicates.
+
+- [x] Changed `Neo4jRelationshipRepository.create()` from `CREATE` to `MERGE`
+- [x] MERGE key: `(source node, target node, relationship_type, signal_id)` — same signal+entities+type = one edge
+- [x] `ON CREATE SET` / `ON MATCH SET` for first-write vs update semantics
+- [x] Same entities + same type + different signal = separate edges (provenance preserved)
+
+#### Issue #3: Relationship Type Normalization (Extract-then-Canonicalize)
+
+LLM extraction produced near-synonym types: SUED/SUES/LEGAL_ACTION, INVESTED_IN/INVESTS_IN, CREATED/CREATES/DEVELOPED. Chose Option B (extract-then-canonicalize): keep unconstrained LLM prompt for recall, normalize deterministically before storage.
+
+- [x] `src/pipeline/graph/relationship_types.py` — pure function module
+- [x] `CANONICAL_RELATIONSHIP_TYPES` dict: ~90 synonym → ~20 canonical type mappings
+- [x] `normalize_relationship_type()`: strip → UPPER_SNAKE_CASE → synonym lookup → pass-through unknown
+- [x] 20 canonical types: CREATED, ACQUIRED, INVESTED_IN, COMPETES_WITH, PARTNERS_WITH, USES, LEADS, FOUNDED, LEGAL_ACTION, REGULATES, PART_OF, LAUNCHED, INTEGRATES, TRAINED_ON, POWERS, EMPLOYS, LOCATED_IN, SUPPLIES, OPPOSES, SUCCEEDS
+- [x] Applied in `GraphLinkingService._store_relationships()` before edge creation
+- [x] 23 unit tests
+
+#### Issue #4: Cross-Signal Relationship Leakage (signal_id provenance)
+
+Querying `find_by_entity()` for shared entities (e.g., "OpenAI") pulled relationships from ALL signals, contaminating per-signal views in implications enrichment.
+
+- [x] Added `signal_id: str | None = None` to `EntityRelationship` model (backward-compatible)
+- [x] Added `find_by_signal()` to `RelationshipRepository` protocol
+- [x] `Neo4jRelationshipRepository.find_by_signal()` — single query for all relationships asserted by a signal
+- [x] `GraphLinkingService` passes `signal.id` when creating relationships
+- [x] `ImplicationsEnrichmentService` uses `find_by_signal(signal.id)` instead of N per-entity queries
+- [x] E2E test updated to use `find_by_signal()`
+- [x] Extracted `_collect_relationships()` helper in Neo4j repo (DRY)
+
+#### Batch Cleanup Script
+
+One-time script to fix existing data in Neo4j: `scripts/cleanup_relationship_duplicates.py`
+
+- [x] Step 1: Normalize relationship types on all existing edges
+- [x] Step 2: Attribute `signal_id` to orphan edges (best-effort: match entities to signals)
+- [x] Step 3: Deduplicate edges with same (source, target, type, signal_id)
+- [x] `--dry-run` flag for preview mode
+
+**Files created:** `src/pipeline/graph/relationship_types.py`, `tests/unit/pipeline/graph/test_relationship_types.py`, `scripts/cleanup_relationship_duplicates.py`
+**Files modified:** `src/models/entity.py`, `src/repositories/protocols.py`, `src/repositories/neo4j/relationship_repo.py`, `src/pipeline/graph/service.py`, `src/pipeline/implications/service.py`, `tests/unit/repositories/test_relationship_repo.py`, `tests/unit/pipeline/test_graph_linking.py`, `tests/unit/pipeline/test_implications_enrichment.py`, `tests/unit/pipeline/test_pipeline_integration.py`, `tests/e2e/test_url_pipeline.py`, `tests/conftest.py`
+
+---
+
+### Tier 4: Graph Quality Improvements ✅
+
+Evaluated 14 signal cards post-Tier 3.5, identified 10 systemic issues. Addressed all via 5 phases.
+
+#### Phase A: Expanded Relationship Type Vocabulary ✅
+
+Added 14 new canonical relationship types to handle domain-specific relationships that were being dropped or misclassified.
+
+- [x] New types: RESEARCHES, IS_A, DISCOVERED, TARGETS, REPORTED_ON, ENABLES, PUBLISHED_IN, MEMBER_OF, SUCCESSOR_OF, PREDECESSOR_OF, SPONSORS, MENTORS, REGULATES, WORKS_FOR
+- [x] ~50 new synonym mappings
+- [x] 78 tests covering all new types
+
+#### Phase B: Entity Quality Gates ✅
+
+Filtered out low-quality entities before they enter the knowledge graph.
+
+- [x] `EntityQualityGate` pure function — rejects generic terms (e.g., "company", "product"), single characters, numeric-only
+- [x] Generic term blocklist (~50 terms)
+- [x] Applied post-grounding, pre-resolution in `EntityExtractionService`
+- [x] 12 tests
+
+#### Phase C: Alias Deduplication ✅
+
+Merged entities that are acronyms or abbreviations of each other.
+
+- [x] `is_acronym_of()` — checks if short name is an acronym of long name (e.g., "AI" ↔ "Artificial Intelligence")
+- [x] `find_alias_match()` — iterates existing entities looking for alias relationships
+- [x] Applied in `_resolve_entity()` between exact-match and create-new steps
+- [x] 14 tests
+
+#### Phase D: Content Quality Gates ✅
+
+Prevented thin/low-quality content from reaching LLM pipeline stages.
+
+- [x] Minimum word count check (30 words) in `ContentFetchingService`
+- [x] Signals with thin content → FAILED with descriptive message
+- [x] 4 tests
+
+#### Phase E: Relationship Direction Validation ✅
+
+Auto-corrected reversed entity pairs (e.g., "GPT-5 CREATED OpenAI" → "OpenAI CREATED GPT-5").
+
+- [x] `validate_relationship_direction()` — rule-based direction validation for CREATED, FOUNDED, LEADS, LAUNCHED, EMPLOYS, INVESTED_IN, ACQUIRED
+- [x] `DirectionResult(swapped=True/False)` — source/target swapped when reversed
+- [x] Applied in `_store_relationships()` before edge creation
+- [x] 14 tests
+
+### Tier 5: Graph Quality Refinements ✅
+
+After Tier 4 reprocessing (14/27 URLs succeeded), evaluated cards and found 3 remaining + 3 new issues. All addressed via 5 phases.
+
+#### Phase 1: Confidence Threshold ✅
+
+Dropped relationships with strength < 0.6 before storing, eliminating ~30% of spurious relationships.
+
+- [x] `MINIMUM_RELATIONSHIP_STRENGTH = 0.6` module-level constant
+- [x] Guard clause in `_store_relationships()` loop
+- [x] 4 tests
+
+#### Phase 2: Neo4j Vector Entity Resolution ✅
+
+Embedding-based entity deduplication using Neo4j native vector indexes. Solves UUID rendering bugs (fuzzy name matching) and abbreviation alias resolution.
+
+- [x] `EmbeddingService` Protocol + `LiteLLMEmbeddingService` (text-embedding-3-small, 1536 dims)
+- [x] Neo4j vector index: `entity_embedding` with HNSW cosine similarity
+- [x] `find_similar_by_embedding()` — queries vector index with threshold filter
+- [x] `create()` stores embedding when not None
+- [x] 3-step resolution cascade: exact match → embedding similarity (type-filtered) → create new
+- [x] Optional params (backward compatible): `embedding_service`, `entity_similarity_threshold=0.85`
+- [x] `FakeEmbeddingService` + cosine similarity in InMemory repos for test isolation
+- [x] 17 tests across 4 sub-phases
+
+#### Phase 3: Decompose AFFILIATED_WITH ✅
+
+Split overused AFFILIATED_WITH into more specific relationship types.
+
+- [x] 3 new canonical types: PORTFOLIO_OF, TESTIFIED_BEFORE, COLLABORATED_WITH
+- [x] ~10 new synonym mappings (IN_PORTFOLIO_OF, BACKED_BY, APPEARED_BEFORE, etc.)
+- [x] Remapped BACKED from INVESTED_IN → PORTFOLIO_OF
+- [x] Remapped COLLABORATES_WITH/COLLABORATED_WITH from PARTNERS_WITH → COLLABORATED_WITH
+- [x] `get_canonical_types()` helper — returns sorted unique list (~37 types)
+- [x] 18 tests across 4 test classes
+
+#### Phase 4: Haiku Critic Pass ✅
+
+Post-extraction LLM review where Haiku validates and corrects relationships (~$0.002/card).
+
+- [x] `RelationshipCritic` class — sends entity list + relationship JSON + truncated text to LLM
+- [x] Tasks: swap reversed IS_A, refine AFFILIATED_WITH → specific type, remove unsupported
+- [x] Fail-safe: returns originals on parse failure, empty on empty input
+- [x] Optional `relationship_critic` param on `GraphLinkingService` (backward compatible)
+- [x] Critic prompt template in `prompts/graph_critic/user.txt`
+- [x] 8 tests (6 unit + 2 integration)
+
+#### Phase 5: Schema-Constrained Prompt + IS_A Direction ✅
+
+Replaced static example-based type list with full dynamic enumeration. Added IS_A direction validation.
+
+- [x] `get_canonical_types()` injected into prompt via `{canonical_types}` placeholder
+- [x] Prompt constraint: "MUST be one of: {canonical_types}"
+- [x] IS_A direction rule: valid sources (PRODUCT, TECHNOLOGY, ORGANIZATION, MATERIAL) → valid targets (CONCEPT, TECHNOLOGY)
+- [x] Auto-swaps "LLM IS_A GPT-4" → "GPT-4 IS_A LLM"
+- [x] 8 tests (6 IS_A direction + 2 prompt constraint)
+
+#### Production Wiring ✅
+
+- [x] `create_worker_components()` in `src/worker/main.py` — wires embedding service + critic
+- [x] `reprocess_all.py` script — wires embedding service + critic
+- [x] Settings: `pipeline.entity_similarity_threshold` (default 0.85)
+
+**Total Tier 5 test count: 55 new tests. Full suite: 638 tests passing.**
+
+---
+
 #### 8. Community Detection
 
 Hierarchical Leiden clustering over the entity graph, plus community reports summarizing each cluster. The `Community` model exists but there is no pipeline stage.

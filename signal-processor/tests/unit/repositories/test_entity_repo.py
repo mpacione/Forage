@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-
 from src.models.entity import Entity
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from tests.conftest import make_entity
@@ -111,6 +109,88 @@ class TestNeo4jEntityRepositoryFindByName:
         call_args = session.run.call_args
         query = call_args[0][0]
         assert "toLower" in query
+
+
+class TestNeo4jEntityRepositoryCreateWithEmbedding:
+    async def test_stores_embedding_when_provided(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value.single.return_value = {"id": "ent-123"}
+
+        repo = Neo4jEntityRepository(driver)
+        entity = make_entity({"embedding": [0.1, 0.2, 0.3]})
+        await repo.create(entity)
+
+        assert session.run.call_count == 2
+        second_call_query = session.run.call_args_list[1][0][0]
+        assert "embedding" in second_call_query
+
+    async def test_skips_embedding_query_when_none(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value.single.return_value = {"id": "ent-123"}
+
+        repo = Neo4jEntityRepository(driver)
+        entity = make_entity()
+        await repo.create(entity)
+
+        assert session.run.call_count == 1
+
+
+class TestNeo4jEntityRepositoryFindSimilarByEmbedding:
+    async def test_executes_vector_search_query(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        async def async_iter():
+            entity = make_entity({"name": "OpenAI"})
+            entity.id = "ent-1"
+            record = MagicMock()
+            record.__getitem__ = lambda self, key: {
+                "node": make_entity_record(entity)["e"],
+                "score": 0.92,
+            }[key]
+            yield record
+
+        session.run.return_value.__aiter__ = lambda self: async_iter()
+
+        repo = Neo4jEntityRepository(driver)
+        results = await repo.find_similar_by_embedding([0.1, 0.2], 0.85)
+
+        assert len(results) == 1
+        assert results[0].name == "OpenAI"
+
+    async def test_uses_entity_embedding_index(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        async def async_iter():
+            return
+            yield
+
+        session.run.return_value.__aiter__ = lambda self: async_iter()
+
+        repo = Neo4jEntityRepository(driver)
+        await repo.find_similar_by_embedding([0.1], 0.85)
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        assert "entity_embedding" in query
+
+    async def test_returns_empty_list_when_no_matches(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        async def async_iter():
+            return
+            yield
+
+        session.run.return_value.__aiter__ = lambda self: async_iter()
+
+        repo = Neo4jEntityRepository(driver)
+        results = await repo.find_similar_by_embedding([0.1], 0.85)
+
+        assert results == []
 
 
 class TestNeo4jEntityRepositoryMergeDescriptions:

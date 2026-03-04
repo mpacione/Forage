@@ -2,6 +2,10 @@ Extract named entities from the following text.
 
 Entity types to extract: {entity_types}
 
+Extract up to 25 of the most important named entities.
+Do NOT extract entities mentioned only as metaphors, analogies, or pop culture references.
+Use PUBLICATION type for academic journals, magazines, or news outlets (e.g. Nature, Science, PNAS, The New York Times).
+
 Return a JSON object with a single key "entities" containing an array of objects.
 Each object must have: "name" (string), "type" (one of the entity types above), "confidence" (float 0-1).
 

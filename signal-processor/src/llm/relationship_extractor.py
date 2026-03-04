@@ -4,6 +4,7 @@ import structlog
 
 from src.llm.json_utils import extract_json
 from src.models.entity import Entity
+from src.pipeline.graph.relationship_types import get_canonical_types
 from src.pipeline.graph.service import ExtractedRelationship
 from src.prompts.loader import load_prompt
 from src.repositories.protocols import LLMClient
@@ -22,9 +23,11 @@ class LLMRelationshipExtractor:
         entity_list = ", ".join(
             f"{entity.name} ({entity.type})" for entity in entities
         )
+        canonical_types = ", ".join(get_canonical_types())
         prompt = load_prompt(
             "graph_linking/user.txt",
             entity_list=entity_list,
+            canonical_types=canonical_types,
             text=text,
         )
         messages = [{"role": "user", "content": prompt}]

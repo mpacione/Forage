@@ -80,6 +80,15 @@ class InMemoryRelationshipRepository:
             if r.source_entity_id == entity_id or r.target_entity_id == entity_id
         ]
 
+    async def find_by_signal(
+        self, signal_id: str
+    ) -> list[EntityRelationship]:
+        return [
+            r
+            for r in self._relationships.values()
+            if r.signal_id == signal_id
+        ]
+
 
 class FakeEntityExtractor:
     def __init__(
@@ -439,7 +448,7 @@ class TestPipelinePersistence:
 
         assert len(relationship_repo._relationships) == 1
         rel = list(relationship_repo._relationships.values())[0]
-        assert rel.relationship_type == "created"
+        assert rel.relationship_type == "CREATED"
         assert rel.strength == 0.95
 
 

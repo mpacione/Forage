@@ -15,6 +15,7 @@ SCHEMA_STATEMENTS = [
     "CREATE INDEX signal_fingerprint IF NOT EXISTS FOR (s:Signal) ON (s.content_fingerprint)",
     "CREATE INDEX signal_extracted_at IF NOT EXISTS FOR (s:Signal) ON (s.extracted_at)",
     "CREATE INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON (e.name)",
+    "CREATE VECTOR INDEX entity_embedding IF NOT EXISTS FOR (e:Entity) ON (e.embedding) OPTIONS {indexConfig: {`vector.dimensions`: 1536, `vector.similarity_function`: 'cosine'}}",
 ]
 
 

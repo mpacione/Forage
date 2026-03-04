@@ -16,12 +16,12 @@ class Neo4jRelationshipRepository:
         query = """
         MATCH (source:Entity {id: $source_id})
         MATCH (target:Entity {id: $target_id})
-        CREATE (source)-[r:RELATES_TO {
-            id: $id,
+        MERGE (source)-[r:RELATES_TO {
             relationship_type: $rel_type,
-            strength: $strength,
-            reasoning: $reasoning
+            signal_id: $signal_id
         }]->(target)
+        ON CREATE SET r.id = $id, r.strength = $strength, r.reasoning = $reasoning
+        ON MATCH SET r.strength = $strength, r.reasoning = $reasoning
         RETURN r.id AS id
         """
         params = {
@@ -31,6 +31,7 @@ class Neo4jRelationshipRepository:
             "rel_type": relationship.relationship_type,
             "strength": relationship.strength,
             "reasoning": relationship.reasoning,
+            "signal_id": relationship.signal_id,
         }
 
         async with self._driver.session() as session:
@@ -48,14 +49,29 @@ class Neo4jRelationshipRepository:
         """
         async with self._driver.session() as session:
             result = await session.run(query, {"entity_id": entity_id})
-            relationships = []
-            async for record in result:
-                rel_props = record["r"]
-                relationships.append(EntityRelationship(
-                    source_entity_id=record["source_id"],
-                    target_entity_id=record["target_id"],
-                    relationship_type=rel_props["relationship_type"],
-                    strength=rel_props["strength"],
-                    reasoning=rel_props.get("reasoning"),
-                ))
-            return relationships
+            return await self._collect_relationships(result)
+
+    async def find_by_signal(
+        self, signal_id: str
+    ) -> list[EntityRelationship]:
+        query = """
+        MATCH (source:Entity)-[r:RELATES_TO {signal_id: $signal_id}]->(target:Entity)
+        RETURN r, source.id AS source_id, target.id AS target_id
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"signal_id": signal_id})
+            return await self._collect_relationships(result)
+
+    async def _collect_relationships(self, result) -> list[EntityRelationship]:
+        relationships = []
+        async for record in result:
+            rel_props = record["r"]
+            relationships.append(EntityRelationship(
+                source_entity_id=record["source_id"],
+                target_entity_id=record["target_id"],
+                relationship_type=rel_props["relationship_type"],
+                strength=rel_props["strength"],
+                reasoning=rel_props.get("reasoning"),
+                signal_id=rel_props.get("signal_id"),
+            ))
+        return relationships

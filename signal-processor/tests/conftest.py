@@ -60,7 +60,7 @@ class InMemorySignalRepository:
         self._signals: dict[str, Signal] = {}
 
     async def create(self, signal: Signal) -> str:
-        signal_id = str(uuid4())
+        signal_id = signal.id or str(uuid4())
         signal.id = signal_id
         self._signals[signal_id] = signal
         return signal_id

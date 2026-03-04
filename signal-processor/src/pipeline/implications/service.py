@@ -13,6 +13,7 @@ from src.repositories.protocols import (
     SignalRepository,
 )
 
+
 def _format_entities(entities: list[Entity]) -> str:
     if not entities:
         return "No entities extracted."
@@ -77,7 +78,7 @@ class ImplicationsEnrichmentService:
     async def process(self, signal: Signal) -> None:
         entities = await self._entity_repo.get_by_ids(signal.entity_ids)
 
-        relationships = await self._gather_relationships(entities)
+        relationships = await self._relationship_repo.find_by_signal(signal.id)
 
         messages = [
             {"role": "system", "content": load_prompt("implications/system.txt")},
@@ -105,20 +106,3 @@ class ImplicationsEnrichmentService:
             signal.id, ProcessingStatus.IMPLICATIONS_ENRICHED.value
         )
 
-    async def _gather_relationships(
-        self, entities: list[Entity]
-    ) -> list[EntityRelationship]:
-        all_relationships: list[EntityRelationship] = []
-        seen_pairs: set[tuple[str, str]] = set()
-
-        for entity in entities:
-            if entity.id is None:
-                continue
-            rels = await self._relationship_repo.find_by_entity(entity.id)
-            for rel in rels:
-                pair = (rel.source_entity_id, rel.target_entity_id)
-                if pair not in seen_pairs:
-                    seen_pairs.add(pair)
-                    all_relationships.append(rel)
-
-        return all_relationships

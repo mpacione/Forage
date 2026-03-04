@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, call
-
-import pytest
+from unittest.mock import AsyncMock, MagicMock
 
 from tests.unit.repositories.conftest import make_mock_driver
 
@@ -116,6 +114,24 @@ class TestEnsureSchemaIndexes:
 
         queries = [c.args[0] for c in session.run.call_args_list]
         matching = [q for q in queries if "entity_name" in q and "e.name" in q]
+        assert len(matching) == 1
+
+
+class TestEnsureSchemaVectorIndex:
+    async def test_creates_entity_embedding_vector_index(self) -> None:
+        from src.repositories.neo4j.schema import ensure_schema
+
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = AsyncMock()
+
+        await ensure_schema(driver)
+
+        queries = [c.args[0] for c in session.run.call_args_list]
+        matching = [
+            q for q in queries
+            if "entity_embedding" in q and "1536" in q and "cosine" in q
+        ]
         assert len(matching) == 1
 
 

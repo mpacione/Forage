@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus
-from src.pipeline.graph.service import ExtractedRelationship, GraphLinkingService
+from src.pipeline.graph.service import (
+    MINIMUM_RELATIONSHIP_STRENGTH,
+    ExtractedRelationship,
+    GraphLinkingService,
+)
 from tests.conftest import InMemorySignalRepository, make_signal
 
 
@@ -55,7 +61,14 @@ class InMemoryEntityRepository:
     async def find_similar_by_embedding(
         self, embedding: list[float], threshold: float
     ) -> list[Entity]:
-        return []
+        results = []
+        for entity in self._entities.values():
+            if entity.embedding is None:
+                continue
+            score = _cosine_similarity(embedding, entity.embedding)
+            if score >= threshold:
+                results.append(entity)
+        return results
 
     async def merge_descriptions(
         self, entity_id: str, new_description: str
@@ -82,6 +95,26 @@ class InMemoryRelationshipRepository:
             for r in self._relationships.values()
             if r.source_entity_id == entity_id or r.target_entity_id == entity_id
         ]
+
+    async def find_by_signal(
+        self, signal_id: str
+    ) -> list[EntityRelationship]:
+        return [
+            r
+            for r in self._relationships.values()
+            if r.signal_id == signal_id
+        ]
+
+
+def _cosine_similarity(a: list[float], b: list[float]) -> float:
+    if len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(x * x for x in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
 
 
 def _sample_entities() -> tuple[Entity, Entity, Entity]:
@@ -206,7 +239,7 @@ class TestGraphLinkingSuccess:
 
         relationships = list(relationship_repo._relationships.values())
         openai_gpt5 = next(
-            r for r in relationships if r.relationship_type == "created"
+            r for r in relationships if r.relationship_type == "CREATED"
         )
         assert openai_gpt5.source_entity_id == "ent-1"
         assert openai_gpt5.target_entity_id == "ent-2"
@@ -377,3 +410,310 @@ class TestGraphLinkingErrorHandling:
 
         with pytest.raises(RuntimeError, match="LLM relationship extraction failed"):
             await service.process(signal)
+
+
+class TestGraphLinkingNormalization:
+    async def test_normalizes_relationship_types_to_canonical(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="sued",
+                strength=0.85,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        relationships = list(relationship_repo._relationships.values())
+        assert len(relationships) == 1
+        assert relationships[0].relationship_type == "LEGAL_ACTION"
+
+    async def test_canonical_type_passes_through(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.90,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        relationships = list(relationship_repo._relationships.values())
+        assert relationships[0].relationship_type == "CREATED"
+
+
+class TestGraphLinkingSignalId:
+    async def test_stores_signal_id_on_relationships(
+        self,
+        service: GraphLinkingService,
+        signal_repo: InMemorySignalRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2", "ent-3"],
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        for rel in relationship_repo._relationships.values():
+            assert rel.signal_id == signal_id
+
+
+class TestGraphLinkingDirectionSwap:
+    async def test_swaps_reversed_created_relationship(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="GPT-5",
+                target_entity_name="OpenAI",
+                relationship_type="CREATED",
+                strength=0.90,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        relationships = list(relationship_repo._relationships.values())
+        assert len(relationships) == 1
+        assert relationships[0].source_entity_id == "ent-1"
+        assert relationships[0].target_entity_id == "ent-2"
+        assert relationships[0].relationship_type == "CREATED"
+
+
+class TestGraphLinkingConfidenceThreshold:
+    async def test_drops_relationship_below_threshold(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.5,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(relationship_repo._relationships) == 0
+
+    async def test_keeps_relationship_at_threshold(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.6,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(relationship_repo._relationships) == 1
+
+    async def test_keeps_relationship_above_threshold(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.9,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(relationship_repo._relationships) == 1
+
+    async def test_minimum_relationship_strength_is_point_six(self) -> None:
+        assert MINIMUM_RELATIONSHIP_STRENGTH == 0.6
+
+
+class FakeCritic:
+    def __init__(
+        self,
+        results: list[ExtractedRelationship] | None = None,
+    ) -> None:
+        self.calls: list[dict] = []
+        self._results = results
+
+    async def critique(
+        self,
+        entities: list[Entity],
+        relationships: list[ExtractedRelationship],
+        text: str,
+    ) -> list[ExtractedRelationship]:
+        self.calls.append({
+            "entities": entities,
+            "relationships": relationships,
+            "text": text,
+        })
+        if self._results is not None:
+            return self._results
+        return relationships
+
+
+class TestGraphLinkingWithCritic:
+    async def test_service_applies_critic_before_storing(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="AFFILIATED_WITH",
+                strength=0.90,
+            ),
+        ])
+        critic = FakeCritic(results=[
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+                reasoning="Critic corrected to CREATED",
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+            relationship_critic=critic,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        relationships = list(relationship_repo._relationships.values())
+        assert len(relationships) == 1
+        assert relationships[0].relationship_type == "CREATED"
+        assert relationships[0].reasoning == "Critic corrected to CREATED"
+
+    async def test_service_works_without_critic(
+        self,
+        service: GraphLinkingService,
+        signal_repo: InMemorySignalRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2", "ent-3"],
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(relationship_repo._relationships) == 2

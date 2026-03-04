@@ -1,0 +1,18 @@
+You are reviewing extracted relationships for accuracy.
+
+Entities: {entity_list}
+
+Extracted relationships:
+{relationship_json}
+
+Review each relationship and return a corrected JSON object with key "relationships".
+For each relationship:
+1. If direction is reversed (e.g., "LLM IS_A GPT-4" should be "GPT-4 IS_A LLM"), swap source/target.
+2. If AFFILIATED_WITH could be more specific (PORTFOLIO_OF, INVESTED_IN, WORKS_FOR, COLLABORATED_WITH, TESTIFIED_BEFORE, REPORTED_ON, MEMBER_OF), use the specific type.
+3. If not clearly supported by the text, remove it.
+
+Each object: "source_entity_name", "target_entity_name", "relationship_type", "strength", "reasoning".
+Only modify relationships needing correction. Keep all others unchanged.
+
+Source text (first 2000 chars):
+{text}
