@@ -702,6 +702,134 @@ Key files and their roles in the processing pipeline, for future iteration:
 
 ---
 
+### Card Quality Review — 6 Fix Phases ✅
+
+Manual review of all 22 HTML cards from the latest reprocess identified 17 issues across 3 severity tiers. All addressed via 6 sequential phases (A–F).
+
+#### Issues Cataloged
+
+| ID | Severity | Description |
+|----|----------|-------------|
+| C1 | CRITICAL | ORG vs PRODUCT misclassification (e.g., "OpenAI" tagged as PRODUCT) |
+| C2 | CRITICAL | Author names appearing as PERSON entities |
+| C3 | CRITICAL | Source publication appearing as PUBLICATION/ORGANIZATION entity |
+| C4 | CRITICAL | Single generic words as entities ("sensor", "algorithm", "data") |
+| C5 | CRITICAL | Duplicate bidirectional relationships (A→B and B→A same type) |
+| H1 | HIGH | Generic entity blocklist too small (missed "protein", "compound", etc.) |
+| H2 | HIGH | No ORGANISM entity type (biological species misclassified) |
+| H3 | HIGH | No DISEASE entity type (medical conditions misclassified) |
+| H4 | HIGH | ORG suffix heuristic missing for company detection |
+| H5 | HIGH | PORTFOLIO_OF missing from direction validation rules |
+| H6 | HIGH | No bidirectional relationship deduplication |
+| M1 | MEDIUM | Inconsistent maturity values (free-form string) |
+| M2 | MEDIUM | Inconsistent horizon type values (free-form string) |
+| M3 | MEDIUM | Topic tags not normalized (synonyms, case variations) |
+| M4 | MEDIUM | No topic vocabulary guidance in prompt |
+| M5 | MEDIUM | No maturity/horizon descriptions in prompt |
+| M6 | MEDIUM | Topics not deduplicated after synonym normalization |
+
+#### Phase A: Author/Publication Filtering ✅ (`f56d398`)
+
+Enhanced entity filtering to remove author names and source publications from the entity list.
+
+- [x] `filter_author_entities()` — partial name matching (first + last name for PERSON entities)
+- [x] `_is_author_name_match()` — case-insensitive word-level comparison
+- [x] `filter_source_publication()` — domain-based publication filtering
+- [x] `_normalize_to_slug()`, `_extract_domain_slug()`, `_publication_matches_domain()` — slug matching with word-level fallback
+- [x] Word-level fallback handles abbreviations (e.g., "nytimes" ↔ "The New York Times")
+- [x] 18 tests (7 author + 9 publication + 2 integration)
+
+**Fixes:** C2, C3
+
+#### Phase B: ORG vs PRODUCT Type Correction ✅ (`6d16d67`)
+
+Dual approach: heuristic company suffix detection + LLM prompt guidance.
+
+- [x] `correct_org_product_types()` — heuristic with ~25 company suffixes (Inc, Corp, Ltd, GmbH, etc.)
+- [x] `_has_org_suffix()` — case-insensitive suffix detection
+- [x] Entity extraction prompt updated with clear ORG vs PRODUCT guidance ("A company is NOT a product")
+- [x] 17 tests (16 heuristic + 1 integration)
+
+**Fixes:** C1
+
+#### Phase C: Expand Entity Type System ✅ (`c940af9`)
+
+Added ORGANISM and DISEASE to the 9 existing entity types (now 11 total).
+
+- [x] ORGANISM added to `ENTITY_TYPES` — biological species, organisms, microbes, plants, animals
+- [x] DISEASE added to `ENTITY_TYPES` — diseases, disorders, medical conditions, syndromes
+- [x] Prompt guidance distinguishes ORGANISM (pathogen) from DISEASE (condition)
+- [x] 3 tests
+
+**Fixes:** H2, H3
+
+#### Phase D: Generic Entity Blocklist ✅ (`0a4d512`)
+
+New standalone blocklist module with ~60 generic terms.
+
+- [x] `src/pipeline/entities/blocklist.py` — new module
+- [x] `GENERIC_ENTITY_BLOCKLIST` frozenset (~60 terms: sensor, processor, device, protein, molecule, etc.)
+- [x] `filter_generic_entities()` — filters single-word entities against blocklist
+- [x] `_is_generic_entity()` — handles singular, plural forms, "the" prefix
+- [x] Wired into entity pipeline between author/publication filter and ORG/PRODUCT correction
+- [x] 17 tests (16 unit + 1 integration)
+
+**Fixes:** C4, H1
+
+#### Phase E: Relationship Dedup + Direction Fixes ✅ (`60f32eb`)
+
+Bidirectional relationship deduplication and PORTFOLIO_OF direction rule.
+
+- [x] `deduplicate_bidirectional()` — groups by sorted entity pair + type, keeps higher strength
+- [x] Case-insensitive entity name matching
+- [x] Wired into `GraphLinkingService.process()` after critic, before storage
+- [x] PORTFOLIO_OF direction rule: ORG → {ORG, PRODUCT, TECHNOLOGY}
+- [x] 9 tests (6 dedup + 3 direction)
+
+**Fixes:** C5, H5, H6
+
+#### Phase F: Controlled Vocabulary ✅ (`c83d2ab`)
+
+Constrained maturity, horizon, and topics to controlled vocabularies with normalization.
+
+- [x] `src/pipeline/structuring/vocabulary.py` — new module
+- [x] **Maturity** (5 stages): nascent, emerging, growth, mature, declining + ~15 synonyms
+- [x] **Horizon** (5 types): weak_signal, emerging_pattern, trend, established, megatrend + ~9 synonyms
+- [x] **Topics** (~43 canonical): AI, ML, biotech, quantum, etc. + ~50 synonym mappings
+- [x] `normalize_maturity()`, `normalize_horizon()`, `normalize_topics()` — validation + synonym resolution
+- [x] Unknown maturity/horizon values → None (strict). Non-canonical topics kept (permissive).
+- [x] Topics deduplicated after synonym normalization
+- [x] Structuring prompt updated with enumerated values + lifecycle descriptions
+- [x] Wired into `_parse_card_from_response()` in structuring service
+- [x] 46 tests (37 vocabulary unit + 3 prompt + 6 integration)
+
+**Fixes:** M1–M6
+
+**Total Card Quality Review tests: ~110 new tests. Full suite: 753 tests passing.**
+
+**Entity pipeline order after all phases:**
+```
+extracted → ground → filter_author → filter_source_publication → filter_generic → correct_org_product → cap → merge_alias → resolve
+```
+
+---
+
+### Roadmap
+
+Priority order for remaining work:
+
+| # | Item | Status | Description |
+|---|------|--------|-------------|
+| 1 | Card quality reprocess | **NEXT** | Wipe Neo4j + reprocess all URLs with Phases A–F, compare before/after cards |
+| 2 | Community detection | Pending | Leiden clustering over entity graph + community summary reports |
+| 3 | Hybrid NER (GLiNER + LLM) | Pending | Two-stage entity extraction: GLiNER spans + LLM abstract types |
+| 4 | Monitoring & observability | Pending | Pipeline metrics, stage timing, quality gate counters |
+| 5 | Image generation (Gemini API) | Pending | Generate hero images for cards missing one |
+| 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
+| 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
+
+---
+
 #### 8. Community Detection
 
 Hierarchical Leiden clustering over the entity graph, plus community reports summarizing each cluster. The `Community` model exists but there is no pipeline stage.
