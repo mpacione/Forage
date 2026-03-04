@@ -814,16 +814,50 @@ extracted → ground → filter_author → filter_source_publication → filter_
 
 ---
 
+### Logging, BrightData Key & Fetch Diagnostics ✅
+
+Post-reprocessing investigation found 14/35 URLs failing at content fetch. Root cause: BrightData API key never reached web-extractor when called from signal-processor, plus mixed logging and no diagnostic context on failures.
+
+#### Phase 1: Centralized Logging ✅ (`76b6b57`)
+
+- Created `src/logging_setup.py` — `setup_logging(log_level, debug)` configures both structlog and stdlib via `ProcessorFormatter`
+- `ConsoleRenderer` in debug mode, `JSONRenderer` otherwise, `TimeStamper(fmt="ISO")` in processor chain
+- Migrated `worker/main.py`, `worker/dispatcher.py`, `repositories/neo4j/schema.py` from stdlib `logging` → `structlog`
+- Log messages now use structured event style: `logger.info("worker_started")`, `logger.exception("pipeline_stage_failed", stage=..., signal_id=...)`
+- 5 tests: root logger level, JSON renderer, console renderer, timestamper, idempotency
+
+#### Phase 2: BrightData API Key Propagation ✅ (`229cc64`)
+
+- Added `brightdata_api_key: str = ""` to root `Settings` class (Pydantic reads `BRIGHTDATA_API_KEY` from env)
+- `WebExtractorContentFetcher.__init__` and `_create_web_extractor_deps` accept `brightdata_api_key` param
+- Key set via `os.environ["BRIGHTDATA_API_KEY"]` before web-extractor's `Settings()` construction
+- Wiring updated in `worker/main.py` and `tests/e2e/test_batch_reprocess.py`
+- Key added to parent `/forage/.env`
+- 4 tests: settings default, settings from env, key propagation to deps, empty key default
+
+#### Phase 3: Fetch Diagnostics ✅ (`5057b73`)
+
+- Added 4 optional diagnostic fields to `FetchedContent` dataclass: `extraction_method`, `methods_tried`, `extraction_errors`, `extraction_warnings` (all default `None`, backward compatible)
+- Switched fetcher from `extract()` to `extract_with_metadata()` — captures metadata dict with method info
+- `ContentFetchingService` error messages now include diagnostic context: `"Fetched empty content (0 words) from URL (method=trafilatura; tried=[readability, trafilatura]; errors=[timeout])"`
+- Added structlog `logger.warning("content_fetch_failed", ...)` with full diagnostic fields before raising
+- Updated 6 existing fetcher tests (`extract` → `extract_with_metadata` tuple returns)
+- 8 new diagnostic tests (4 fetcher + 4 service error messages)
+
+**Total new tests: 17. Full suite: 780 tests passing.**
+
+---
+
 ### Roadmap
 
 Priority order for remaining work:
 
 | # | Item | Status | Description |
 |---|------|--------|-------------|
-| 1 | Card quality reprocess | **NEXT** | Wipe Neo4j + reprocess all URLs with Phases A–F, compare before/after cards |
+| 1 | Card quality reprocess | **NEXT** | Wipe Neo4j + reprocess all 35 URLs with BrightData key fix + diagnostics |
 | 2 | Community detection | Pending | Leiden clustering over entity graph + community summary reports |
 | 3 | Hybrid NER (GLiNER + LLM) | Pending | Two-stage entity extraction: GLiNER spans + LLM abstract types |
-| 4 | Monitoring & observability | Pending | Pipeline metrics, stage timing, quality gate counters |
+| 4 | Monitoring & observability | Partial | Structured logging ✅; pipeline metrics, stage timing still pending |
 | 5 | Image generation (Gemini API) | Pending | Generate hero images for cards missing one |
 | 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
 | 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
@@ -871,6 +905,8 @@ Vector index implemented in Tier 5 Phase 2. Full-text search deferred.
 
 #### 12. Monitoring & Observability
 
-- [ ] Structured logging improvements via structlog
+- [x] Centralized structlog logging with `setup_logging()`, JSON/console renderers, timestamper
+- [x] Structured event logging across worker, dispatcher, schema, content fetching service
+- [x] Fetch diagnostic context in error messages and DLQ entries
 - [ ] Pipeline stage timing metrics
 - [ ] Entity extraction quality metrics (grounded vs. rejected counts)
