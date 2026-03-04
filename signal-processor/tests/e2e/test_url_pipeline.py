@@ -32,8 +32,10 @@ E2E_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output"
 SMOKE_TEST_URLS = [
     ("github", "https://github.com/kamranahmedse/developer-roadmap"),
     ("news_article", "https://www.theguardian.com/technology/2024/jan/08/ai-tools-chatgpt-copyrighted-material-openai"),
+    ("youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
     ("blog_post", "https://simonwillison.net/2024/Mar/8/gpt-4-barrier/"),
     ("research_paper", "https://arxiv.org/abs/2401.02954"),
+    ("tech_news", "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad"),
 ]
 
 
