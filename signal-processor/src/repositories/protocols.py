@@ -16,6 +16,10 @@ class FetchedContent:
     hero_image_url: str | None = None
     author: str | None = None
     redirect_detected: bool = False
+    extraction_method: str | None = None
+    methods_tried: list[str] | None = None
+    extraction_errors: list[str] | None = None
+    extraction_warnings: list[str] | None = None
 
 
 class SignalFilters:

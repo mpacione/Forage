@@ -48,7 +48,7 @@ class TestWebExtractorContentFetcher:
     async def test_returns_empty_when_extraction_returns_none(self) -> None:
         fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
         fetcher._service = AsyncMock()
-        fetcher._service.extract = AsyncMock(return_value=None)
+        fetcher._service.extract_with_metadata = AsyncMock(return_value=(None, {}))
         fetcher._settings = None
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
@@ -65,7 +65,7 @@ class TestWebExtractorContentFetcher:
         failed_result = _FakeExtractionResult(
             _make_extraction_result(content="", word_count=0, status="failed")
         )
-        fetcher._service.extract = AsyncMock(return_value=failed_result)
+        fetcher._service.extract_with_metadata = AsyncMock(return_value=(failed_result, {}))
         fetcher._settings = None
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
@@ -85,7 +85,7 @@ class TestWebExtractorContentFetcher:
                 word_count=7,
             )
         )
-        fetcher._service.extract = AsyncMock(return_value=extraction)
+        fetcher._service.extract_with_metadata = AsyncMock(return_value=(extraction, {}))
         fetcher._settings = None
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
@@ -104,7 +104,7 @@ class TestWebExtractorContentFetcher:
                 og_image="https://example.com/image.jpg",
             )
         )
-        fetcher._service.extract = AsyncMock(return_value=extraction)
+        fetcher._service.extract_with_metadata = AsyncMock(return_value=(extraction, {}))
         fetcher._settings = None
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
@@ -121,7 +121,7 @@ class TestWebExtractorContentFetcher:
                 article_author="John Doe",
             )
         )
-        fetcher._service.extract = AsyncMock(return_value=extraction)
+        fetcher._service.extract_with_metadata = AsyncMock(return_value=(extraction, {}))
         fetcher._settings = None
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
@@ -136,7 +136,7 @@ class TestWebExtractorContentFetcher:
         extraction = _FakeExtractionResult(
             _make_extraction_result()
         )
-        fetcher._service.extract = AsyncMock(return_value=extraction)
+        fetcher._service.extract_with_metadata = AsyncMock(return_value=(extraction, {}))
         fetcher._settings = None
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
@@ -145,6 +145,87 @@ class TestWebExtractorContentFetcher:
 
         assert result.hero_image_url is None
         assert result.author is None
+
+
+class TestFetchDiagnostics:
+    async def test_populates_extraction_method_from_metadata(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        extraction = _FakeExtractionResult(
+            _make_extraction_result(content="Some content here.", word_count=4)
+        )
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(extraction, {"final_method": "trafilatura"})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        result = await fetcher.fetch("https://example.com")
+
+        assert result.extraction_method == "trafilatura"
+
+    async def test_populates_methods_tried_from_metadata(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        extraction = _FakeExtractionResult(
+            _make_extraction_result(content="Some content here.", word_count=4)
+        )
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(
+                extraction,
+                {"methods_tried": ["readability", "trafilatura"]},
+            )
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        result = await fetcher.fetch("https://example.com")
+
+        assert result.methods_tried == ["readability", "trafilatura"]
+
+    async def test_populates_extraction_errors_on_failure(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        failed_result = _FakeExtractionResult(
+            _make_extraction_result(content="", word_count=0, status="failed")
+        )
+        failed_result.errors = ["timeout"]
+        failed_result.warnings = []
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(failed_result, {"final_method": "brightdata"})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        result = await fetcher.fetch("https://example.com")
+
+        assert result.extraction_errors == ["timeout"]
+
+    async def test_returns_diagnostics_when_result_is_none(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(
+                None,
+                {
+                    "final_method": "brightdata",
+                    "methods_tried": ["readability", "brightdata"],
+                },
+            )
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        result = await fetcher.fetch("https://example.com")
+
+        assert result.markdown == ""
+        assert result.word_count == 0
+        assert result.extraction_method == "brightdata"
+        assert result.methods_tried == ["readability", "brightdata"]
 
 
 class TestBrightDataKeyPropagation:

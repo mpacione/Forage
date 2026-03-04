@@ -438,6 +438,115 @@ class TestContentFetchingRedirectDetection:
         assert updated.processing_status == ProcessingStatus.EXTRACTED
 
 
+class TestContentFetchingDiagnosticErrorMessages:
+    async def test_empty_content_error_includes_extraction_method(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        empty_content = FetchedContent(
+            markdown="",
+            word_count=0,
+            token_count=0,
+            extraction_method="trafilatura",
+        )
+        fetcher = FakeContentFetcher(content=empty_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="method=trafilatura"):
+            await service.process(signal)
+
+    async def test_empty_content_error_includes_methods_tried(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        empty_content = FetchedContent(
+            markdown="",
+            word_count=0,
+            token_count=0,
+            methods_tried=["readability", "trafilatura"],
+        )
+        fetcher = FakeContentFetcher(content=empty_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match=r"tried=.*readability"):
+            await service.process(signal)
+
+    async def test_empty_content_error_includes_extraction_errors(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        empty_content = FetchedContent(
+            markdown="",
+            word_count=0,
+            token_count=0,
+            extraction_errors=["timeout", "parse_failed"],
+        )
+        fetcher = FakeContentFetcher(content=empty_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match=r"errors=.*timeout"):
+            await service.process(signal)
+
+    async def test_error_graceful_when_no_diagnostics(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        empty_content = FetchedContent(
+            markdown="",
+            word_count=0,
+            token_count=0,
+        )
+        fetcher = FakeContentFetcher(content=empty_content)
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "raw_markdown": "",
+            "raw_word_count": 0,
+            "raw_token_count": 0,
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(ValueError, match="empty content"):
+            await service.process(signal)
+
+
 class TestContentFetchingMinimumWordCount:
     async def test_raises_when_word_count_below_minimum(
         self,

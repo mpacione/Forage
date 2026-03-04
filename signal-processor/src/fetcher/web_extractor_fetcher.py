@@ -21,10 +21,28 @@ class WebExtractorContentFetcher:
         self._encoding = tiktoken.get_encoding("cl100k_base")
 
     async def fetch(self, url: str) -> FetchedContent:
-        result = await self._service.extract(url, self._settings)
+        result, metadata = await self._service.extract_with_metadata(
+            url, self._settings
+        )
+
+        extraction_method = metadata.get("final_method")
+        methods_tried_raw = metadata.get("methods_tried", [])
+        methods_tried = (
+            [str(m) for m in methods_tried_raw] if methods_tried_raw else None
+        )
+        errors = getattr(result, "errors", None) if result else None
+        warnings = getattr(result, "warnings", None) if result else None
 
         if result is None or result.status.value == _FAILED_STATUS:
-            return FetchedContent(markdown="", word_count=0, token_count=0)
+            return FetchedContent(
+                markdown="",
+                word_count=0,
+                token_count=0,
+                extraction_method=extraction_method,
+                methods_tried=methods_tried,
+                extraction_errors=errors,
+                extraction_warnings=warnings,
+            )
 
         text = result.content
         word_count = result.metadata.word_count
@@ -42,6 +60,10 @@ class WebExtractorContentFetcher:
             token_count=token_count,
             hero_image_url=hero_image_url,
             author=author,
+            extraction_method=extraction_method,
+            methods_tried=methods_tried,
+            extraction_errors=errors,
+            extraction_warnings=warnings,
         )
 
 
