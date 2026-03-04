@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable, Coroutine
 from typing import Any
+
+import structlog
 
 from src.models.dead_letter import DeadLetterEntry, ErrorType
 from src.models.signal import ProcessingStatus, Signal
 from src.repositories.protocols import DeadLetterRepository, SignalRepository
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 StageFunction = Callable[[Signal], Coroutine[Any, Any, None]]
 
@@ -49,10 +50,10 @@ class PipelineDispatcher:
             await stage_fn(signal)
         except Exception as exc:
             logger.exception(
-                "Pipeline stage %s failed for signal %s: %s",
-                in_progress_status.value,
-                signal.id,
-                exc,
+                "pipeline_stage_failed",
+                stage=in_progress_status.value,
+                signal_id=signal.id,
+                error=str(exc),
             )
             await self._signal_repo.update_status(
                 signal.id, ProcessingStatus.FAILED.value

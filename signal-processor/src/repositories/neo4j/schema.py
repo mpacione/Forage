@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import logging
-
+import structlog
 from neo4j import AsyncDriver
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 SCHEMA_STATEMENTS = [
     "CREATE CONSTRAINT signal_id IF NOT EXISTS FOR (s:Signal) REQUIRE s.id IS UNIQUE",
@@ -23,4 +22,4 @@ async def ensure_schema(driver: AsyncDriver) -> None:
     async with driver.session() as session:
         for statement in SCHEMA_STATEMENTS:
             await session.run(statement)
-    logger.info("Neo4j schema initialized (%d statements)", len(SCHEMA_STATEMENTS))
+    logger.info("neo4j_schema_initialized", statement_count=len(SCHEMA_STATEMENTS))

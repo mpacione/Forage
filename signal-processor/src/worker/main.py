@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import signal
 from typing import Any
+
+import structlog
 
 from src.config.settings import Settings, WorkerSettings
 from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
@@ -27,7 +28,7 @@ from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.dispatcher import PipelineDispatcher
 from src.worker.polling import PollingWorker
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger()
 
 
 def create_worker_components(settings: Settings) -> dict[str, Any]:
@@ -154,12 +155,11 @@ def create_polling_worker(
 async def run() -> None:
     settings = Settings()
 
-    logging.basicConfig(
-        level=getattr(logging, settings.log_level.upper()),
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
+    from src.logging_setup import setup_logging
 
-    logger.info("Starting signal-processor worker")
+    setup_logging(settings.log_level, settings.debug)
+
+    logger.info("worker_started")
 
     components = create_worker_components(settings)
     driver = components["driver"]
@@ -174,7 +174,7 @@ async def run() -> None:
     await worker.run()
     await driver.close()
 
-    logger.info("Worker shutdown complete")
+    logger.info("worker_shutdown_complete")
 
 
 def main() -> None:
