@@ -368,6 +368,17 @@ class TestPublicationEntityType:
             assert original_type in ENTITY_TYPES
 
 
+class TestOrganismAndDiseaseEntityTypes:
+    def test_organism_in_entity_types(self) -> None:
+        assert "ORGANISM" in ENTITY_TYPES
+
+    def test_disease_in_entity_types(self) -> None:
+        assert "DISEASE" in ENTITY_TYPES
+
+    def test_total_entity_type_count(self) -> None:
+        assert len(ENTITY_TYPES) == 11
+
+
 class TestFilterAuthorEntities:
     def test_removes_entity_matching_author(self) -> None:
         entities = [

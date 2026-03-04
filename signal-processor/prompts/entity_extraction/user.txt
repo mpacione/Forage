@@ -7,6 +7,8 @@ Type guidance:
 - PRODUCT: Specific products, tools, models, software, hardware devices (e.g. GPT-4, iPhone, TensorFlow, DALL-E). A company is NOT a product.
 - TECHNOLOGY: Technical methods, protocols, architectures, standards (e.g. transformer architecture, CRISPR, TCP/IP).
 - PUBLICATION: Academic journals, magazines, or news outlets (e.g. Nature, Science, PNAS, The New York Times).
+- ORGANISM: Biological species, organisms, microbes, plants, animals (e.g. E. coli, Drosophila, SARS-CoV-2, Arabidopsis). NOT diseases or conditions.
+- DISEASE: Diseases, disorders, medical conditions, syndromes (e.g. Alzheimer's, COVID-19, Type 2 Diabetes, PTSD). NOT the pathogen itself.
 
 Extract up to 25 of the most important named entities.
 Do NOT extract entities mentioned only as metaphors, analogies, or pop culture references.

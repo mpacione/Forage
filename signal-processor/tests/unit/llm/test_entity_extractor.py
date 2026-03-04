@@ -106,3 +106,27 @@ class TestEntityExtractionPromptContent:
         assert "companies" in user_message.lower() or "institutions" in user_message.lower()
         assert "PRODUCT" in user_message
         assert "specific products" in user_message.lower() or "software" in user_message.lower() or "tools" in user_message.lower()
+
+    async def test_prompt_contains_organism_guidance(
+        self,
+    ) -> None:
+        llm_client = FakeLLMClient()
+        extractor = LLMEntityExtractor(llm_client, model="claude-haiku-4-20250414")
+
+        await extractor.extract("text", ["ORGANISM"])
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "ORGANISM" in user_message
+        assert "species" in user_message.lower() or "biological" in user_message.lower()
+
+    async def test_prompt_contains_disease_guidance(
+        self,
+    ) -> None:
+        llm_client = FakeLLMClient()
+        extractor = LLMEntityExtractor(llm_client, model="claude-haiku-4-20250414")
+
+        await extractor.extract("text", ["DISEASE"])
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "DISEASE" in user_message
+        assert "disease" in user_message.lower() or "disorder" in user_message.lower()

@@ -23,6 +23,8 @@ ENTITY_TYPES = [
     "LOCATION",
     "EVENT",
     "PUBLICATION",
+    "ORGANISM",
+    "DISEASE",
 ]
 
 MAX_ENTITIES = 25
