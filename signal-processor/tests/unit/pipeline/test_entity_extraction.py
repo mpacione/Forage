@@ -11,6 +11,7 @@ from src.pipeline.entities.service import (
     EntityExtractionService,
     ExtractedEntity,
     cap_entities,
+    correct_org_product_types,
     filter_author_entities,
     filter_source_publication,
 )
@@ -628,6 +629,149 @@ class TestSourcePublicationIntegration:
         names = {e.name for e in entity_repo._entities.values()}
         assert "Nature" in names
         assert "OpenAI" in names
+
+
+class TestCorrectOrgProductTypes:
+    def test_corrects_product_with_inc_suffix_to_organization(self) -> None:
+        entities = [
+            ExtractedEntity(name="Acme Inc.", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+        assert result[0].name == "Acme Inc."
+
+    def test_corrects_product_with_corp_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Stark Corp", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_ltd_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="DeepMind Ltd", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_gmbh_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Siemens GmbH", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_partners_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Sequoia Capital Partners", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_holdings_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Alphabet Holdings", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_foundation_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Linux Foundation", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_university_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Stanford University", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_keeps_genuine_product_unchanged(self) -> None:
+        entities = [
+            ExtractedEntity(name="GPT-4", type="PRODUCT", confidence=0.95),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_keeps_organization_type_unchanged(self) -> None:
+        entities = [
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_keeps_non_product_types_unchanged(self) -> None:
+        entities = [
+            ExtractedEntity(name="Machine Learning", type="CONCEPT", confidence=0.85),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "CONCEPT"
+
+    def test_case_insensitive_suffix_matching(self) -> None:
+        entities = [
+            ExtractedEntity(name="Acme INC", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_preserves_confidence(self) -> None:
+        entities = [
+            ExtractedEntity(name="Acme Inc.", type="PRODUCT", confidence=0.87),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].confidence == 0.87
+
+    def test_handles_empty_list(self) -> None:
+        result = correct_org_product_types([])
+        assert result == []
+
+    def test_corrects_product_with_llc_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="Acme LLC", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_corrects_product_with_group_suffix(self) -> None:
+        entities = [
+            ExtractedEntity(name="SoftBank Group", type="PRODUCT", confidence=0.90),
+        ]
+        result = correct_org_product_types(entities)
+        assert result[0].type == "ORGANIZATION"
+
+
+class TestOrgProductCorrectionIntegration:
+    async def test_service_corrects_mistyped_companies(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="Sequoia Capital", type="PRODUCT", confidence=0.90),
+            ExtractedEntity(name="GPT-5", type="PRODUCT", confidence=0.92),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "Sequoia Capital invested in the GPT-5 project.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        entities = list(entity_repo._entities.values())
+        sequoia = next(e for e in entities if e.name == "Sequoia Capital")
+        gpt5 = next(e for e in entities if e.name == "GPT-5")
+        assert sequoia.type == "ORGANIZATION"
+        assert gpt5.type == "PRODUCT"
 
 
 class TestAuthorFilteringIntegration:

@@ -2,9 +2,14 @@ Extract named entities from the following text.
 
 Entity types to extract: {entity_types}
 
+Type guidance:
+- ORGANIZATION: Companies, agencies, institutions, government bodies, research labs, venture capital firms (e.g. OpenAI, NASA, MIT, Sequoia Capital, DeepMind).
+- PRODUCT: Specific products, tools, models, software, hardware devices (e.g. GPT-4, iPhone, TensorFlow, DALL-E). A company is NOT a product.
+- TECHNOLOGY: Technical methods, protocols, architectures, standards (e.g. transformer architecture, CRISPR, TCP/IP).
+- PUBLICATION: Academic journals, magazines, or news outlets (e.g. Nature, Science, PNAS, The New York Times).
+
 Extract up to 25 of the most important named entities.
 Do NOT extract entities mentioned only as metaphors, analogies, or pop culture references.
-Use PUBLICATION type for academic journals, magazines, or news outlets (e.g. Nature, Science, PNAS, The New York Times).
 
 Return a JSON object with a single key "entities" containing an array of objects.
 Each object must have: "name" (string), "type" (one of the entity types above), "confidence" (float 0-1).

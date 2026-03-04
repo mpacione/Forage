@@ -74,6 +74,45 @@ def filter_author_entities(
     ]
 
 
+_ORG_SUFFIXES = frozenset({
+    "inc", "inc.", "corp", "corp.", "corporation",
+    "ltd", "ltd.", "limited",
+    "llc", "llp", "lp",
+    "gmbh", "ag", "sa", "plc",
+    "co", "co.",
+    "group", "holdings", "partners", "ventures", "capital",
+    "foundation", "institute", "university", "association",
+    "labs", "laboratory", "laboratories",
+})
+
+
+def _has_org_suffix(name: str) -> bool:
+    words = name.lower().split()
+    if not words:
+        return False
+    last_word = words[-1].rstrip(".")
+    last_word_with_dot = words[-1]
+    return last_word in _ORG_SUFFIXES or last_word_with_dot in _ORG_SUFFIXES
+
+
+def correct_org_product_types(
+    entities: list[ExtractedEntity],
+) -> list[ExtractedEntity]:
+    corrected: list[ExtractedEntity] = []
+    for entity in entities:
+        if entity.type == "PRODUCT" and _has_org_suffix(entity.name):
+            corrected.append(
+                ExtractedEntity(
+                    name=entity.name,
+                    type="ORGANIZATION",
+                    confidence=entity.confidence,
+                )
+            )
+        else:
+            corrected.append(entity)
+    return corrected
+
+
 def _normalize_to_slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
@@ -151,6 +190,7 @@ class EntityExtractionService:
         grounded = ground_entities(extracted, signal.raw_markdown)
         grounded = filter_author_entities(grounded, signal.author)
         grounded = filter_source_publication(grounded, signal.domain)
+        grounded = correct_org_product_types(grounded)
         grounded = cap_entities(grounded, MAX_ENTITIES)
         grounded = merge_alias_entities(grounded)
 

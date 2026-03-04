@@ -90,3 +90,19 @@ class TestLLMEntityExtractor:
         result = await extractor.extract("text", ["PERSON"])
 
         assert result == []
+
+
+class TestEntityExtractionPromptContent:
+    async def test_prompt_contains_org_vs_product_guidance(
+        self,
+    ) -> None:
+        llm_client = FakeLLMClient()
+        extractor = LLMEntityExtractor(llm_client, model="claude-haiku-4-20250414")
+
+        await extractor.extract("text", ["ORGANIZATION", "PRODUCT"])
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "ORGANIZATION" in user_message
+        assert "companies" in user_message.lower() or "institutions" in user_message.lower()
+        assert "PRODUCT" in user_message
+        assert "specific products" in user_message.lower() or "software" in user_message.lower() or "tools" in user_message.lower()
