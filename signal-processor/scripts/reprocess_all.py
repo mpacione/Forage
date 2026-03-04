@@ -30,9 +30,9 @@ from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.driver import create_async_driver
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
+from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.main import create_pipeline_dispatcher
-
 
 OUTPUT_DIR = Path(__file__).resolve().parents[1] / "e2e-output" / "review"
 
@@ -114,7 +114,7 @@ async def _process_url(
     print(f"[{label}] Processing: {url}")
     print(f"  Signal ID: {signal_id}")
 
-    for stage in PIPELINE_STAGES:
+    for _stage in PIPELINE_STAGES:
         current = await signal_repo.get_by_id(signal_id)
         if current is None:
             print(f"  ERROR: Signal {signal_id} not found")
@@ -151,6 +151,9 @@ async def _run(urls: list[str] | None, append: bool = False) -> None:
     driver = create_async_driver(settings.neo4j)
 
     try:
+        print("Ensuring Neo4j schema (indexes + constraints)...")
+        await ensure_schema(driver)
+
         async with driver.session() as session:
             if urls is None:
                 print("Fetching existing signal URLs...")
@@ -163,7 +166,7 @@ async def _run(urls: list[str] | None, append: bool = False) -> None:
                     print(f"  {u}")
 
             if not append:
-                print(f"\nWiping all data from Neo4j...")
+                print("\nWiping all data from Neo4j...")
                 counts = await _wipe_all(session)
                 print(
                     f"  Deleted: {counts['signals']} signals, "
