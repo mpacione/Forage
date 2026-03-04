@@ -21,7 +21,7 @@ def _valid_llm_response() -> dict:
         "subtitle": "OpenAI reveals next-generation model",
         "description": "OpenAI announced GPT-5 with significant advances in reasoning.",
         "implications": "This could reshape the competitive landscape for AI assistants.",
-        "topics": ["artificial_intelligence", "large_language_models", "openai"],
+        "topics": ["artificial_intelligence", "machine_learning", "openai"],
         "sentiment": {"polarity": 0.6, "confidence": 0.85},
         "signal_strength": 0.8,
         "maturity": "early_market",
@@ -128,7 +128,7 @@ class TestStructuringSuccess:
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.card is not None
-        assert updated.card.topics == ["artificial_intelligence", "large_language_models", "openai"]
+        assert updated.card.topics == ["artificial_intelligence", "machine_learning", "openai"]
 
     async def test_populates_signal_card_sentiment(
         self,
@@ -518,3 +518,193 @@ class TestStructuringAuthorAndContentType:
         assert updated.card is not None
         assert updated.card.content_type is None
         assert updated.card.author is None
+
+
+class TestStructuringPromptVocabulary:
+    async def test_system_prompt_includes_maturity_values(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+        llm_client: DefaultResponseLLMClient,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        system_message = next(
+            m for m in llm_client.calls[0]["messages"] if m["role"] == "system"
+        )
+        for maturity in ["nascent", "emerging", "growth", "mature", "declining"]:
+            assert maturity in system_message["content"]
+
+    async def test_system_prompt_includes_horizon_values(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+        llm_client: DefaultResponseLLMClient,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        system_message = next(
+            m for m in llm_client.calls[0]["messages"] if m["role"] == "system"
+        )
+        for horizon in ["weak_signal", "emerging_pattern", "trend", "established", "megatrend"]:
+            assert horizon in system_message["content"]
+
+    async def test_system_prompt_includes_canonical_topics(
+        self,
+        service: StructuringService,
+        signal_repo: InMemorySignalRepository,
+        llm_client: DefaultResponseLLMClient,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        system_message = next(
+            m for m in llm_client.calls[0]["messages"] if m["role"] == "system"
+        )
+        assert "artificial_intelligence" in system_message["content"]
+        assert "biotechnology" in system_message["content"]
+        assert "quantum_computing" in system_message["content"]
+
+
+class TestStructuringVocabularyNormalization:
+    async def test_normalizes_maturity_synonym_to_canonical(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response = _valid_llm_response()
+        response["maturity"] = "early_market"
+        llm_client = DefaultResponseLLMClient(response_json=response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.maturity == "emerging"
+
+    async def test_normalizes_horizon_synonym_to_canonical(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response = _valid_llm_response()
+        response["signal_horizon_type"] = "emerging_trend"
+        llm_client = DefaultResponseLLMClient(response_json=response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.signal_horizon_type == "emerging_pattern"
+
+    async def test_normalizes_topic_synonyms_to_canonical(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response = _valid_llm_response()
+        response["topics"] = ["ai", "biotech", "quantum"]
+        llm_client = DefaultResponseLLMClient(response_json=response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert "artificial_intelligence" in updated.card.topics
+        assert "biotechnology" in updated.card.topics
+        assert "quantum_computing" in updated.card.topics
+
+    async def test_unknown_maturity_becomes_none(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response = _valid_llm_response()
+        response["maturity"] = "some_unknown_thing"
+        llm_client = DefaultResponseLLMClient(response_json=response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.maturity is None
+
+    async def test_unknown_horizon_becomes_none(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response = _valid_llm_response()
+        response["signal_horizon_type"] = "some_unknown_thing"
+        llm_client = DefaultResponseLLMClient(response_json=response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.signal_horizon_type is None
+
+    async def test_deduplicates_topics_after_normalization(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        response = _valid_llm_response()
+        response["topics"] = ["ai", "artificial_intelligence", "machine_learning"]
+        llm_client = DefaultResponseLLMClient(response_json=response)
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.topics == ["artificial_intelligence", "machine_learning"]

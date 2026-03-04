@@ -4,6 +4,11 @@ from datetime import UTC, datetime
 
 from src.llm.json_utils import extract_json
 from src.models.signal import ProcessingStatus, Sentiment, Signal, SignalCard
+from src.pipeline.structuring.vocabulary import (
+    normalize_horizon,
+    normalize_maturity,
+    normalize_topics,
+)
 from src.prompts.loader import load_prompt
 from src.repositories.protocols import LLMClient, SignalRepository
 
@@ -55,11 +60,11 @@ def _parse_card_from_response(
         source_url=signal.url,
         hero_image=signal.hero_image_url,
         date=response_json.get("date"),
-        topics=response_json.get("topics", []),
+        topics=normalize_topics(response_json.get("topics", [])),
         sentiment=sentiment,
         signal_strength=response_json.get("signal_strength"),
-        maturity=response_json.get("maturity"),
-        signal_horizon_type=response_json.get("signal_horizon_type"),
+        maturity=normalize_maturity(response_json.get("maturity")),
+        signal_horizon_type=normalize_horizon(response_json.get("signal_horizon_type")),
         effective_freshness=response_json.get("effective_freshness"),
         description=response_json.get("description"),
         implications=response_json.get("implications"),

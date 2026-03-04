@@ -6,11 +6,11 @@ Output ONLY valid JSON matching this schema:
   "subtitle": string | null,
   "description": string | null (2-4 sentence summary),
   "implications": string | null (2-4 sentences on what this means),
-  "topics": string[] (3-7 topic tags),
+  "topics": string[] (3-7 topic tags, MUST use snake_case, prefer from: "artificial_intelligence", "machine_learning", "natural_language_processing", "computer_vision", "robotics", "autonomous_vehicles", "electric_vehicles", "biotechnology", "genomics", "healthcare", "pharmaceuticals", "climate_tech", "renewable_energy", "nuclear_energy", "quantum_computing", "cybersecurity", "blockchain", "fintech", "space_technology", "semiconductors", "cloud_computing", "edge_computing", "telecommunications", "internet_of_things", "augmented_reality", "virtual_reality", "3d_printing", "materials_science", "nanotechnology", "defense_technology", "agriculture_tech", "food_technology", "education_technology", "regulation_policy", "venture_capital", "mergers_acquisitions", "startups", "open_source", "data_privacy", "ethics_ai", "supply_chain", "manufacturing", "energy_storage"),
   "sentiment": {{"polarity": float(-1..1), "confidence": float(0..1)}} | null,
   "signal_strength": float(0..1) | null,
-  "maturity": string | null,
-  "signal_horizon_type": string | null,
+  "maturity": string | null (one of: "nascent", "emerging", "growth", "mature", "declining"),
+  "signal_horizon_type": string | null (one of: "weak_signal", "emerging_pattern", "trend", "established", "megatrend"),
   "effective_freshness": float(0..1) | null,
   "date": string | null (publication date if found),
   "author": string | null (article author if identifiable),
@@ -18,5 +18,19 @@ Output ONLY valid JSON matching this schema:
 }}
 
 The title field must NEVER be null or empty. If the content has no clear title, generate a concise descriptive title from the main topic or first heading.
+
+Maturity describes the lifecycle stage of the technology or signal:
+- nascent: pre-product, conceptual, lab-stage research
+- emerging: early development or adoption, prototypes exist
+- growth: rapid adoption, scaling, significant investment
+- mature: established, widespread, mainstream
+- declining: losing relevance, being superseded
+
+Signal horizon type describes the signal's predictive nature:
+- weak_signal: barely detectable, speculative, few data points
+- emerging_pattern: multiple data points forming a pattern
+- trend: clear directional movement with evidence
+- established: well-known, widely acknowledged
+- megatrend: large-scale structural shift, multi-year trajectory
 
 For all other fields: if you cannot determine a value from the content, set it to null. Do NOT guess or hallucinate. Output ONLY valid JSON.
