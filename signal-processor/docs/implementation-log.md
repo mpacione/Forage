@@ -889,13 +889,51 @@ Reprocessing with BrightData key showed 27/35 succeeding, with 6 bot-protected s
 
 ---
 
+### Wayback Machine Middle-Tier & CDX API Fixes ✅
+
+The Wayback Machine was previously only available in the dead link recovery path (via the full 4-source `ArchiveRecoveryPipeline`). When primary extraction + Playwright both fail to produce quality content for a live URL, the pipeline jumped straight to paid BrightData — skipping the free Wayback Machine entirely.
+
+**Updated pipeline after this change:**
+```
+Primary → quality check → Playwright middle-tier → Wayback middle-tier (NEW) → BrightData fallback
+```
+
+#### Phase 1: CDX API Reliability Fixes (`3ba3810`)
+
+- **Retry logic for transient 503s**: CDX API frequently returns 503 during heavy load. Added `_cdx_query_with_retry()` with `max_retries=2`, `retry_delay=1.0`. Non-503 errors still fail immediately.
+- **14-digit timestamp precision**: Changed CDX query timestamp from 8-digit `%Y%m%d` to 14-digit `%Y%m%d%H%M%S` for better `sort=closest` results.
+- 5 tests: retry on transient 503, max retries exhausted, no retry on non-503, 14-digit timestamp format, timestamp targets current moment.
+
+#### Phase 2: Wayback Middle-Tier in Quality Escalation (`3ba3810`)
+
+- New `_try_wayback_middle_tier()` method in `smart_extraction_handler.py` — mirrors the Playwright middle-tier pattern.
+- Inserted at two escalation points: (1) after Playwright fails when primary is empty, (2) after Playwright fails in quality escalation.
+- Guard clauses: skips JS_APP, YOUTUBE, PDF, API URLs. Respects `settings.enable_wayback_machine` feature flag.
+- Uses `trafilatura.extract()` on archived HTML, then runs quality analysis to decide if content is sufficient.
+- Feature flag check placed at call sites (not just inside method) to ensure proper gating when mocked.
+- 4 tests: Wayback tried when Playwright fails (empty primary), Wayback tried in quality escalation, falls through to BrightData when Wayback fails, skipped when feature flag disabled.
+
+**Reprocess results: 33/35 succeeded (up from 32/35).**
+
+| URL | Before | After | Change |
+|-----|--------|-------|--------|
+| technologyreview | 0 words (FAILED) | 110 words via BrightData | Now recovers |
+| arstechnica stars | 30 words (FAILED) | 30 words (FAILED) | Genuine 404 — unrecoverable |
+| sciencedaily | 34 words (FAILED) | FAILED | Bot protection defeats all tiers |
+
+Note: The Wayback middle-tier didn't trigger on this dataset because the remaining failures go through the dead-link path (in signal-processor's `content_fetching/service.py`) rather than the quality escalation path in `smart_extraction_handler`. The middle-tier will benefit future URLs where primary + Playwright extraction produces poor quality content for live URLs.
+
+**Total new tests: 9. Full suite: signal-processor 776, web-extractor passing.**
+
+---
+
 ### Roadmap
 
 Priority order for remaining work:
 
 | # | Item | Status | Description |
 |---|------|--------|-------------|
-| 1 | Card quality reprocess | **DONE** | 32/35 URLs succeeding after Playwright + BrightData fixes |
+| 1 | Card quality reprocess | **DONE** | 33/35 URLs succeeding after Playwright + BrightData + Wayback fixes |
 | 2 | Community detection | Pending | Leiden clustering over entity graph + community summary reports |
 | 3 | Hybrid NER (GLiNER + LLM) | Pending | Two-stage entity extraction: GLiNER spans + LLM abstract types |
 | 4 | Monitoring & observability | Partial | Structured logging ✅; pipeline metrics, stage timing still pending |
