@@ -848,13 +848,54 @@ Post-reprocessing investigation found 14/35 URLs failing at content fetch. Root 
 
 ---
 
+### Playwright Extraction & Pipeline Sequencing ✅
+
+Reprocessing with BrightData key showed 27/35 succeeding, with 6 bot-protected sites (techcrunch, quantamagazine, sciencedaily, technologyreview, wired, news.mit.edu) returning 0 words. Root cause: Playwright headless browser exists in web-extractor but was silently unavailable — `playwright` is an optional dependency not installed in signal-processor's environment.
+
+#### Phase 1: Playwright Dependency ✅ (`7859f07`)
+
+- Added `playwright>=1.40.0` to signal-processor `pyproject.toml`
+- Added `playwright install --with-deps chromium` to Dockerfile (after `uv sync`)
+- Verified `_PLAYWRIGHT_AVAILABLE = True` at runtime through web-extractor's import path
+
+#### Phase 2: Playwright in Dead Link Recovery ✅ (`7859f07`)
+
+- New `_try_playwright_for_dead_link()` method in `smart_extraction_handler.py`
+- Inserted before BrightData in dead link path: Playwright tried first (free) before BrightData (paid)
+- Added `404_not_found` to recoverable error types (bot-protected sites often fake 404s)
+- Renamed `blocked_or_timeout_errors` → `playwright_recoverable_errors` to reflect broader scope
+- 4 tests: 403 Playwright recovery, fallback to BrightData, skip when unavailable, 404 recovery
+
+#### Phase 3: Remove BrightData from Primary Chain ✅ (`7859f07`)
+
+- Removed BrightData from primary extractor chain in `content_detection.py` (was redundant with quality-based escalation in `smart_extraction_handler.py`)
+- BrightData remains available as quality-based fallback (the correct escalation path)
+- 1 test updated: asserts BrightData NOT in primary chain
+
+**Reprocess results: 32/35 succeeded (up from 27/35).**
+
+| URL | Before | After | Recovery method |
+|-----|--------|-------|-----------------|
+| techcrunch | 0 words | 1,958 words | Playwright dead-link recovery |
+| bbc.com/future | 0 words | 3,644 words | Playwright dead-link recovery |
+| quantamagazine | 0 words | 142 words | Playwright dead-link recovery |
+| wired | 0 words | 69 words | Playwright dead-link recovery |
+| news.mit.edu | 0 words | 70 words | Playwright dead-link recovery |
+| arstechnica stars | 0 words | 30 words (FAILED) | Genuine 404 |
+| sciencedaily | 0 words | 34 words (FAILED) | Bot protection defeats Playwright |
+| technologyreview | 0 words | 0 words (FAILED) | Playwright failed entirely |
+
+**Total new tests: 5. Full suite: signal-processor 776, web-extractor 525+ passing.**
+
+---
+
 ### Roadmap
 
 Priority order for remaining work:
 
 | # | Item | Status | Description |
 |---|------|--------|-------------|
-| 1 | Card quality reprocess | **NEXT** | Wipe Neo4j + reprocess all 35 URLs with BrightData key fix + diagnostics |
+| 1 | Card quality reprocess | **DONE** | 32/35 URLs succeeding after Playwright + BrightData fixes |
 | 2 | Community detection | Pending | Leiden clustering over entity graph + community summary reports |
 | 3 | Hybrid NER (GLiNER + LLM) | Pending | Two-stage entity extraction: GLiNER spans + LLM abstract types |
 | 4 | Monitoring & observability | Partial | Structured logging ✅; pipeline metrics, stage timing still pending |
