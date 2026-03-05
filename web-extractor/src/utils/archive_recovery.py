@@ -26,14 +26,11 @@ class ArchiveRecoveryError(Exception):
 
 class WaybackMachineRecovery:
     """Recovers content from Wayback Machine archives."""
-    
-    def __init__(self, timeout: float = 30.0):
-        """Initialize Wayback Machine recovery.
-        
-        Args:
-            timeout: Request timeout in seconds
-        """
+
+    def __init__(self, timeout: float = 30.0, max_retries: int = 2, retry_delay: float = 1.0):
         self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_delay = retry_delay
         self.base_cdx_url = "https://web.archive.org/cdx/search/cdx"
         self.base_archive_url = "https://web.archive.org/web"
 
@@ -60,7 +57,7 @@ class WaybackMachineRecovery:
         encoded_url = quote(url, safe=':/?#[]@!$&\'()*+,;=')
         
         # Build CDX API URL
-        current_ts = datetime.now().strftime("%Y%m%d")
+        current_ts = datetime.now().strftime("%Y%m%d%H%M%S")
         cdx_url = f"{self.base_cdx_url}?url={encoded_url}&output=json&limit=10&sort=closest&timestamp={current_ts}&fl=urlkey,timestamp,original,mimetype,statuscode,digest,length"
         
         return cdx_url
@@ -166,25 +163,40 @@ class WaybackMachineRecovery:
         
         return min(1.0, confidence)
 
+    async def _cdx_query_with_retry(self, client: httpx.AsyncClient, cdx_url: str) -> httpx.Response:
+        last_error = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = await client.get(cdx_url, timeout=self.timeout)
+                response.raise_for_status()
+                return response
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 503 and attempt < self.max_retries:
+                    logger.info("CDX API returned 503, retrying", attempt=attempt + 1, max_retries=self.max_retries)
+                    await asyncio.sleep(self.retry_delay)
+                    last_error = e
+                    continue
+                raise
+        raise last_error  # type: ignore[misc]
+
     async def recover(self, url: str) -> ArchiveRecoveryResult:
         """Recover content from Wayback Machine.
-        
+
         Args:
             url: URL to recover
-            
+
         Returns:
             ArchiveRecoveryResult with recovery status and content
         """
         try:
             # Format CDX API URL
             cdx_url = self._format_cdx_api_url(url)
-            
+
             async with httpx.AsyncClient() as client:
                 # Query CDX API for available snapshots
                 logger.info("Querying Wayback Machine CDX API", url=url)
-                
-                response = await client.get(cdx_url, timeout=self.timeout)
-                response.raise_for_status()
+
+                response = await self._cdx_query_with_retry(client, cdx_url)
                 
                 # Parse response
                 snapshots_data = response.json()

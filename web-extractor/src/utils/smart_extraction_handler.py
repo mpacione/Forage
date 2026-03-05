@@ -21,7 +21,7 @@ try:
 except ImportError:
     PlaywrightExtractor = None
     _PLAYWRIGHT_AVAILABLE = False
-from src.utils.archive_recovery import ArchiveRecoveryPipeline
+from src.utils.archive_recovery import ArchiveRecoveryPipeline, WaybackMachineRecovery
 from src.config import Settings
 from src.models import ExtractionResult, ExtractionStatus, ContentMetadata, ExtractionMethod, ContentType
 from src.logging import get_logger
@@ -206,7 +206,15 @@ class SmartExtractionHandler:
                 if playwright_result is not None:
                     return playwright_result, metadata
 
-                # Fall through to BrightData if Playwright also failed
+                # Try Wayback Machine as free middle-tier before paid BrightData
+                if getattr(settings, 'enable_wayback_machine', True):
+                    wayback_result = await self._try_wayback_middle_tier(
+                        url, primary_result, content_type, settings, metadata
+                    )
+                    if wayback_result is not None:
+                        return wayback_result, metadata
+
+                # Fall through to BrightData if Playwright and Wayback also failed
                 if self._is_brightdata_available(settings):
                     return await self._use_brightdata_fallback(
                         url, None, content_type.value, settings, metadata
@@ -244,6 +252,14 @@ class SmartExtractionHandler:
                 )
                 if playwright_result is not None:
                     return playwright_result, metadata
+
+                # Step 5c: Try Wayback Machine as free middle-tier before paid BrightData
+                if getattr(settings, 'enable_wayback_machine', True):
+                    wayback_result = await self._try_wayback_middle_tier(
+                        url, primary_result, content_type, settings, metadata
+                    )
+                    if wayback_result is not None:
+                        return wayback_result, metadata
 
             # Step 6: Use BrightData if needed and available
             if quality_score.needs_brightdata and self._is_brightdata_available(settings):
@@ -506,6 +522,105 @@ class SmartExtractionHandler:
             methods.append('playwright')
             metadata['methods_tried'] = methods
             self.logger.warning(f"Playwright dead-link recovery failed for {url}: {str(e)}")
+            return None
+
+    async def _try_wayback_middle_tier(
+        self,
+        url: str,
+        primary_result: Optional[ExtractionResult],
+        content_type: 'ContentType',
+        settings: Settings,
+        metadata: Dict[str, Any]
+    ) -> Optional[ExtractionResult]:
+        """Try Wayback Machine as a free middle-tier before paid BrightData.
+
+        Returns the extracted result if Wayback produces sufficient quality,
+        or None to fall through to BrightData.
+        """
+        WAYBACK_SKIP_TYPES = {
+            ContentType.JAVASCRIPT_APP,
+            ContentType.YOUTUBE_VIDEO,
+            ContentType.PDF_DOCUMENT,
+        }
+
+        if content_type in WAYBACK_SKIP_TYPES:
+            return None
+
+        if _is_api_url(url):
+            return None
+
+        if not getattr(settings, 'enable_wayback_machine', True):
+            return None
+
+        try:
+            wayback = WaybackMachineRecovery(timeout=settings.wayback_timeout_seconds)
+            recovery_result = await wayback.recover(url)
+
+            if not recovery_result.success:
+                self.logger.info(f"Wayback middle-tier: no archive found for {url}")
+                metadata.setdefault('wayback_middle_tier', {})['attempted'] = True
+                return None
+
+            import trafilatura as traf_lib
+            extracted_text = traf_lib.extract(
+                recovery_result.content,
+                include_comments=False,
+                include_tables=True,
+            )
+
+            if not extracted_text or not extracted_text.strip():
+                self.logger.info(f"Wayback middle-tier: extraction produced no text for {url}")
+                metadata.setdefault('wayback_middle_tier', {})['attempted'] = True
+                return None
+
+            word_count = len(extracted_text.split())
+            wb_result = ExtractionResult(
+                metadata=ContentMetadata(
+                    url=url,
+                    scraped_at=datetime.now(),
+                    extraction_method=ExtractionMethod.TRAFILATURA,
+                    methods_tried=[ExtractionMethod.TRAFILATURA],
+                    word_count=word_count,
+                    character_count=len(extracted_text),
+                    extraction_confidence=recovery_result.confidence,
+                ),
+                content=extracted_text,
+                status=ExtractionStatus.SUCCESS,
+                response_time_ms=0,
+            )
+
+            wb_quality = self.quality_analyzer.analyze_extraction_quality(
+                wb_result, url, content_type.value
+            )
+
+            metadata['wayback_middle_tier'] = {
+                'attempted': True,
+                'word_count': wb_quality.word_count,
+                'score': wb_quality.overall_score,
+                'level': wb_quality.level.value,
+                'archive_url': recovery_result.archive_url,
+            }
+
+            if not wb_quality.needs_brightdata:
+                metadata['extraction_successful'] = True
+                metadata['final_method'] = 'WaybackMachine (middle-tier)'
+                self.stats['cost_savings'] += 1
+                self.logger.info(
+                    f"Wayback middle-tier succeeded for {url}: "
+                    f"{wb_quality.word_count} words, score {wb_quality.overall_score:.2f}"
+                )
+                enhanced = self._attach_social_media_preview(wb_result, metadata)
+                return enhanced
+
+            self.logger.info(
+                f"Wayback middle-tier insufficient for {url}: "
+                f"{wb_quality.word_count} words, score {wb_quality.overall_score:.2f}"
+            )
+            return None
+
+        except Exception as e:
+            self.logger.warning(f"Wayback middle-tier failed for {url}: {str(e)}")
+            metadata.setdefault('wayback_middle_tier', {})['error'] = True
             return None
 
     def _passes_quality_floor(

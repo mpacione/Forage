@@ -173,6 +173,94 @@ class TestWaybackMachineRecovery:
             wayback_recovery._format_cdx_api_url("")
 
     @pytest.mark.asyncio
+    async def test_retries_on_transient_503_cdx_response(self, wayback_recovery):
+        """CDX returns 503 on first attempt, succeeds on retry."""
+        from datetime import timedelta
+        recent_date = datetime.now() - timedelta(days=10)
+        timestamp = recent_date.strftime("%Y%m%d%H%M%S")
+
+        cdx_response_data = [
+            ["com,example)/page", timestamp, "https://example.com/page", "text/html", "200", "ABC123", "1000"]
+        ]
+        archived_content = "<html><body><p>Good content with enough words to pass.</p></body></html>"
+
+        mock_503_response = Mock(status_code=503, reason_phrase="Service Unavailable")
+        cdx_ok = Mock()
+        cdx_ok.json.return_value = cdx_response_data
+        cdx_ok.raise_for_status = Mock()
+        content_ok = Mock()
+        content_ok.text = archived_content
+        content_ok.raise_for_status = Mock()
+
+        call_count = 0
+        async def mock_get(url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise httpx.HTTPStatusError("Service Unavailable", request=Mock(), response=mock_503_response)
+            elif call_count == 2:
+                return cdx_ok
+            else:
+                return content_ok
+
+        with patch('httpx.AsyncClient.get', side_effect=mock_get):
+            result = await wayback_recovery.recover("https://example.com/page")
+
+        assert result.success is True
+        assert call_count == 3  # 1 failed CDX + 1 retry CDX + 1 content fetch
+
+    @pytest.mark.asyncio
+    async def test_retries_up_to_max_retries_on_persistent_503(self, wayback_recovery):
+        """CDX returns 503 on all attempts — should fail after max retries."""
+        mock_503_response = Mock(status_code=503, reason_phrase="Service Unavailable")
+
+        async def mock_get(url, **kwargs):
+            raise httpx.HTTPStatusError("Service Unavailable", request=Mock(), response=mock_503_response)
+
+        with patch('httpx.AsyncClient.get', side_effect=mock_get):
+            result = await wayback_recovery.recover("https://example.com/page")
+
+        assert result.success is False
+        assert "503" in result.error_message
+
+    @pytest.mark.asyncio
+    async def test_does_not_retry_on_non_503_http_errors(self, wayback_recovery):
+        """Non-503 errors (404, 400) should fail immediately without retry."""
+        mock_404_response = Mock(status_code=404, reason_phrase="Not Found")
+        call_count = 0
+
+        async def mock_get(url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            raise httpx.HTTPStatusError("Not Found", request=Mock(), response=mock_404_response)
+
+        with patch('httpx.AsyncClient.get', side_effect=mock_get):
+            result = await wayback_recovery.recover("https://example.com/page")
+
+        assert result.success is False
+        assert call_count == 1  # No retries
+
+    def test_cdx_query_uses_14_digit_timestamp(self, wayback_recovery):
+        """CDX URL should contain a full 14-digit timestamp (YYYYMMDDHHmmss)."""
+        import re
+        url = "https://example.com/page"
+        api_url = wayback_recovery._format_cdx_api_url(url)
+        match = re.search(r'timestamp=(\d+)', api_url)
+        assert match is not None
+        assert len(match.group(1)) == 14
+
+    def test_cdx_query_timestamp_targets_current_moment(self, wayback_recovery):
+        """Timestamp should be within a few seconds of datetime.now()."""
+        import re
+        url = "https://example.com/page"
+        api_url = wayback_recovery._format_cdx_api_url(url)
+        match = re.search(r'timestamp=(\d{14})', api_url)
+        assert match is not None
+        ts = datetime.strptime(match.group(1), "%Y%m%d%H%M%S")
+        delta = abs((datetime.now() - ts).total_seconds())
+        assert delta < 5  # Within 5 seconds
+
+    @pytest.mark.asyncio
     async def test_calculates_confidence_score(self, wayback_recovery):
         """Should calculate confidence based on content quality."""
         # Recent snapshot should have higher confidence

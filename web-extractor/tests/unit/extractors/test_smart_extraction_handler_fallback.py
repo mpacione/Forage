@@ -1,4 +1,4 @@
-"""TDD tests for Playwright fallback when primary extraction returns empty content
+"""TDD tests for Playwright/Wayback fallback when primary extraction returns empty content
 and when dead link detection triggers recovery paths."""
 
 import pytest
@@ -9,7 +9,8 @@ from src.utils.dead_link_detection import DeadLinkDetectionResult
 from src.config import Settings
 from src.models import (
     ExtractionResult, ExtractionStatus, ContentMetadata, ExtractionMethod,
-    SocialMediaPreview, ContentAnalysisResult, ContentType
+    SocialMediaPreview, ContentAnalysisResult, ContentType,
+    ArchiveRecoveryResult,
 )
 
 
@@ -328,3 +329,169 @@ class TestPlaywrightInDeadLinkRecoveryPath:
                         mock_pw.assert_called_once()
                         mock_bd.assert_not_called()
                         assert result is not None
+
+
+def _wayback_extraction_result(url):
+    return ExtractionResult(
+        metadata=ContentMetadata(
+            url=url,
+            scraped_at=datetime.now(),
+            extraction_method=ExtractionMethod.TRAFILATURA,
+            methods_tried=[ExtractionMethod.TRAFILATURA],
+            word_count=500,
+            character_count=3000,
+            extraction_confidence=0.85,
+        ),
+        content="Full article content recovered from Wayback Machine with enough words to pass the quality floor and provide meaningful content for downstream processing in the pipeline",
+        status=ExtractionStatus.SUCCESS,
+        response_time_ms=3000,
+    )
+
+
+class TestWaybackMiddleTierFallback:
+    """Wayback Machine should be tried after Playwright but before BrightData in quality escalation."""
+
+    def setup_method(self):
+        self.handler = SmartExtractionHandler()
+        self.settings = Settings(enable_dead_link_recovery=False, enable_wayback_machine=True)
+        self.test_url = "https://paywalled-site.example.com/article"
+
+    @pytest.mark.asyncio
+    async def test_tries_wayback_when_playwright_fails_and_primary_empty(self):
+        """Primary=None, Playwright=None → Wayback attempted before BrightData."""
+        wb_result = _wayback_extraction_result(self.test_url)
+
+        with patch.object(self.handler.smart_chain, 'intelligent_detect_content_type',
+                         return_value=(ContentType.NEWS_ARTICLE, ExtractionMethod.NEWSPAPER3K, 0.85)):
+            with patch.object(self.handler.smart_chain.intelligent_detector, 'analyze_url_before_extraction',
+                             return_value=_mock_analysis_result()):
+                with patch.object(self.handler, '_extract_with_normal_pipeline',
+                                 return_value=None):
+                    with patch.object(self.handler, '_try_playwright_middle_tier',
+                                     return_value=None):
+                        with patch.object(self.handler, '_try_wayback_middle_tier',
+                                         return_value=wb_result) as mock_wb:
+                            with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                                             return_value=_healthy_link_result()):
+
+                                result, metadata = await self.handler.extract_with_smart_fallback(
+                                    self.test_url, self.settings
+                                )
+
+                                mock_wb.assert_called_once()
+                                assert result is not None
+
+    @pytest.mark.asyncio
+    async def test_tries_wayback_when_playwright_fails_in_quality_escalation(self):
+        """Primary poor quality, Playwright=None → Wayback tried before BrightData."""
+        poor_result = ExtractionResult(
+            metadata=ContentMetadata(
+                url=self.test_url,
+                scraped_at=datetime.now(),
+                extraction_method=ExtractionMethod.TRAFILATURA,
+                methods_tried=[ExtractionMethod.TRAFILATURA],
+                word_count=10,
+                character_count=60,
+                extraction_confidence=0.2,
+            ),
+            content="Very short content insufficient for quality.",
+            status=ExtractionStatus.SUCCESS,
+            response_time_ms=100,
+        )
+        wb_result = _wayback_extraction_result(self.test_url)
+
+        with patch.object(self.handler.smart_chain, 'intelligent_detect_content_type',
+                         return_value=(ContentType.NEWS_ARTICLE, ExtractionMethod.NEWSPAPER3K, 0.85)):
+            with patch.object(self.handler.smart_chain.intelligent_detector, 'analyze_url_before_extraction',
+                             return_value=_mock_analysis_result()):
+                with patch.object(self.handler, '_extract_with_normal_pipeline',
+                                 return_value=poor_result):
+                    with patch.object(self.handler, '_try_playwright_middle_tier',
+                                     return_value=None):
+                        with patch.object(self.handler, '_try_wayback_middle_tier',
+                                         return_value=wb_result) as mock_wb:
+                            with patch.object(self.handler, '_use_brightdata_fallback') as mock_bd:
+                                with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                                                 return_value=_healthy_link_result()):
+
+                                    result, metadata = await self.handler.extract_with_smart_fallback(
+                                        self.test_url, self.settings
+                                    )
+
+                                    mock_wb.assert_called_once()
+                                    mock_bd.assert_not_called()
+                                    assert result is not None
+
+    @pytest.mark.asyncio
+    async def test_falls_through_to_brightdata_when_wayback_returns_none(self):
+        """Wayback returns None → BrightData called."""
+        bd_result = ExtractionResult(
+            metadata=ContentMetadata(
+                url=self.test_url,
+                scraped_at=datetime.now(),
+                extraction_method=ExtractionMethod.BRIGHTDATA_MARKDOWN,
+                methods_tried=[ExtractionMethod.BRIGHTDATA_MARKDOWN],
+                word_count=400,
+                character_count=2400,
+                extraction_confidence=0.9,
+            ),
+            content="Content from BrightData with enough words to be valid.",
+            status=ExtractionStatus.SUCCESS,
+            response_time_ms=3000,
+        )
+
+        with patch.object(self.handler.smart_chain, 'intelligent_detect_content_type',
+                         return_value=(ContentType.NEWS_ARTICLE, ExtractionMethod.NEWSPAPER3K, 0.85)):
+            with patch.object(self.handler.smart_chain.intelligent_detector, 'analyze_url_before_extraction',
+                             return_value=_mock_analysis_result()):
+                with patch.object(self.handler, '_extract_with_normal_pipeline',
+                                 return_value=None):
+                    with patch.object(self.handler, '_try_playwright_middle_tier',
+                                     return_value=None):
+                        with patch.object(self.handler, '_try_wayback_middle_tier',
+                                         return_value=None) as mock_wb:
+                            with patch.object(self.handler, '_is_brightdata_available',
+                                             return_value=True):
+                                with patch.object(self.handler, '_use_brightdata_fallback',
+                                                 return_value=(bd_result, {'extraction_successful': True})) as mock_bd:
+                                    with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                                                     return_value=_healthy_link_result()):
+
+                                        settings = Settings(
+                                            brightdata_api_key="test-key",
+                                            enable_dead_link_recovery=False,
+                                            enable_wayback_machine=True,
+                                        )
+                                        result, metadata = await self.handler.extract_with_smart_fallback(
+                                            self.test_url, settings
+                                        )
+
+                                        mock_wb.assert_called_once()
+                                        mock_bd.assert_called_once()
+                                        assert result is not None
+
+    @pytest.mark.asyncio
+    async def test_skips_wayback_when_feature_flag_disabled(self):
+        """enable_wayback_machine=False → _try_wayback_middle_tier never called."""
+        with patch.object(self.handler.smart_chain, 'intelligent_detect_content_type',
+                         return_value=(ContentType.NEWS_ARTICLE, ExtractionMethod.NEWSPAPER3K, 0.85)):
+            with patch.object(self.handler.smart_chain.intelligent_detector, 'analyze_url_before_extraction',
+                             return_value=_mock_analysis_result()):
+                with patch.object(self.handler, '_extract_with_normal_pipeline',
+                                 return_value=None):
+                    with patch.object(self.handler, '_try_playwright_middle_tier',
+                                     return_value=None):
+                        with patch.object(self.handler, '_try_wayback_middle_tier',
+                                         return_value=None) as mock_wb:
+                            with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                                             return_value=_healthy_link_result()):
+
+                                settings = Settings(
+                                    enable_dead_link_recovery=False,
+                                    enable_wayback_machine=False,
+                                )
+                                result, metadata = await self.handler.extract_with_smart_fallback(
+                                    self.test_url, settings
+                                )
+
+                                mock_wb.assert_not_called()
