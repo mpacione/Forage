@@ -224,16 +224,16 @@ class TestIntegratedExtractionChain:
         assert "newspaper3k" in methods
 
     @pytest.mark.asyncio
-    async def test_includes_premium_extractor_when_api_key_available(self):
-        """Should include Bright Data when API key is available."""
+    async def test_does_not_include_brightdata_in_primary_chain(self):
+        """BrightData should NOT be in primary chain — it's a quality-based fallback only."""
         from src.utils.content_detection import SmartExtractionChain
-        
+
         chain = SmartExtractionChain()
         settings = Settings(brightdata_api_key="test_key")
-        
+
         extractors = chain.get_extractors_for_url("https://example.com", settings)
         methods = [e.extraction_method.value for e in extractors]
-        assert "brightdata_markdown" in methods
+        assert "brightdata_markdown" not in methods
 
     @pytest.mark.asyncio
     async def test_excludes_premium_extractor_when_no_api_key(self):

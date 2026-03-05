@@ -12,6 +12,7 @@ COPY web-extractor/pyproject.toml web-extractor/README.md ./web-extractor/
 COPY web-extractor/src ./web-extractor/src
 
 RUN cd signal-processor && uv sync --frozen --no-dev
+RUN cd signal-processor && uv run playwright install --with-deps chromium
 
 COPY shared/src ./shared/src
 COPY signal-processor/src ./signal-processor/src

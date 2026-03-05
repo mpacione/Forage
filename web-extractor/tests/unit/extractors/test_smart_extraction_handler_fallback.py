@@ -1,9 +1,11 @@
-"""TDD tests for Playwright fallback when primary extraction returns empty content."""
+"""TDD tests for Playwright fallback when primary extraction returns empty content
+and when dead link detection triggers recovery paths."""
 
 import pytest
 from unittest.mock import AsyncMock, Mock, patch
 from datetime import datetime
 from src.utils.smart_extraction_handler import SmartExtractionHandler
+from src.utils.dead_link_detection import DeadLinkDetectionResult
 from src.config import Settings
 from src.models import (
     ExtractionResult, ExtractionStatus, ContentMetadata, ExtractionMethod,
@@ -166,3 +168,163 @@ class TestPlaywrightFallbackOnEmptyPrimaryContent:
 
                                         mock_playwright.assert_called_once()
                                         assert result is not None
+
+
+def _dead_link_403():
+    return DeadLinkDetectionResult(
+        is_dead=True,
+        error_type="403_forbidden",
+        status_code=403,
+        response_time_ms=200,
+        error_message="Forbidden"
+    )
+
+
+def _dead_link_404():
+    return DeadLinkDetectionResult(
+        is_dead=True,
+        error_type="404_not_found",
+        status_code=404,
+        response_time_ms=200,
+        error_message="Not Found"
+    )
+
+
+class TestPlaywrightInDeadLinkRecoveryPath:
+    """When dead link detection finds a blocked/timeout URL, Playwright should be tried before BrightData."""
+
+    def setup_method(self):
+        self.handler = SmartExtractionHandler()
+        self.test_url = "https://bot-protected-site.example.com/article"
+
+    @pytest.mark.asyncio
+    async def test_tries_playwright_before_brightdata_on_403_dead_link(self):
+        """When dead link detector returns 403 and Playwright succeeds, BrightData is never called."""
+        pw_result = _playwright_extraction_result(self.test_url)
+        settings = Settings(
+            enable_dead_link_recovery=True,
+            brightdata_api_key="test-key",
+        )
+
+        with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                         return_value=_dead_link_403()):
+            with patch.object(self.handler, '_try_playwright_for_dead_link',
+                             return_value=pw_result) as mock_pw:
+                with patch.object(self.handler, '_use_brightdata_fallback') as mock_bd:
+                    with patch.object(self.handler, '_handle_dead_link_recovery',
+                                     return_value=(None, {})) as mock_recovery:
+
+                        result, metadata = await self.handler.extract_with_smart_fallback(
+                            self.test_url, settings
+                        )
+
+                        mock_pw.assert_called_once()
+                        mock_bd.assert_not_called()
+                        assert result is not None
+                        assert result.metadata.extraction_method == ExtractionMethod.PLAYWRIGHT
+
+    @pytest.mark.asyncio
+    async def test_falls_through_to_brightdata_when_playwright_fails_on_dead_link(self):
+        """When Playwright returns None for dead link, BrightData attempt follows."""
+        bd_result = ExtractionResult(
+            metadata=ContentMetadata(
+                url=self.test_url,
+                scraped_at=datetime.now(),
+                extraction_method=ExtractionMethod.BRIGHTDATA_MARKDOWN,
+                methods_tried=[ExtractionMethod.BRIGHTDATA_MARKDOWN],
+                word_count=400,
+                character_count=2400,
+                extraction_confidence=0.9,
+            ),
+            content="Content from BrightData with enough words to be valid.",
+            status=ExtractionStatus.SUCCESS,
+            response_time_ms=3000,
+        )
+        settings = Settings(
+            enable_dead_link_recovery=True,
+            brightdata_api_key="test-key",
+        )
+
+        with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                         return_value=_dead_link_403()):
+            with patch.object(self.handler, '_try_playwright_for_dead_link',
+                             return_value=None) as mock_pw:
+                with patch.object(self.handler, '_is_brightdata_available',
+                                 return_value=True):
+                    with patch.object(self.handler.smart_chain, 'detect_content_type',
+                                     return_value=ContentType.NEWS_ARTICLE):
+                        with patch.object(self.handler, '_use_brightdata_fallback',
+                                         return_value=(bd_result, {'extraction_successful': True})) as mock_bd:
+
+                            result, metadata = await self.handler.extract_with_smart_fallback(
+                                self.test_url, settings
+                            )
+
+                            mock_pw.assert_called_once()
+                            mock_bd.assert_called_once()
+                            assert result is not None
+
+    @pytest.mark.asyncio
+    async def test_skips_playwright_on_dead_link_when_not_available(self):
+        """When _PLAYWRIGHT_AVAILABLE=False, goes straight to BrightData (current behavior preserved)."""
+        bd_result = ExtractionResult(
+            metadata=ContentMetadata(
+                url=self.test_url,
+                scraped_at=datetime.now(),
+                extraction_method=ExtractionMethod.BRIGHTDATA_MARKDOWN,
+                methods_tried=[ExtractionMethod.BRIGHTDATA_MARKDOWN],
+                word_count=400,
+                character_count=2400,
+                extraction_confidence=0.9,
+            ),
+            content="Content from BrightData with enough words to be valid.",
+            status=ExtractionStatus.SUCCESS,
+            response_time_ms=3000,
+        )
+        settings = Settings(
+            enable_dead_link_recovery=True,
+            brightdata_api_key="test-key",
+        )
+
+        with patch('src.utils.smart_extraction_handler._PLAYWRIGHT_AVAILABLE', False):
+            with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                             return_value=_dead_link_403()):
+                with patch.object(self.handler, '_try_playwright_for_dead_link') as mock_pw:
+                    with patch.object(self.handler, '_is_brightdata_available',
+                                     return_value=True):
+                        with patch.object(self.handler.smart_chain, 'detect_content_type',
+                                         return_value=ContentType.NEWS_ARTICLE):
+                            with patch.object(self.handler, '_use_brightdata_fallback',
+                                             return_value=(bd_result, {'extraction_successful': True})) as mock_bd:
+
+                                result, metadata = await self.handler.extract_with_smart_fallback(
+                                    self.test_url, settings
+                                )
+
+                                mock_pw.assert_not_called()
+                                mock_bd.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_tries_playwright_on_404_dead_link(self):
+        """Bot-protected sites often return 404 to non-browser agents. Playwright should be tried."""
+        pw_result = _playwright_extraction_result(self.test_url)
+        settings = Settings(
+            enable_dead_link_recovery=True,
+            brightdata_api_key="test-key",
+        )
+
+        with patch.object(self.handler.dead_link_detector, 'analyze_link',
+                         return_value=_dead_link_404()):
+            with patch.object(self.handler, '_try_playwright_for_dead_link',
+                             return_value=pw_result) as mock_pw:
+                with patch.object(self.handler, '_use_brightdata_fallback') as mock_bd:
+                    with patch.object(self.handler, '_handle_dead_link_recovery',
+                                     return_value=(None, {})):
+
+                        result, metadata = await self.handler.extract_with_smart_fallback(
+                            self.test_url, settings
+                        )
+
+                        mock_pw.assert_called_once()
+                        mock_bd.assert_not_called()
+                        assert result is not None

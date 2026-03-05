@@ -124,12 +124,22 @@ class SmartExtractionHandler:
                     self.recovery_pipeline.wayback_recovery.timeout = settings.wayback_timeout_seconds
                     self.recovery_pipeline.archive_today_recovery.timeout = settings.archive_today_timeout_seconds
 
-                    # On timeouts/blocked errors, attempt BrightData once before archive recovery (if available)
-                    blocked_or_timeout_errors = {"timeout", "connection_error", "403_forbidden", "410_gone", "451_unavailable_for_legal_reasons", "redirect_loop"}
+                    # On errors that might be bot protection, try Playwright first (free), then BrightData (paid)
+                    playwright_recoverable_errors = {"timeout", "connection_error", "403_forbidden", "404_not_found", "410_gone", "451_unavailable_for_legal_reasons", "redirect_loop"}
+
+                    if dead_link_result.error_type in playwright_recoverable_errors and _PLAYWRIGHT_AVAILABLE:
+                        self.logger.info(f"Dead-link category '{dead_link_result.error_type}' for {url} — trying Playwright before paid escalation")
+                        pw_result = await self._try_playwright_for_dead_link(url, settings, metadata)
+                        if pw_result is not None:
+                            metadata['final_method'] = 'playwright'
+                            metadata['recovery_method'] = 'playwright_dead_link'
+                            metadata['extraction_successful'] = True
+                            return pw_result, metadata
+
                     should_try_bd = (
                         getattr(settings, 'brightdata_escalate_on_blocked_or_timeout', True)
                         and self._is_brightdata_available(settings)
-                        and (dead_link_result.error_type in blocked_or_timeout_errors)
+                        and (dead_link_result.error_type in playwright_recoverable_errors)
                     )
 
                     if getattr(settings, 'force_brightdata', False) and self._is_brightdata_available(settings):
@@ -141,7 +151,6 @@ class SmartExtractionHandler:
                             content_type = self.smart_chain.detect_content_type(url)
                             metadata['content_type'] = content_type.value
                             bd_result, bd_metadata = await self._use_brightdata_fallback(url, None, content_type.value, settings, metadata)
-                            # If BrightData did not succeed, fall back to archive recovery
                             if not bd_metadata.get('extraction_successful'):
                                 self.logger.warning(f"BrightData rescue did not succeed for {url}, falling back to archive recovery")
                             else:
@@ -466,6 +475,37 @@ class SmartExtractionHandler:
         except (asyncio.TimeoutError, Exception) as e:
             self.logger.warning(f"Playwright middle-tier failed for {url}: {str(e)}")
             metadata.setdefault('playwright_middle_tier', {})['error'] = True
+            return None
+
+    async def _try_playwright_for_dead_link(
+        self,
+        url: str,
+        settings: Settings,
+        metadata: Dict[str, Any]
+    ) -> Optional[ExtractionResult]:
+        """Try Playwright extraction for dead/blocked links before escalating to BrightData."""
+        try:
+            pw = PlaywrightExtractor()
+            pw_result = await asyncio.wait_for(
+                pw.extract(url, settings),
+                timeout=settings.playwright_timeout
+            )
+
+            methods = metadata.get('methods_tried', [])
+            methods.append('playwright')
+            metadata['methods_tried'] = methods
+
+            if pw_result and pw_result.content and len(pw_result.content.split()) >= 20:
+                self.logger.info(f"Playwright dead-link recovery succeeded for {url}: {len(pw_result.content.split())} words")
+                return pw_result
+
+            self.logger.info(f"Playwright dead-link recovery insufficient for {url}")
+            return None
+        except (asyncio.TimeoutError, Exception) as e:
+            methods = metadata.get('methods_tried', [])
+            methods.append('playwright')
+            metadata['methods_tried'] = methods
+            self.logger.warning(f"Playwright dead-link recovery failed for {url}: {str(e)}")
             return None
 
     def _passes_quality_floor(

@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 
 from src.models import ContentType, ExtractionMethod
 from src.extractors.base import BaseExtractor
-from src.extractors.brightdata import BrightDataExtractor
 from src.extractors.readability import ReadabilityExtractor
 from src.extractors.trafilatura import TrafilaturaExtractor
 from src.extractors.newspaper3k import Newspaper3kExtractor
@@ -347,11 +346,6 @@ class SmartExtractionChain:
         
         # Get content-specific extractors
         extractors = self.router.get_extractors_for_type(content_type)
-        
-        # Add Bright Data at the END if API key is available (Free-First approach)
-        if settings.brightdata_api_key:
-            # Insert Bright Data at the end as premium fallback
-            extractors.append(BrightDataExtractor())
         
         self.logger.info("Extractors selected", 
                         url=url,
