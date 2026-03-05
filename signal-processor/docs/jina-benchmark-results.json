@@ -1,0 +1,437 @@
+[
+  {
+    "url": "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
+    "domain": "a16z.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30058,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://airandspaceforces.com/space-force-satellites-servicing-arkisys",
+    "domain": "airandspaceforces.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30054,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://arstechnica.com/science/2023/02/kombucha-electronics-sure-why-not",
+    "domain": "arstechnica.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30055,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://arstechnica.com/science/2024/03/astronomers-find-high-levels-of-metals-in-some-of-the-oldest-stars-in-universe/",
+    "domain": "arstechnica.com",
+    "success": false,
+    "word_count": 39,
+    "response_time_ms": 1485,
+    "error": "Only 39 words",
+    "looks_like_error_page": true,
+    "error_page_indicators": [
+      "page not found"
+    ],
+    "title_extracted": "Page not found 404 | Ars Technica",
+    "content_preview": "Title: Page not found 404 | Ars Technica  URL Source: https://arstechnica.com/science/2024/03/astronomers-find-high-levels-of-metals-in-some-of-the-oldest-stars-in-universe/  Warning: Target URL returned error 404: Not Found  Markdown Content: 404  ![Image 1: Moon shark](https://cdn.arstechnica.net/"
+  },
+  {
+    "url": "https://medicalxpress.com/news/2023-11-immunotherapy-potential-healthy-lifespan-humans.html",
+    "domain": "medicalxpress.com",
+    "success": false,
+    "word_count": 65,
+    "response_time_ms": 5890,
+    "error": "Only 65 words",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Security Verification",
+    "content_preview": "Title: Security Verification  URL Source: https://medicalxpress.com/news/2023-11-immunotherapy-potential-healthy-lifespan-humans.html  Warning: Target URL returned error 403: Forbidden Warning: This page maybe requiring CAPTCHA, please make sure you are authorized to access this page.  Markdown Cont"
+  },
+  {
+    "url": "https://news.mit.edu/2024/new-ai-method-captures-uncertainty-medical-images-0108",
+    "domain": "news.mit.edu",
+    "success": true,
+    "word_count": 482,
+    "response_time_ms": 1775,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [
+      "page not found"
+    ],
+    "title_extracted": "Page not found | MIT News",
+    "content_preview": "Title: Page not found | MIT News  URL Source: https://news.mit.edu/2024/new-ai-method-captures-uncertainty-medical-images-0108  Warning: Target URL returned error 404: Not Found  Markdown Content: Page not found | MIT News | Massachusetts Institute of Technology =============== [Skip to content \u2193](h"
+  },
+  {
+    "url": "https://news.ucr.edu/articles/2024/04/15/vaccine-breakthrough-means-no-more-chasing-strains",
+    "domain": "news.ucr.edu",
+    "success": true,
+    "word_count": 766,
+    "response_time_ms": 3072,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Vaccine breakthrough means no more chasing strains",
+    "content_preview": "Title: Vaccine breakthrough means no more chasing strains  URL Source: https://news.ucr.edu/articles/2024/04/15/vaccine-breakthrough-means-no-more-chasing-strains  Markdown Content: Scientists at UC Riverside have demonstrated a new, RNA-based vaccine strategy that is effective against any strain of"
+  },
+  {
+    "url": "https://phys.org/news/2024-01-nuclear-fusion-energy-gain-breakthrough.html",
+    "domain": "phys.org",
+    "success": true,
+    "word_count": 369,
+    "response_time_ms": 3385,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [
+      "404 error"
+    ],
+    "title_extracted": "Phys.org - News and Articles on Science and Technology",
+    "content_preview": "Title: Phys.org - News and Articles on Science and Technology  URL Source: https://phys.org/news/2024-01-nuclear-fusion-energy-gain-breakthrough.html  Warning: Target URL returned error 404: Not Found  Markdown Content: 404 Error - The Page Cannot be Found ===============  [![Image 2: Phys.org](http"
+  },
+  {
+    "url": "https://qazinform.com/news/chinese-scientists-discover-genetic-switch-for-organ-regeneration-in-mammals-5b94e9",
+    "domain": "qazinform.com",
+    "success": true,
+    "word_count": 677,
+    "response_time_ms": 3828,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Chinese scientists discover genetic switch for organ regeneration in mammals",
+    "content_preview": "Title: Chinese scientists discover genetic switch for organ regeneration in mammals  URL Source: https://qazinform.com/news/chinese-scientists-discover-genetic-switch-for-organ-regeneration-in-mammals-5b94e9  Published Time: 2025-06-28 17:14:00+00:00  Markdown Content: Chinese scientists discover ge"
+  },
+  {
+    "url": "https://sambanova.ai/launch2023",
+    "domain": "sambanova.ai",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30003,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://simonwillison.net/2024/Mar/8/gpt-4-barrier",
+    "domain": "simonwillison.net",
+    "success": true,
+    "word_count": 703,
+    "response_time_ms": 1330,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "The GPT-4 barrier has finally been broken",
+    "content_preview": "Title: The GPT-4 barrier has finally been broken  URL Source: https://simonwillison.net/2024/Mar/8/gpt-4-barrier  Markdown Content: 8th March 2024  Four weeks ago, GPT-4 remained the undisputed champion: consistently at the top of every key benchmark, but more importantly the clear winner in terms o"
+  },
+  {
+    "url": "https://spectrum.ieee.org/robotic-beehive-system",
+    "domain": "spectrum.ieee.org",
+    "success": true,
+    "word_count": 15584,
+    "response_time_ms": 5016,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Robo-Honeycomb Reveals the Secret Lives of Bees",
+    "content_preview": "Title: Robo-Honeycomb Reveals the Secret Lives of Bees  URL Source: https://spectrum.ieee.org/robotic-beehive-system  Published Time: 2023-04-03T19:35:40Z  Markdown Content: Robo-Honeycomb Reveals the Secret Lives of Bees - IEEE Spectrum ===============  Opens in a new window Opens an external websi"
+  },
+  {
+    "url": "https://techcrunch.com/2025/01/15/openai-launches-operator-an-ai-agent-that-can-do-tasks-for-you/",
+    "domain": "techcrunch.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30002,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://www.abc.net.au/news/2023-04-15/plastic-eating-fungi-discovery-raises-hopes-for-recycling-crisis/102219310",
+    "domain": "abc.net.au",
+    "success": true,
+    "word_count": 1523,
+    "response_time_ms": 5536,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Plastic-eating backyard fungi discovery boosts hopes for a solution to the recycling crisis",
+    "content_preview": "Title: Plastic-eating backyard fungi discovery boosts hopes for a solution to the recycling crisis  URL Source: https://www.abc.net.au/news/2023-04-15/plastic-eating-fungi-discovery-raises-hopes-for-recycling-crisis/102219310  Published Time: 2023-04-14T18:42:44+00:00  Markdown Content: Australian s"
+  },
+  {
+    "url": "https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting",
+    "domain": "bbc.com",
+    "success": true,
+    "word_count": 587,
+    "response_time_ms": 9104,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Try searching for it instead",
+    "content_preview": "Title: Try searching for it instead  URL Source: https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting  Warning: Target URL returned error 404: Not Found  Markdown Content: [Skip to content](https://www.bbc.com/future/article/20240103-the-ai-revolution-transf"
+  },
+  {
+    "url": "https://www.ccpbiothreats.com/initiatives/neurostrike-capabilities-and-the-strategic-role-of-infrasound-weapons",
+    "domain": "ccpbiothreats.com",
+    "success": true,
+    "word_count": 497,
+    "response_time_ms": 4022,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "NeuroStrike Capabilities and the Strategic Role of Infrasound Weapons \u2014 The CCP BioThreats Initiativ",
+    "content_preview": "Title: NeuroStrike Capabilities and the Strategic Role of Infrasound Weapons \u2014 The CCP BioThreats Initiative  URL Source: https://www.ccpbiothreats.com/initiatives/neurostrike-capabilities-and-the-strategic-role-of-infrasound-weapons  Markdown Content: ### The Evolution of Cognitive Warfare: NeuroSt"
+  },
+  {
+    "url": "https://www.israelhayom.com/2024/04/20/us-has-deployed-microwave-missiles-that-can-disable-irans-nuclear-facilities",
+    "domain": "israelhayom.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30002,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://www.mbtmag.com/business-intelligence/news/22863959/study-targets-nuclear-fusion-propulsion-for-interstellar-space-travel",
+    "domain": "mbtmag.com",
+    "success": true,
+    "word_count": 2043,
+    "response_time_ms": 5384,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Study Targets Nuclear Fusion Propulsion for Interstellar Space Travel",
+    "content_preview": "Title: Study Targets Nuclear Fusion Propulsion for Interstellar Space Travel  URL Source: https://www.mbtmag.com/business-intelligence/news/22863959/study-targets-nuclear-fusion-propulsion-for-interstellar-space-travel  Published Time: 2023-06-06T15:06:42.000Z  Markdown Content: Study Targets Nuclea"
+  },
+  {
+    "url": "https://www.nature.com/articles/s41586-023-06600-9",
+    "domain": "nature.com",
+    "success": true,
+    "word_count": 17365,
+    "response_time_ms": 4599,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Assembly theory explains and quantifies selection and evolution",
+    "content_preview": "Title: Assembly theory explains and quantifies selection and evolution  URL Source: https://www.nature.com/articles/s41586-023-06600-9  Markdown Content: Abstract --------  Scientists have grappled with reconciling biological evolution[1](https://www.nature.com/articles/s41586-023-06600-9#ref-CR1 \"K"
+  },
+  {
+    "url": "https://www.physicalintelligence.company/blog/pi0",
+    "domain": "physicalintelligence.company",
+    "success": true,
+    "word_count": 2337,
+    "response_time_ms": 3501,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "\u03c00: Our First Generalist Policy",
+    "content_preview": "Title: \u03c00: Our First Generalist Policy  URL Source: https://www.physicalintelligence.company/blog/pi0  Published Time: 2024-10-31  Markdown Content: Published  October 31, 2024  Email  research@physicalintelligence.company Kevin Black, Noah Brown, Danny Driess, Michael Equi, Adnan Esmail, Chelsea Fi"
+  },
+  {
+    "url": "https://www.quantamagazine.org/a-new-generation-of-ai-powered-robots-is-taking-over-warehouses-20231219/",
+    "domain": "quantamagazine.org",
+    "success": true,
+    "word_count": 463,
+    "response_time_ms": 2440,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [
+      "page not found"
+    ],
+    "title_extracted": "Page not found | Quanta Magazine",
+    "content_preview": "Title: Page not found | Quanta Magazine  URL Source: https://www.quantamagazine.org/a-new-generation-of-ai-powered-robots-is-taking-over-warehouses-20231219/  Warning: Target URL returned error 404: Not Found  Markdown Content: Page not found | Quanta Magazine ===============  ![Image 1](https://cdn"
+  },
+  {
+    "url": "https://www.reuters.com/technology/spacex-launches-first-batch-direct-cell-satellites-2024-01-02/",
+    "domain": "reuters.com",
+    "success": false,
+    "word_count": 32,
+    "response_time_ms": 6365,
+    "error": "Only 32 words",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "reuters.com",
+    "content_preview": "Title: reuters.com  URL Source: https://www.reuters.com/technology/spacex-launches-first-batch-direct-cell-satellites-2024-01-02/  Warning: Target URL returned error 401: Unauthorized Warning: This page maybe requiring CAPTCHA, please make sure you are authorized to access this page.  Markdown Conte"
+  },
+  {
+    "url": "https://www.roadandtrack.com/reviews/a45752401/toyotas-10000-future-pickup-truck-is-basic-transportation-perfection",
+    "domain": "roadandtrack.com",
+    "success": true,
+    "word_count": 1035,
+    "response_time_ms": 13050,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Toyota\u2019s $10,000 Future Pickup Truck Is Basic Transportation Perfection",
+    "content_preview": "Title: Toyota\u2019s $10,000 Future Pickup Truck Is Basic Transportation Perfection  URL Source: https://www.roadandtrack.com/reviews/a45752401/toyotas-10000-future-pickup-truck-is-basic-transportation-perfection  Published Time: 2023-11-06T16:24:30.851599-0500  Markdown Content: No screens, no radio. He"
+  },
+  {
+    "url": "https://www.sciencedaily.com/releases/2024/01/240103121928.htm",
+    "domain": "sciencedaily.com",
+    "success": false,
+    "word_count": 44,
+    "response_time_ms": 1809,
+    "error": "Only 44 words",
+    "looks_like_error_page": true,
+    "error_page_indicators": [
+      "404 not found",
+      "requested url was not found"
+    ],
+    "title_extracted": "404 Not Found",
+    "content_preview": "Title: 404 Not Found  URL Source: https://www.sciencedaily.com/releases/2024/01/240103121928.htm  Warning: Target URL returned error 404: Not Found  Markdown Content: The requested URL was not found on this server.  Additionally, a 404 Not Found error was encountered while trying to use an ErrorDocu"
+  },
+  {
+    "url": "https://www.sequoiacap.com/article/llm-stack-perspective",
+    "domain": "sequoiacap.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30002,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://www.sheffield.ac.uk/news/field-trials-reveal-crushed-rock-boosts-carbon-removal-and-improves-crop-yields",
+    "domain": "sheffield.ac.uk",
+    "success": true,
+    "word_count": 2795,
+    "response_time_ms": 3667,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Field trials reveal crushed rock boosts carbon removal and improves crop yields",
+    "content_preview": "Title: Field trials reveal crushed rock boosts carbon removal and improves crop yields  URL Source: https://www.sheffield.ac.uk/news/field-trials-reveal-crushed-rock-boosts-carbon-removal-and-improves-crop-yields  Markdown Content: Field trials reveal crushed rock boosts carbon removal and improves "
+  },
+  {
+    "url": "https://www.smithsonianmag.com/smart-news/new-high-resolution-image-captures-sun-in-incredible-detail-180983553/",
+    "domain": "smithsonianmag.com",
+    "success": true,
+    "word_count": 930,
+    "response_time_ms": 17229,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "History, Travel, Arts, Science, People, Places Smithsonian Magazine",
+    "content_preview": "Title: History, Travel, Arts, Science, People, Places Smithsonian Magazine  URL Source: https://www.smithsonianmag.com/smart-news/new-high-resolution-image-captures-sun-in-incredible-detail-180983553/  Warning: Target URL returned error 404: Not Found  Markdown Content: History, Travel, Arts, Scienc"
+  },
+  {
+    "url": "https://www.space.com/airbus-unveils-space-station-concept",
+    "domain": "space.com",
+    "success": true,
+    "word_count": 2692,
+    "response_time_ms": 13842,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Airbus unveils futuristic space station concept (photos)",
+    "content_preview": "Title: Airbus unveils futuristic space station concept (photos)  URL Source: https://www.space.com/airbus-unveils-space-station-concept  Published Time: 2023-04-20T12:00:00+00:00  Markdown Content: Airbus unveils futuristic space station concept (photos) | Space =============== [Skip to main content"
+  },
+  {
+    "url": "https://www.space.com/nasa-hypersonic-magnetohydrodynamic-control",
+    "domain": "space.com",
+    "success": true,
+    "word_count": 3811,
+    "response_time_ms": 24219,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Wild new NASA plasma tech reduces drag during hypersonic flight",
+    "content_preview": "Title: Wild new NASA plasma tech reduces drag during hypersonic flight  URL Source: https://www.space.com/nasa-hypersonic-magnetohydrodynamic-control  Published Time: 2023-12-08T19:12:35+00:00  Markdown Content: Wild new NASA plasma tech reduces drag during hypersonic flight | Space =============== "
+  },
+  {
+    "url": "https://www.technologyreview.com/2024/01/08/1086112/whats-next-for-ai-in-2024/",
+    "domain": "technologyreview.com",
+    "success": true,
+    "word_count": 769,
+    "response_time_ms": 18626,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [
+      "page not found"
+    ],
+    "title_extracted": "404 - Page not found",
+    "content_preview": "Title: 404 - Page not found  URL Source: https://www.technologyreview.com/2024/01/08/1086112/whats-next-for-ai-in-2024/  Warning: Target URL returned error 404: Not Found  Markdown Content: 404 - Page not found | MIT Technology Review ===============  [Skip to Content](https://www.technologyreview.c"
+  },
+  {
+    "url": "https://www.theguardian.com/technology/2024/jan/08/ai-tools-chatgpt-copyrighted-material-openai",
+    "domain": "theguardian.com",
+    "success": false,
+    "word_count": 0,
+    "response_time_ms": 30001,
+    "error": "Timeout (30s)",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "",
+    "content_preview": ""
+  },
+  {
+    "url": "https://www.theverge.com/2023/7/10/23790048/porsche-enhanced-carplay-app-climate-controls",
+    "domain": "theverge.com",
+    "success": true,
+    "word_count": 2919,
+    "response_time_ms": 20222,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Porsche is updating how CarPlay works in its cars, adding climate controls and more",
+    "content_preview": "Title: Porsche is updating how CarPlay works in its cars, adding climate controls and more  URL Source: https://www.theverge.com/2023/7/10/23790048/porsche-enhanced-carplay-app-climate-controls  Published Time: 2023-07-10T22:05:45+00:00  Markdown Content: Porsche expands Apple CarPlay connectivity t"
+  },
+  {
+    "url": "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad",
+    "domain": "theverge.com",
+    "success": true,
+    "word_count": 2568,
+    "response_time_ms": 24264,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Google appears to be working on an \u2018advanced\u2019 version of Bard that you have to pay for",
+    "content_preview": "Title: Google appears to be working on an \u2018advanced\u2019 version of Bard that you have to pay for  URL Source: https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad  Published Time: 2024-01-04T18:16:33+00:00  Markdown Content: Google appears to be working on an \u2018advan"
+  },
+  {
+    "url": "https://www.vice.com/en/article/how-to-make-your-own-medicine-four-thieves-vinegar-collective",
+    "domain": "vice.com",
+    "success": true,
+    "word_count": 4120,
+    "response_time_ms": 22521,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [],
+    "title_extracted": "Meet the Anarchists Making Their Own Medicine",
+    "content_preview": "Title: Meet the Anarchists Making Their Own Medicine  URL Source: https://www.vice.com/en/article/how-to-make-your-own-medicine-four-thieves-vinegar-collective  Published Time: 2018-07-26T16:03:43+00:00  Markdown Content: The first time I encountered Michael Laufer, he was throwing thousands of doll"
+  },
+  {
+    "url": "https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/",
+    "domain": "wired.com",
+    "success": true,
+    "word_count": 986,
+    "response_time_ms": 11997,
+    "error": "",
+    "looks_like_error_page": false,
+    "error_page_indicators": [
+      "page not found"
+    ],
+    "title_extracted": "Page Not Found",
+    "content_preview": "Title: Page Not Found  URL Source: https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/  Warning: Target URL returned error 404: Not Found  Markdown Content: Page Not Found | WIRED ===============  Manage your consent preferences  If you are a resident of Colorado, Con"
+  }
+]
