@@ -933,13 +933,45 @@ Priority order for remaining work:
 
 | # | Item | Status | Description |
 |---|------|--------|-------------|
-| 1 | Card quality reprocess | **DONE** | 33/35 URLs succeeding after Playwright + BrightData + Wayback fixes |
+| 1 | Extraction pipeline reliability | **NEXT** | See analysis below — several "successful" cards are actually 404 pages or page chrome. Need to improve content quality detection and recovery before downstream pipeline work makes sense. |
 | 2 | Community detection | Pending | Leiden clustering over entity graph + community summary reports |
 | 3 | Hybrid NER (GLiNER + LLM) | Pending | Two-stage entity extraction: GLiNER spans + LLM abstract types |
 | 4 | Monitoring & observability | Partial | Structured logging ✅; pipeline metrics, stage timing still pending |
 | 5 | Image generation (Gemini API) | Pending | Generate hero images for cards missing one |
 | 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
 | 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
+
+---
+
+### Next Priority: Extraction Pipeline Reliability
+
+The 33/35 headline number is misleading. Several "successful" cards contain no real article content — they're 404 pages, page chrome, or thin snippets that passed the minimum word count but produced meaningless signal cards. The pipeline needs to be more reliable at extracting actual content before any downstream improvements (community detection, NER, etc.) are worth pursuing.
+
+#### Observed problems (from 33/35 reprocess)
+
+| URL | Words | Card title | Problem |
+|-----|-------|-----------|---------|
+| technologyreview | 110 | "MIT Technology Review - Page Not Found Error" | BrightData fetched the 404 page, not the article |
+| wired | 69 | "WIRED Article Not Found - Fast Chatbot Responses Study" | Playwright extracted the 404 page chrome |
+| smithsonianmag | 82 | Content from Playwright dead-link recovery | Thin content from page shell, not the article |
+| arstechnica stars | 30 (FAILED) | — | Genuine 404, correctly failed |
+| sciencedaily | FAILED | — | Bot protection defeats all tiers |
+
+Several cards that "succeeded" are really just structured 404 pages — the LLM faithfully structured the error page content into a card with entities and implications, which is worse than failing cleanly because it pollutes the knowledge graph with false signal.
+
+#### Areas to investigate
+
+1. **404/error page detection**: The quality analyzer checks word count but doesn't detect error page content. Cards titled "Page Not Found" or containing "404" should be rejected, not structured. Need a content-level check (not just HTTP status) since BrightData and Playwright can return 200 status with 404 page content.
+
+2. **Dead link path gaps**: The Wayback middle-tier was added to the quality escalation path in `smart_extraction_handler.py`, but most failing URLs go through the dead-link path in signal-processor's `content_fetching/service.py` which has its own Playwright→BrightData chain. Wayback should also be available in that path.
+
+3. **Minimum quality bar**: 30 words is too low. Many pages return 60-110 words of navigation/sidebar content that technically passes but contains no article content. Need either a higher threshold or a content-quality signal beyond word count.
+
+4. **Entity hallucination from page chrome**: Previous HTML analysis found that Playwright-recovered 404 pages yield entities from sidebar/navigation content (e.g., TechCrunch trending stories, BBC sidebar cards). These entities are real but unrelated to the intended article, contaminating the knowledge graph.
+
+5. **Wayback Machine in dead-link path**: The signal-processor's `content_fetching/service.py` handles dead links with Playwright→BrightData but doesn't try Wayback. For genuine 404s where the original article existed, Wayback is the best recovery option.
+
+This analysis should drive the next round of work — focusing on extraction reliability before any new downstream features.
 
 ---
 
