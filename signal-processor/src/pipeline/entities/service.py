@@ -14,6 +14,13 @@ from src.repositories.protocols import EntityRepository, SignalRepository
 if TYPE_CHECKING:
     from src.pipeline.entities.embedding import EmbeddingService
 
+MINIMUM_SIGNAL_STRENGTH = 0.3
+
+
+class LowStrengthSignalError(Exception):
+    pass
+
+
 ENTITY_TYPES = [
     "PERSON",
     "ORGANIZATION",
@@ -186,6 +193,25 @@ class EntityExtractionService:
         self._entity_similarity_threshold = entity_similarity_threshold
 
     async def process(self, signal: Signal) -> None:
+        signal_strength = (
+            signal.card.signal_strength if signal.card is not None else None
+        )
+
+        if signal_strength is not None and signal_strength < MINIMUM_SIGNAL_STRENGTH:
+            raise LowStrengthSignalError(
+                f"Signal strength {signal_strength} below minimum "
+                f"{MINIMUM_SIGNAL_STRENGTH} for {signal.url}"
+            )
+
+        if signal.card is not None and signal_strength is None:
+            signal.entity_ids = []
+            signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
+            await self._signal_repo.save_entity_ids(signal.id, [])
+            await self._signal_repo.update_status(
+                signal.id, ProcessingStatus.ENTITIES_RESOLVED.value
+            )
+            return
+
         extracted = await self._entity_extractor.extract(
             signal.raw_markdown, ENTITY_TYPES
         )

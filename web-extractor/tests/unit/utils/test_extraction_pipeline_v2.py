@@ -417,6 +417,81 @@ class TestWaybackTier:
         assert result is None
 
 
+class TestWaybackBeforeBrightData:
+
+    async def test_tries_wayback_before_brightdata_when_jina_fails(self):
+        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from src.config import Settings
+
+        pipeline = ExtractionPipelineV2()
+        settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
+
+        thin_content = _make_thin_content()
+        good_wayback = _make_good_content()
+
+        with patch.object(pipeline, "_try_trafilatura", new_callable=AsyncMock) as mock_traf:
+            mock_traf.return_value = _make_extraction_result(content=thin_content)
+            with patch.object(pipeline, "_try_jina_reader", new_callable=AsyncMock) as mock_jina:
+                mock_jina.return_value = _make_extraction_result(content=thin_content)
+                with patch.object(pipeline, "_try_wayback", new_callable=AsyncMock) as mock_wb:
+                    mock_wb.return_value = _make_extraction_result(content=good_wayback)
+                    with patch.object(pipeline, "_try_brightdata", new_callable=AsyncMock) as mock_bd:
+                        result, metadata = await pipeline.extract("https://example.com/article", settings)
+                        mock_bd.assert_not_called()
+                        mock_wb.assert_called_once()
+
+        assert result is not None
+        assert result.content == good_wayback
+
+    async def test_falls_through_to_brightdata_when_wayback_also_fails(self):
+        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from src.config import Settings
+
+        pipeline = ExtractionPipelineV2()
+        settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
+
+        good_bd_content = _make_good_content()
+
+        with patch.object(pipeline, "_try_trafilatura", new_callable=AsyncMock) as mock_traf:
+            mock_traf.return_value = None
+            with patch.object(pipeline, "_try_jina_reader", new_callable=AsyncMock) as mock_jina:
+                mock_jina.return_value = None
+                with patch.object(pipeline, "_get_last_jina_failure_mode", return_value=None):
+                    with patch.object(pipeline, "_try_wayback", new_callable=AsyncMock) as mock_wb:
+                        mock_wb.return_value = None
+                        with patch.object(pipeline, "_try_brightdata", new_callable=AsyncMock) as mock_bd:
+                            mock_bd.return_value = _make_extraction_result(
+                                content=good_bd_content,
+                                method=ExtractionMethod.BRIGHTDATA_MARKDOWN,
+                            )
+                            result, metadata = await pipeline.extract("https://example.com", settings)
+                            mock_bd.assert_called_once()
+
+        assert result is not None
+        assert result.content == good_bd_content
+
+    async def test_wayback_middle_tier_recorded_in_metadata(self):
+        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from src.config import Settings
+
+        pipeline = ExtractionPipelineV2()
+        settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
+
+        good_wayback = _make_good_content()
+
+        with patch.object(pipeline, "_try_trafilatura", new_callable=AsyncMock) as mock_traf:
+            mock_traf.return_value = None
+            with patch.object(pipeline, "_try_jina_reader", new_callable=AsyncMock) as mock_jina:
+                mock_jina.return_value = None
+                with patch.object(pipeline, "_get_last_jina_failure_mode", return_value=None):
+                    with patch.object(pipeline, "_try_wayback", new_callable=AsyncMock) as mock_wb:
+                        mock_wb.return_value = _make_extraction_result(content=good_wayback)
+                        result, metadata = await pipeline.extract("https://example.com", settings)
+
+        assert metadata["final_method"] == "wayback_middle_tier"
+        assert "wayback_middle_tier" in metadata["methods_tried"]
+
+
 class TestPipelineMetadata:
 
     async def test_metadata_tracks_all_methods_tried(self):

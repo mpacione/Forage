@@ -132,6 +132,16 @@ class GraphLinkingService:
                 )
                 continue
 
+            if source_id == target_id:
+                skipped_count += 1
+                logger.warning(
+                    "self_referential_relationship_skipped",
+                    signal_id=signal_id,
+                    entity_name=rel.source_entity_name,
+                    relationship_type=rel.relationship_type,
+                )
+                continue
+
             normalized_type = normalize_relationship_type(rel.relationship_type)
 
             source_entity_type = name_to_type.get(rel.source_entity_name.lower(), "")

@@ -106,7 +106,7 @@ class ExtractionPipelineV2:
         metadata["methods_tried"].append(ExtractionMethod.TRAFILATURA.value)
 
         if traf_result is not None:
-            validation = validate_content(traf_result.content)
+            validation = validate_content(traf_result.content, url=url)
 
             if validation.passes:
                 metadata["final_method"] = ExtractionMethod.TRAFILATURA.value
@@ -121,7 +121,7 @@ class ExtractionPipelineV2:
             metadata["methods_tried"].append(ExtractionMethod.JINA_READER.value)
 
             if jina_result is not None:
-                validation = validate_content(jina_result.content)
+                validation = validate_content(jina_result.content, url=url)
 
                 if validation.passes:
                     metadata["final_method"] = ExtractionMethod.JINA_READER.value
@@ -136,13 +136,22 @@ class ExtractionPipelineV2:
                         url, settings, metadata
                     )
 
-        # Tier 3: BrightData (paid, anti-bot)
+        # Tier 3: Wayback Machine (free, middle tier)
+        wb_result = await self._try_wayback(url, settings)
+        metadata["methods_tried"].append("wayback_middle_tier")
+        if wb_result is not None:
+            validation = validate_content(wb_result.content, url=url)
+            if validation.passes:
+                metadata["final_method"] = "wayback_middle_tier"
+                return wb_result, metadata
+
+        # Tier 4: BrightData (paid, anti-bot)
         if settings.brightdata_api_key:
             bd_result = await self._try_brightdata(url, settings)
             metadata["methods_tried"].append(ExtractionMethod.BRIGHTDATA_MARKDOWN.value)
 
             if bd_result is not None:
-                validation = validate_content(bd_result.content)
+                validation = validate_content(bd_result.content, url=url)
 
                 if validation.passes:
                     metadata["final_method"] = ExtractionMethod.BRIGHTDATA_MARKDOWN.value
@@ -151,7 +160,7 @@ class ExtractionPipelineV2:
                 if validation.failure_reason == "error_page":
                     return await self._route_to_wayback(url, settings, metadata)
 
-        # Tier 4: Wayback Machine (free, final fallback)
+        # Tier 5: Wayback Machine (final fallback, deduped by _route_to_wayback)
         return await self._route_to_wayback(url, settings, metadata)
 
     async def _route_to_brightdata_then_wayback(
@@ -162,7 +171,7 @@ class ExtractionPipelineV2:
             metadata["methods_tried"].append(ExtractionMethod.BRIGHTDATA_MARKDOWN.value)
 
             if bd_result is not None:
-                validation = validate_content(bd_result.content)
+                validation = validate_content(bd_result.content, url=url)
 
                 if validation.passes:
                     metadata["final_method"] = ExtractionMethod.BRIGHTDATA_MARKDOWN.value
@@ -178,7 +187,7 @@ class ExtractionPipelineV2:
             metadata["methods_tried"].append("wayback_recovery")
 
         if wb_result is not None:
-            validation = validate_content(wb_result.content)
+            validation = validate_content(wb_result.content, url=url)
             if validation.passes:
                 metadata["final_method"] = "wayback_recovery"
                 return wb_result, metadata

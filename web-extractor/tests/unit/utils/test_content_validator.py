@@ -170,3 +170,149 @@ class TestCombinedValidation:
             title="Page not found",
         )
         assert len(result.error_page_indicators) > 0
+
+
+class TestSidebarContentDetection:
+
+    def test_flags_content_with_no_url_keyword_overlap(self):
+        sidebar_content = (
+            "Britney Spears announces new tour dates. "
+            "Troy Deeney scores winning goal in Premier League. "
+            "Dingoes spotted in suburban Melbourne neighbourhood. "
+        ) * 10
+        result = validate_content(
+            content=sidebar_content,
+            title="AI Weather Forecasting Revolution",
+            url="https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting",
+        )
+        assert not result.passes
+        assert result.failure_reason == "sidebar_content"
+
+    def test_passes_content_with_url_keyword_overlap(self):
+        article_content = (
+            "Artificial intelligence is transforming weather forecasting. "
+            "New AI models can predict severe weather events days in advance. "
+            "The revolution in weather prediction uses deep learning architectures. "
+        ) * 10
+        result = validate_content(
+            content=article_content,
+            title="AI Weather Forecasting Revolution",
+            url="https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting",
+        )
+        assert result.passes
+
+    def test_skips_check_when_no_url_provided(self):
+        content = (
+            "Unrelated content about various topics and celebrity news. "
+        ) * 20
+        result = validate_content(
+            content=content,
+            title="Some Article",
+        )
+        assert result.passes
+
+    def test_skips_check_when_url_has_no_meaningful_slug(self):
+        content = (
+            "Unrelated content about various topics and celebrity news. "
+        ) * 20
+        result = validate_content(
+            content=content,
+            title="Some Article",
+            url="https://example.com/",
+        )
+        assert result.passes
+
+    def test_passes_when_at_least_one_slug_keyword_appears_in_content(self):
+        content = (
+            "The revolution in computing continues to advance across multiple sectors. "
+            "Many unrelated topics are also discussed here alongside the main story. "
+        ) * 10
+        result = validate_content(
+            content=content,
+            title="Computing Revolution",
+            url="https://example.com/2024/01/revolution-in-computing",
+        )
+        assert result.passes
+
+    def test_extracts_meaningful_words_from_url_slug(self):
+        content = (
+            "New satellite technology enables faster communication between ground stations. "
+        ) * 15
+        result = validate_content(
+            content=content,
+            title="Satellite Technology",
+            url="https://example.com/news/satellite-technology-faster-communication",
+        )
+        assert result.passes
+
+
+class TestLegalPolicyPageDetection:
+
+    def test_flags_privacy_policy_page(self):
+        privacy_content = (
+            "Privacy Policy. Effective Date: January 1, 2024. "
+            "This privacy policy describes how we collect, use, and share your personal data. "
+            "We collect information you provide directly, such as your name and email address. "
+            "We may also collect data automatically through cookies and similar technologies. "
+            "Your personal information may be shared with third-party service providers. "
+            "You have the right to access, correct, or delete your personal data. "
+            "To opt out of data collection, please contact us at privacy@example.com. "
+            "We use cookies to improve your experience on our website. "
+            "By continuing to use this site, you consent to our use of cookies. "
+        ) * 3
+        result = validate_content(content=privacy_content, title="Privacy Policy")
+        assert not result.passes
+        assert result.failure_reason == "legal_policy_page"
+
+    def test_flags_terms_of_service_page(self):
+        tos_content = (
+            "Terms of Service. Last updated: March 2024. "
+            "By accessing or using our services, you agree to be bound by these terms. "
+            "We reserve the right to modify these terms at any time. "
+            "You must not use our services for any unlawful purpose. "
+            "We may terminate your access if you violate these terms. "
+            "All content on this site is protected by copyright law. "
+            "These terms shall be governed by and construed in accordance with applicable law. "
+            "Any disputes arising from these terms shall be resolved through arbitration. "
+        ) * 3
+        result = validate_content(content=tos_content, title="Terms of Service")
+        assert not result.passes
+        assert result.failure_reason == "legal_policy_page"
+
+    def test_flags_cookie_policy_page(self):
+        cookie_content = (
+            "Cookie Notice. This website uses cookies. "
+            "We use essential cookies to make our site work. "
+            "We also use analytics cookies to understand how you use our site. "
+            "You can manage your cookie preferences at any time. "
+            "Third-party cookies may be set by our advertising partners. "
+            "By clicking accept, you consent to our use of cookies. "
+            "For more information, see our privacy policy. "
+            "You have the right to withdraw your consent at any time. "
+        ) * 3
+        result = validate_content(content=cookie_content, title="Cookie Notice")
+        assert not result.passes
+        assert result.failure_reason == "legal_policy_page"
+
+    def test_passes_article_mentioning_privacy(self):
+        article = (
+            "The European Union has introduced new privacy legislation that will affect "
+            "how technology companies handle user data. The General Data Protection Regulation "
+            "requires companies to obtain explicit consent before collecting personal information. "
+            "Critics argue the law is too restrictive, while supporters say it protects consumers. "
+            "Major tech companies including Google and Meta have updated their privacy policies. "
+            "The regulation has been praised as a model for other jurisdictions around the world. "
+        ) * 4
+        result = validate_content(content=article, title="EU Privacy Law Update")
+        assert result.passes
+
+    def test_passes_article_about_data_protection(self):
+        article = (
+            "Researchers have developed a new approach to protecting personal data in cloud computing. "
+            "The technique uses homomorphic encryption to allow computations on encrypted data. "
+            "This breakthrough could transform how organizations handle sensitive information. "
+            "The team published their findings in the Journal of Computer Science. "
+            "Industry experts say this could revolutionize data security practices globally. "
+        ) * 4
+        result = validate_content(content=article, title="Data Protection Innovation")
+        assert result.passes

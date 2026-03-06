@@ -35,6 +35,42 @@ NAVIGATION_KEYWORDS = {
 NAVIGATION_RATIO_THRESHOLD = 0.35
 LONG_ARTICLE_WORD_FLOOR = 200
 
+_URL_SLUG_STOP_WORDS = frozenset({
+    "the", "and", "for", "with", "from", "that", "this", "are",
+    "was", "has", "have", "been", "will", "can", "how", "what",
+    "why", "who", "its", "not", "but", "all", "new", "more",
+    "www", "com", "org", "net", "html", "htm", "php", "asp",
+    "article", "news", "blog", "post", "page", "index", "future",
+})
+MINIMUM_SLUG_WORD_LENGTH = 4
+MINIMUM_SLUG_KEYWORDS_FOR_CHECK = 2
+
+LEGAL_PAGE_TITLE_PATTERNS = [
+    re.compile(r"privacy\s+policy", re.IGNORECASE),
+    re.compile(r"privacy\s+notice", re.IGNORECASE),
+    re.compile(r"terms\s+of\s+service", re.IGNORECASE),
+    re.compile(r"terms\s+and\s+conditions", re.IGNORECASE),
+    re.compile(r"cookie\s+(policy|notice|consent)", re.IGNORECASE),
+    re.compile(r"legal\s+notice", re.IGNORECASE),
+    re.compile(r"data\s+protection\s+policy", re.IGNORECASE),
+]
+
+LEGAL_CONTENT_KEYWORDS = frozenset({
+    "consent", "cookies", "opt-out", "opt out",
+    "personal data", "personal information",
+    "third-party", "third party",
+    "data collection", "data processing",
+    "your rights", "your data",
+    "we collect", "we use", "we may",
+    "privacy policy", "terms of service",
+    "cookie", "arbitration", "governing law",
+    "you agree", "you consent",
+    "copyright", "terminate", "governed by",
+    "liability", "intellectual property",
+})
+
+LEGAL_KEYWORD_DENSITY_THRESHOLD = 5
+
 
 @dataclass
 class ValidationResult:
@@ -83,10 +119,56 @@ def _detect_navigation_chrome(content: str) -> bool:
     return ratio >= NAVIGATION_RATIO_THRESHOLD
 
 
+def _detect_legal_policy_page(content: str, title: str) -> bool:
+    title_match = any(
+        pattern.search(title) for pattern in LEGAL_PAGE_TITLE_PATTERNS
+    )
+    content_opening_match = any(
+        pattern.search(content[:500]) for pattern in LEGAL_PAGE_TITLE_PATTERNS
+    )
+
+    if not title_match and not content_opening_match:
+        return False
+
+    content_lower = content.lower()
+    keyword_count = sum(
+        1 for keyword in LEGAL_CONTENT_KEYWORDS if keyword in content_lower
+    )
+
+    return keyword_count >= LEGAL_KEYWORD_DENSITY_THRESHOLD
+
+
+def _extract_url_slug_keywords(url: str) -> list[str]:
+    from urllib.parse import urlparse
+
+    path = urlparse(url).path
+    segments = re.split(r"[-_/.]", path)
+    return [
+        word.lower()
+        for word in segments
+        if (
+            len(word) >= MINIMUM_SLUG_WORD_LENGTH
+            and word.lower() not in _URL_SLUG_STOP_WORDS
+            and not word.isdigit()
+        )
+    ]
+
+
+def _detect_sidebar_content(content: str, url: str) -> bool:
+    slug_keywords = _extract_url_slug_keywords(url)
+
+    if len(slug_keywords) < MINIMUM_SLUG_KEYWORDS_FOR_CHECK:
+        return False
+
+    content_lower = content.lower()
+    return not any(keyword in content_lower for keyword in slug_keywords)
+
+
 def validate_content(
     content: str,
     title: str = "",
     min_word_count: int = 100,
+    url: str = "",
 ) -> ValidationResult:
     word_count = len(content.split())
 
@@ -111,6 +193,21 @@ def validate_content(
             passes=False,
             failure_reason="navigation_chrome",
             word_count=word_count,
+        )
+
+    if _detect_legal_policy_page(content, title):
+        return ValidationResult(
+            passes=False,
+            failure_reason="legal_policy_page",
+            word_count=word_count,
+        )
+
+    if url and _detect_sidebar_content(content, url):
+        return ValidationResult(
+            passes=False,
+            failure_reason="sidebar_content",
+            word_count=word_count,
+            error_page_indicators=indicators,
         )
 
     return ValidationResult(

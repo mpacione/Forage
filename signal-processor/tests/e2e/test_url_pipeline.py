@@ -37,6 +37,36 @@ SMOKE_TEST_URLS = [
     ("blog_post", "https://simonwillison.net/2024/Mar/8/gpt-4-barrier/"),
     ("research_paper", "https://arxiv.org/abs/2401.02954"),
     ("tech_news", "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad"),
+    ("a16z", "https://a16z.com/ai-copilot-ai-agent-white-collar-roles"),
+    ("airandspaceforces", "https://airandspaceforces.com/space-force-satellites-servicing-arkisys"),
+    ("arstechnica", "https://arstechnica.com/science/2023/02/kombucha-electronics-sure-why-not"),
+    ("medicalxpress", "https://medicalxpress.com/news/2023-11-immunotherapy-potential-healthy-lifespan-humans.html"),
+    ("mit_news", "https://news.mit.edu/2024/new-ai-method-captures-uncertainty-medical-images-0108"),
+    ("ucr_news", "https://news.ucr.edu/articles/2024/04/15/vaccine-breakthrough-means-no-more-chasing-strains"),
+    ("phys_org", "https://phys.org/news/2024-01-nuclear-fusion-energy-gain-breakthrough.html"),
+    ("qazinform", "https://qazinform.com/news/chinese-scientists-discover-genetic-switch-for-organ-regeneration-in-mammals-5b94e9"),
+    ("sambanova", "https://sambanova.ai/launch2023"),
+    ("ieee_spectrum", "https://spectrum.ieee.org/robotic-beehive-system"),
+    ("techcrunch", "https://techcrunch.com/2025/01/15/openai-launches-operator-an-ai-agent-that-can-do-tasks-for-you/"),
+    ("abc_au", "https://www.abc.net.au/news/2023-04-15/plastic-eating-fungi-discovery-raises-hopes-for-recycling-crisis/102219310"),
+    ("bbc", "https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting"),
+    ("ccpbiothreats", "https://www.ccpbiothreats.com/initiatives/neurostrike-capabilities-and-the-strategic-role-of-infrasound-weapons"),
+    ("israelhayom", "https://www.israelhayom.com/2024/04/20/us-has-deployed-microwave-missiles-that-can-disable-irans-nuclear-facilities"),
+    ("mbtmag", "https://www.mbtmag.com/business-intelligence/news/22863959/study-targets-nuclear-fusion-propulsion-for-interstellar-space-travel"),
+    ("nature", "https://www.nature.com/articles/s41586-023-06600-9"),
+    ("physical_intelligence", "https://www.physicalintelligence.company/blog/pi0"),
+    ("quanta", "https://www.quantamagazine.org/a-new-generation-of-ai-powered-robots-is-taking-over-warehouses-20231219/"),
+    ("reuters", "https://www.reuters.com/technology/spacex-launches-first-batch-direct-cell-satellites-2024-01-02/"),
+    ("roadandtrack", "https://www.roadandtrack.com/reviews/a45752401/toyotas-10000-future-pickup-truck-is-basic-transportation-perfection"),
+    ("sequoia", "https://www.sequoiacap.com/article/llm-stack-perspective"),
+    ("sheffield", "https://www.sheffield.ac.uk/news/field-trials-reveal-crushed-rock-boosts-carbon-removal-and-improves-crop-yields"),
+    ("smithsonian", "https://www.smithsonianmag.com/smart-news/new-high-resolution-image-captures-sun-in-incredible-detail-180983553/"),
+    ("space_station", "https://www.space.com/airbus-unveils-space-station-concept"),
+    ("space_hypersonic", "https://www.space.com/nasa-hypersonic-magnetohydrodynamic-control"),
+    ("technologyreview", "https://www.technologyreview.com/2024/01/08/1086112/whats-next-for-ai-in-2024/"),
+    ("verge_carplay", "https://www.theverge.com/2023/7/10/23790048/porsche-enhanced-carplay-app-climate-controls"),
+    ("vice", "https://www.vice.com/en/article/how-to-make-your-own-medicine-four-thieves-vinegar-collective"),
+    ("wired", "https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/"),
 ]
 
 
@@ -138,6 +168,9 @@ def _generate_card_html(
         "MATERIAL": "type-MATERIAL",
         "CONCEPT": "type-CONCEPT",
         "EVENT": "type-EVENT",
+        "PUBLICATION": "type-PUBLICATION",
+        "ORGANISM": "type-ORGANISM",
+        "DISEASE": "type-DISEASE",
     }
     entity_type_labels = {
         "ORGANIZATION": "ORG",
@@ -148,6 +181,9 @@ def _generate_card_html(
         "MATERIAL": "MAT",
         "CONCEPT": "CONCEPT",
         "EVENT": "EVENT",
+        "PUBLICATION": "PUB",
+        "ORGANISM": "ORG",
+        "DISEASE": "DISEASE",
     }
 
     entities_html = "\n".join(
@@ -216,6 +252,9 @@ def _generate_card_html(
   .type-MATERIAL {{ background: #2a2a1a; color: #8b949e; }}
   .type-CONCEPT {{ background: #1a2a2a; color: #79c0ff; }}
   .type-EVENT {{ background: #2a1a2a; color: #d2a8ff; }}
+  .type-PUBLICATION {{ background: #1a2a2a; color: #56d4dd; }}
+  .type-ORGANISM {{ background: #1a2a1a; color: #56dd6a; }}
+  .type-DISEASE {{ background: #3a1a1a; color: #dd5656; }}
   .relationships-section {{ padding: 1rem 1.5rem 1.25rem; border-top: 1px solid #30363d; }}
   .rel-list {{ margin-top: 0.5rem; }}
   .rel-row {{ display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; padding: 0.35rem 0; color: #c9d1d9; }}

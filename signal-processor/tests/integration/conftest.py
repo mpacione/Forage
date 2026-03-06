@@ -158,7 +158,17 @@ def llm_client() -> StagedLLMClient:
 @pytest.fixture
 def content_fetcher() -> FakeContentFetcher:
     return FakeContentFetcher(
-        markdown="Acme Corp announced WidgetX today. The product is revolutionary.",
+        markdown=(
+            "Acme Corp announced WidgetX today. The product is revolutionary "
+            "and will transform the industry. Engineers have been working on "
+            "this innovative solution for over two years. Early adopters report "
+            "significant improvements in productivity and efficiency. The launch "
+            "event attracted hundreds of attendees from around the world. Industry "
+            "analysts predict strong demand throughout the coming quarters. Acme "
+            "Corp plans to expand WidgetX availability to additional markets by "
+            "the end of the fiscal year. Competitors are expected to respond with "
+            "their own offerings in the near future."
+        ),
         hero_image_url="https://example.com/hero.jpg",
         author="Jane Reporter",
     )

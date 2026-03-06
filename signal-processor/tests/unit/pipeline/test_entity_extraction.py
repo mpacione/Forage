@@ -5,11 +5,13 @@ import math
 import pytest
 
 from src.models.entity import Entity
-from src.models.signal import ProcessingStatus
+from src.models.signal import ProcessingStatus, SignalCard
 from src.pipeline.entities.service import (
     ENTITY_TYPES,
+    MINIMUM_SIGNAL_STRENGTH,
     EntityExtractionService,
     ExtractedEntity,
+    LowStrengthSignalError,
     cap_entities,
     correct_org_product_types,
     filter_author_entities,
@@ -224,6 +226,194 @@ class TestEntityExtractionSuccess:
         assert len(signal.entity_ids) == 3
         for entity_id in signal.entity_ids:
             assert entity_id in entity_repo._entities
+
+
+class TestLowStrengthSignalTermination:
+    async def test_raises_when_signal_strength_is_zero(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Not Found",
+                source_domain="example.com",
+                source_url="https://example.com/404",
+                signal_strength=0.0,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(LowStrengthSignalError):
+            await service.process(signal)
+
+        assert len(extractor.calls) == 0
+
+    async def test_raises_when_signal_strength_below_minimum(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Weak Signal",
+                source_domain="example.com",
+                source_url="https://example.com/weak",
+                signal_strength=0.2,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(LowStrengthSignalError):
+            await service.process(signal)
+
+        assert len(extractor.calls) == 0
+
+    async def test_error_message_includes_url_and_strength(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "url": "https://example.com/404",
+            "card": SignalCard(
+                title="Not Found",
+                source_domain="example.com",
+                source_url="https://example.com/404",
+                signal_strength=0.0,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(LowStrengthSignalError, match="example.com/404"):
+            await service.process(signal)
+
+    async def test_proceeds_when_signal_strength_at_minimum(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Borderline Article",
+                source_domain="example.com",
+                source_url="https://example.com/article",
+                signal_strength=MINIMUM_SIGNAL_STRENGTH,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(extractor.calls) == 1
+
+    async def test_skips_extraction_when_signal_strength_is_none(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Not Found",
+                source_domain="example.com",
+                source_url="https://example.com/404",
+                signal_strength=None,
+            ),
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(extractor.calls) == 0
+        assert signal.entity_ids == []
+
+    async def test_proceeds_with_extraction_when_signal_strength_is_positive(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Real Article",
+                source_domain="example.com",
+                source_url="https://example.com/article",
+                signal_strength=0.7,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(extractor.calls) == 1
+
+    async def test_proceeds_with_extraction_when_card_is_none(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(extractor.calls) == 1
 
 
 class TestEntityResolution:

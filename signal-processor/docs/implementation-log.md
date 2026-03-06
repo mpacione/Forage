@@ -973,6 +973,27 @@ Several cards that "succeeded" are really just structured 404 pages — the LLM 
 
 This analysis should drive the next round of work — focusing on extraction reliability before any new downstream features.
 
+#### Implemented fixes (from E2E signal card analysis)
+
+1. **Low-strength signal termination** — Signals with `signal_strength < 0.3` now raise `LowStrengthSignalError` during entity extraction instead of continuing through the pipeline. The dispatcher catches this, marks the signal FAILED, stores `failure_stage` + `failure_message`, and creates a DLQ entry. Previously, 0.0-strength signals (404 pages) would skip entity extraction but still run implications enrichment, producing hallucinated implications from empty context.
+
+2. **Legal/policy page detection** — Content validator now detects privacy policies, terms of service, and cookie consent pages via title/opening pattern matching combined with legal keyword density (>=5 keywords). This catches cases like Wired.com where BrightData returned a privacy policy page instead of the article content, causing the structuring LLM to assign a low but non-zero strength (0.3) and producing garbage entities (19 US states).
+
+3. **Self-referential relationship filter** — Graph linking skips relationships where `source_id == target_id` (e.g., MIT -> FOUNDED -> MIT).
+
+4. **Sidebar content detection** — Content validator checks URL slug keywords against extracted content. Zero overlap indicates sidebar/boilerplate content rather than the target article.
+
+5. **Wayback Machine middle-tier** — Extraction pipeline order changed to Trafilatura -> Jina -> Wayback -> BrightData -> Wayback (final fallback), saving BrightData costs when Wayback has archived content.
+
+#### Future: Failed signal recovery
+
+Low-strength and failed signals now accumulate in the DLQ with full context (`url`, `failure_stage`, `failure_message`). Future recovery approaches to consider:
+
+- **Async retry with alternative sources** — A DLQ sweep worker could search for alternate URLs covering the same topic (e.g., via search API) and re-submit them as new signals
+- **Source URL mutation** — For paywalled/bot-blocked URLs, try URL transformations (AMP versions, Google Cache URLs, Wayback with different timestamps)
+- **Content recovery pipeline** — Separate worker that processes DLQ entries with more aggressive extraction (headless browser with longer wait times, JavaScript rendering, cookie acceptance)
+- **Manual triage UI** — Surface DLQ entries in the frontend for manual URL replacement or dismissal
+
 ---
 
 #### 8. Community Detection
