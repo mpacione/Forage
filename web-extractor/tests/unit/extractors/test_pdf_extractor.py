@@ -204,7 +204,7 @@ class TestPDFExtractor:
             content="Short PDF content",
             page_count=2
         )
-        assert 0.5 <= short_confidence <= 0.8
+        assert 0.5 <= short_confidence <= 0.95
         
         # Very short content should get lower confidence
         minimal_confidence = extractor._calculate_confidence(

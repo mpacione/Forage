@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     brightdata_api_url: str = Field(default="https://api.brightdata.com")
     brightdata_timeout: float = Field(default=8.0, ge=3.0, le=60.0)  # BrightData API timeout
 
+    # Jina Reader API
+    jina_api_key: Optional[str] = Field(default=None)
+    jina_reader_base_url: str = Field(default="https://r.jina.ai/")
+    jina_timeout: float = Field(default=30.0, ge=5.0, le=120.0)
+
     # Bright Data controls
     force_brightdata: bool = Field(default=False, description="Force BrightData usage regardless of quality/detection")
     brightdata_escalate_on_blocked_or_timeout: bool = Field(
@@ -43,17 +48,6 @@ class Settings(BaseSettings):
     # Run up to N primary extractors in parallel before falling back to sequential
     # Guardrails: keep small (1–3). 1 disables parallelism.
     primary_extractors_parallel_first_n: int = Field(default=1, ge=1, le=3)
-
-    # Quality control - LEGACY (use quality_system for new code)
-    quality_threshold: float = Field(default=0.70, ge=0.0, le=1.0, deprecated=True)
-    min_word_count: int = Field(default=50, deprecated=True)
-
-    # Centralized quality system (NEW - preferred way)
-    @property
-    def quality_system(self):
-        """Get centralized quality configuration system."""
-        from src.utils.quality_thresholds import QualityThresholds
-        return QualityThresholds()
 
     # Cost optimization
     daily_budget: float = Field(default=10.0)  # $10/day for premium extractions

@@ -8,7 +8,6 @@ from urllib.parse import urlparse, parse_qs
 from youtube_transcript_api import YouTubeTranscriptApi, NoTranscriptFound
 
 from src.config import Settings
-from src.extractors.base import BaseExtractor
 from src.models import (
     ExtractionMethod,
     ExtractionResult,
@@ -17,18 +16,12 @@ from src.models import (
 )
 from src.logging import get_logger
 from src.utils.retry import retry_with_backoff, RetryStrategy
-from src.utils.quality_thresholds import StandardizedQualityCalculator, ExtractorProfile
 
 logger = get_logger(__name__)
 
 
-class YouTubeTranscriptExtractor(BaseExtractor):
+class YouTubeTranscriptExtractor:
     """Extractor for YouTube video transcripts and captions."""
-    
-    def __init__(self):
-        """Initialize YouTube transcript extractor with centralized quality calculator."""
-        super().__init__()
-        self.quality_calc = StandardizedQualityCalculator()
     
     @property
     def extraction_method(self) -> ExtractionMethod:
@@ -281,10 +274,7 @@ class YouTubeTranscriptExtractor(BaseExtractor):
         if word_count == 0:
             return 0.1
         
-        # Use specialized profile for YouTube transcripts
-        base_confidence = self.quality_calc.calculate_base_confidence(
-            word_count, ExtractorProfile.SPECIALIZED
-        )
+        base_confidence = min(0.85, 0.3 + word_count * 0.006)
         
         # YouTube-specific bonuses (preserve existing logic)
         transcript_bonus = 0.0

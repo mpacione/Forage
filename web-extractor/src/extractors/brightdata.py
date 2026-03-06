@@ -7,7 +7,6 @@ from typing import Dict, Any
 import httpx
 
 from src.config import Settings
-from src.extractors.base import BaseExtractor
 from src.models import (
     ExtractionMethod,
     ExtractionResult,
@@ -16,18 +15,12 @@ from src.models import (
 )
 from src.logging import get_logger
 from src.utils.retry import retry_with_backoff, RetryStrategy
-from src.utils.quality_thresholds import StandardizedQualityCalculator, ExtractorProfile
 
 logger = get_logger(__name__)
 
 
-class BrightDataExtractor(BaseExtractor):
+class BrightDataExtractor:
     """Extractor using Bright Data's scrape_as_markdown endpoint."""
-    
-    def __init__(self):
-        """Initialize BrightData extractor with centralized quality calculator."""
-        super().__init__()
-        self.quality_calc = StandardizedQualityCalculator()
     
     @property
     def extraction_method(self) -> ExtractionMethod:
@@ -247,31 +240,27 @@ class BrightDataExtractor(BaseExtractor):
         return '\n'.join(content_parts).strip()
 
     def _calculate_confidence(self, word_count: int, content: str) -> float:
-        """Calculate extraction confidence using standardized system + BrightData bonuses.
-        
+        """Calculate extraction confidence based on word count and content structure.
+
         Args:
             word_count: Number of words extracted
             content: Raw extracted content
-            
+
         Returns:
             Confidence score between 0.0 and 1.0
         """
         if word_count == 0 or not content.strip():
-            return 0.1  # Very low confidence for empty content
-        
-        # Use standardized high-precision profile for BrightData
-        base_confidence = self.quality_calc.calculate_base_confidence(
-            word_count, ExtractorProfile.HIGH_PRECISION
-        )
-        
-        # BrightData-specific structure bonuses (preserve existing logic)
+            return 0.1
+
+        base_confidence = min(0.85, 0.3 + word_count * 0.006)
+
         structure_bonus = 0.0
-        if "#" in content:  # Markdown headings
+        if "#" in content:
             structure_bonus += 0.05
-        if any(marker in content for marker in ["- ", "* ", "1. "]):  # Lists
+        if any(marker in content for marker in ["- ", "* ", "1. "]):
             structure_bonus += 0.03
-        if len(content.split("\n\n")) > 1:  # Multiple paragraphs
+        if len(content.split("\n\n")) > 1:
             structure_bonus += 0.02
-        
+
         confidence = min(1.0, base_confidence + structure_bonus)
         return round(confidence, 2)

@@ -167,3 +167,24 @@ MAX_RETRIES=3
                 settings = Settings()
                 assert settings.show_progress == expected_bool
                 assert settings.verbose == expected_bool
+
+
+class TestJinaReaderConfig:
+    """Test Jina Reader configuration settings."""
+
+    def test_jina_api_key_defaults_to_none(self):
+        settings = Settings()
+        assert settings.jina_api_key is None
+
+    def test_jina_api_key_reads_from_env(self):
+        with patch.dict(os.environ, {"JINA_API_KEY": "jina_test_key_abc"}):
+            settings = Settings()
+        assert settings.jina_api_key == "jina_test_key_abc"
+
+    def test_jina_reader_base_url_has_default(self):
+        settings = Settings()
+        assert settings.jina_reader_base_url == "https://r.jina.ai/"
+
+    def test_jina_timeout_has_default(self):
+        settings = Settings()
+        assert settings.jina_timeout == 30.0

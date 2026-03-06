@@ -29,15 +29,15 @@ class TestMakeContentMetadata:
         metadata = make_content_metadata(
             url="https://custom.example.com/page",
             word_count=999,
-            extraction_method=ExtractionMethod.GOOSE3,
+            extraction_method=ExtractionMethod.JINA_READER,
         )
         assert str(metadata.url) == "https://custom.example.com/page"
         assert metadata.word_count == 999
-        assert metadata.extraction_method == ExtractionMethod.GOOSE3
+        assert metadata.extraction_method == ExtractionMethod.JINA_READER
 
     def test_methods_tried_defaults_to_list_with_extraction_method(self, make_content_metadata):
-        metadata = make_content_metadata(extraction_method=ExtractionMethod.READABILITY)
-        assert ExtractionMethod.READABILITY in metadata.methods_tried
+        metadata = make_content_metadata(extraction_method=ExtractionMethod.BRIGHTDATA_MARKDOWN)
+        assert ExtractionMethod.BRIGHTDATA_MARKDOWN in metadata.methods_tried
 
 
 class TestMakeExtractionResult:

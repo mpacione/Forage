@@ -351,17 +351,6 @@ async def extract_content(url: str, settings: Settings, dry_run: bool = False, t
             console.print(f"[red]✗[/red] {error_msg}")
             return _create_error_result(url, error_msg, int(extraction_timeout * 1000))
 
-        # Apply quality validation to prevent silent failures
-        if extraction_result and metadata['extraction_successful']:
-            from src.models import validate_extraction_quality
-            content_type = metadata.get('content_type', 'general_web')
-            extraction_result = validate_extraction_quality(extraction_result, str(content_type))
-
-            # Update metadata if validation failed the result
-            if extraction_result.status == ExtractionStatus.FAILED:
-                metadata['extraction_successful'] = False
-                metadata['error'] = extraction_result.errors[0] if extraction_result.errors else "Quality validation failed"
-
         # Display results with smart summary
         if metadata['extraction_successful'] and extraction_result:
             summary = service.get_summary(metadata)

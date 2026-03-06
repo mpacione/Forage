@@ -1,4 +1,4 @@
-"""Tests for ExtractionService CLI adapter."""
+"""Tests for ExtractionService public API."""
 
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -14,7 +14,7 @@ from src.config import Settings
 
 
 class TestExtractionService:
-    """ExtractionService should wrap SmartExtractionHandler with a clean interface."""
+    """ExtractionService should wrap the V2 pipeline with a clean interface."""
 
     def test_can_instantiate(self):
         from src.extraction_service import ExtractionService
@@ -35,8 +35,8 @@ class TestExtractionService:
 
         service = ExtractionService()
         with patch.object(
-            service._handler,
-            "extract_with_smart_fallback",
+            service._pipeline,
+            "extract",
             new_callable=AsyncMock,
             return_value=(expected_result, mock_metadata),
         ):
@@ -57,8 +57,8 @@ class TestExtractionService:
 
         service = ExtractionService()
         with patch.object(
-            service._handler,
-            "extract_with_smart_fallback",
+            service._pipeline,
+            "extract",
             new_callable=AsyncMock,
             return_value=(None, mock_metadata),
         ):
@@ -66,16 +66,38 @@ class TestExtractionService:
 
         assert result is None
 
-    def test_get_summary_returns_formatted_string(self):
+    @pytest.mark.asyncio
+    async def test_extract_with_metadata_returns_tuple(self, make_extraction_result):
+        from src.extraction_service import ExtractionService
+
+        expected_result = make_extraction_result(content="Article content")
+        mock_metadata = {
+            "final_method": "jina_reader",
+            "methods_tried": ["trafilatura", "jina_reader"],
+        }
+
+        service = ExtractionService()
+        with patch.object(
+            service._pipeline,
+            "extract",
+            new_callable=AsyncMock,
+            return_value=(expected_result, mock_metadata),
+        ):
+            result, metadata = await service.extract_with_metadata(
+                "https://example.com", Settings()
+            )
+
+        assert result is not None
+        assert metadata["final_method"] == "jina_reader"
+
+    def test_get_summary_returns_success_message(self):
         from src.extraction_service import ExtractionService
 
         service = ExtractionService()
         metadata = {
             "url": "https://example.com",
-            "extraction_successful": True,
             "final_method": "trafilatura",
-            "brightdata_used": False,
-            "quality_analysis": {"word_count": 500},
+            "methods_tried": ["trafilatura"],
         }
 
         summary = service.get_summary(metadata)
@@ -88,7 +110,8 @@ class TestExtractionService:
         service = ExtractionService()
         metadata = {
             "url": "https://example.com",
-            "extraction_successful": False,
+            "final_method": None,
+            "methods_tried": ["trafilatura", "jina_reader"],
         }
 
         summary = service.get_summary(metadata)
@@ -100,18 +123,3 @@ class TestExtractionService:
         service = ExtractionService()
         stats = service.get_stats()
         assert isinstance(stats, dict)
-
-    def test_get_stats_contains_message_when_no_extractions(self):
-        from src.extraction_service import ExtractionService
-
-        service = ExtractionService()
-        stats = service.get_stats()
-        assert "message" in stats or "total_extractions" in stats
-
-    def test_no_global_singleton_in_handler_module(self):
-        """The smart_handler global singleton should not exist."""
-        import src.utils.smart_extraction_handler as handler_module
-
-        assert not hasattr(handler_module, "smart_handler"), (
-            "Global smart_handler singleton still exists in smart_extraction_handler module"
-        )

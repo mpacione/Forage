@@ -18,8 +18,12 @@ class TestExtractionMethod:
         """Should have all extraction methods defined."""
         assert ExtractionMethod.BRIGHTDATA_MARKDOWN == "brightdata_markdown"
         assert ExtractionMethod.BRIGHTDATA_HTML == "brightdata_html"
-        assert ExtractionMethod.READABILITY == "readability"
         assert ExtractionMethod.TRAFILATURA == "trafilatura"
+        assert ExtractionMethod.YOUTUBE_TRANSCRIPT == "youtube_transcript"
+        assert ExtractionMethod.PDF_EXTRACTION == "pdf_extraction"
+
+    def test_jina_reader_extraction_method_exists(self):
+        assert ExtractionMethod.JINA_READER == "jina_reader"
 
 
 class TestExtractionStatus:

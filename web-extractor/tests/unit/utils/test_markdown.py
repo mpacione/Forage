@@ -89,8 +89,8 @@ class TestMarkdownGenerator:
         metadata = ContentMetadata(
             url="https://example.com/test",
             scraped_at=datetime(2024, 1, 15, 10, 30, 45),
-            extraction_method=ExtractionMethod.READABILITY,
-            methods_tried=[ExtractionMethod.BRIGHTDATA_MARKDOWN, ExtractionMethod.READABILITY],
+            extraction_method=ExtractionMethod.TRAFILATURA,
+            methods_tried=[ExtractionMethod.BRIGHTDATA_MARKDOWN, ExtractionMethod.TRAFILATURA],
             word_count=100,
             character_count=500,
             extraction_confidence=0.75,
@@ -120,7 +120,7 @@ class TestMarkdownGenerator:
         frontmatter_content = markdown[4:frontmatter_end]
         parsed = yaml.safe_load(frontmatter_content)
         assert parsed["url"] == "https://example.com/test"
-        assert parsed["extraction_method"] == "readability"
+        assert parsed["extraction_method"] == "trafilatura"
     
     def test_generate_with_warnings_and_errors(self):
         """Should include warnings and errors in frontmatter."""
@@ -130,7 +130,7 @@ class TestMarkdownGenerator:
             extraction_method=ExtractionMethod.TRAFILATURA,
             methods_tried=[
                 ExtractionMethod.BRIGHTDATA_MARKDOWN,
-                ExtractionMethod.READABILITY,
+                ExtractionMethod.JINA_READER,
                 ExtractionMethod.TRAFILATURA,
             ],
             word_count=50,

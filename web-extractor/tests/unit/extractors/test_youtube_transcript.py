@@ -221,7 +221,7 @@ class TestYouTubeTranscriptExtractor:
             is_manual=False,
             transcript_length=50
         )
-        assert 0.6 <= auto_confidence <= 0.85
+        assert 0.6 <= auto_confidence <= 0.95
         
         # Short transcript should get lower confidence
         short_confidence = extractor._calculate_confidence(

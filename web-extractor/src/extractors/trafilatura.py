@@ -8,7 +8,6 @@ import trafilatura
 from trafilatura.settings import use_config
 
 from src.config import Settings
-from src.extractors.base import BaseExtractor
 from src.models import (
     ExtractionMethod,
     ExtractionResult,
@@ -17,18 +16,15 @@ from src.models import (
 )
 from src.logging import get_logger
 from src.utils.retry import retry_with_backoff, RetryStrategy
-from src.utils.quality_thresholds import StandardizedQualityCalculator, ExtractorProfile
 
 logger = get_logger(__name__)
 
 
-class TrafilaturaExtractor(BaseExtractor):
+class TrafilaturaExtractor:
     """Extractor using Trafilatura library."""
-    
+
     def __init__(self):
         """Initialize with optimized configuration."""
-        super().__init__()
-        self.quality_calc = StandardizedQualityCalculator()
         # Configure Trafilatura for better extraction
         self.config = use_config()
         self.config.set("DEFAULT", "EXTRACTION_TIMEOUT", "0")
@@ -191,44 +187,37 @@ class TrafilaturaExtractor(BaseExtractor):
         return len(text.split())
     
     def _calculate_confidence(self, word_count: int, content: str, raw_extracted: str) -> float:
-        """Calculate confidence using standardized system + content quality indicators.
-        
+        """Calculate confidence based on word count and content quality indicators.
+
         Args:
             word_count: Number of words extracted
             content: Formatted content
             raw_extracted: Raw extracted text from Trafilatura
-            
+
         Returns:
             Confidence score between 0.0 and 1.0
         """
         if word_count == 0 or not content.strip():
             return 0.1
-        
-        # Use high-recall profile for Trafilatura (gets more content, may be noisier)
-        base_confidence = self.quality_calc.calculate_base_confidence(
-            word_count, ExtractorProfile.HIGH_RECALL
-        )
-        
-        # Content quality bonuses (preserve existing logic)
+
+        base_confidence = min(0.85, 0.3 + word_count * 0.006)
+
         quality_bonus = 0.0
-        
-        # Check for sentence structure
+
         sentence_count = content.count('.') + content.count('!') + content.count('?')
         if sentence_count > 0:
             avg_words_per_sentence = word_count / sentence_count
-            if 10 <= avg_words_per_sentence <= 30:  # Good sentence length
+            if 10 <= avg_words_per_sentence <= 30:
                 quality_bonus += 0.05
-        
-        # Check for paragraph structure
+
         paragraph_count = len([p for p in content.split('\n\n') if p.strip()])
         if paragraph_count > 1:
             quality_bonus += 0.03
-        
-        # Check content extraction ratio (avoid overly compressed content)
+
         if len(raw_extracted) > 0:
             compression_ratio = len(content) / len(raw_extracted)
-            if 0.3 <= compression_ratio <= 0.8:  # Good compression ratio
+            if 0.3 <= compression_ratio <= 0.8:
                 quality_bonus += 0.02
-        
+
         confidence = min(1.0, max(0.1, base_confidence + quality_bonus))
         return round(confidence, 2)

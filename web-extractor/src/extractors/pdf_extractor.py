@@ -10,7 +10,6 @@ import fitz  # PyMuPDF
 import httpx
 
 from src.config import Settings
-from src.extractors.base import BaseExtractor
 from src.models import (
     ExtractionMethod,
     ExtractionResult,
@@ -19,18 +18,12 @@ from src.models import (
 )
 from src.logging import get_logger
 from src.utils.retry import retry_with_backoff, RetryStrategy
-from src.utils.quality_thresholds import StandardizedQualityCalculator, ExtractorProfile
 
 logger = get_logger(__name__)
 
 
-class PDFExtractor(BaseExtractor):
+class PDFExtractor:
     """Extractor for PDF documents using PyMuPDF."""
-    
-    def __init__(self):
-        """Initialize PDF extractor with centralized quality calculator."""
-        super().__init__()
-        self.quality_calc = StandardizedQualityCalculator()
     
     @property
     def extraction_method(self) -> ExtractionMethod:
@@ -275,10 +268,7 @@ class PDFExtractor(BaseExtractor):
         if word_count == 0 or not content.strip():
             return 0.1
         
-        # Use specialized profile for PDF documents
-        base_confidence = self.quality_calc.calculate_base_confidence(
-            word_count, ExtractorProfile.SPECIALIZED
-        )
+        base_confidence = min(0.85, 0.3 + word_count * 0.006)
         
         # PDF-specific bonuses (preserve existing logic)
         document_bonus = 0.0
