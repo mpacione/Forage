@@ -15,6 +15,9 @@ SCHEMA_STATEMENTS = [
     "CREATE INDEX signal_extracted_at IF NOT EXISTS FOR (s:Signal) ON (s.extracted_at)",
     "CREATE INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON (e.name)",
     "CREATE VECTOR INDEX entity_embedding IF NOT EXISTS FOR (e:Entity) ON (e.embedding) OPTIONS {indexConfig: {`vector.dimensions`: 1536, `vector.similarity_function`: 'cosine'}}",
+    "CREATE CONSTRAINT community_id IF NOT EXISTS FOR (c:Community) REQUIRE c.id IS UNIQUE",
+    "CREATE INDEX community_level IF NOT EXISTS FOR (c:Community) ON (c.level)",
+    "CREATE INDEX entity_community_id IF NOT EXISTS FOR (e:Entity) ON (e.community_id)",
 ]
 
 

@@ -134,6 +134,46 @@ curl -s -X POST http://localhost:8000/signals \
 curl -s http://localhost:8000/signals/{signal_id} | jq
 ```
 
+## Batch jobs
+
+### Community detection
+
+Groups densely connected entities into thematic communities using the Neo4j GDS Leiden algorithm. Runs as a periodic batch job (not a pipeline stage).
+
+```bash
+# Dry run — prints summary without writing to Neo4j
+uv run python -m scripts.detect_communities
+
+# Persist communities to Neo4j
+uv run python -m scripts.detect_communities --persist
+
+# Tweak parameters
+uv run python -m scripts.detect_communities --resolution 2.0 --min-community-size 5 --persist
+
+# Export to CSV
+uv run python -m scripts.detect_communities --output communities.csv
+```
+
+**What it does:**
+1. Projects all Entity nodes and RELATES_TO edges into a GDS in-memory graph (undirected, weighted by `strength`)
+2. Runs Leiden clustering to assign entities to communities
+3. Builds Community nodes with member entity lists and auto-generated names
+4. Writes `community_id` back to Entity nodes
+5. Derives signal-community memberships (which signals touch which communities)
+
+**Parameters:**
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--resolution` | `1.5` | Higher = more, smaller communities. Use 1.0-1.5 for <1K entities, 1.5-2.0 for 10K+ |
+| `--max-levels` | `3` | Leiden hierarchy depth. Produces multi-level communities at scale |
+| `--min-community-size` | `3` | Minimum entities per community. Filters noise-level clusters |
+| `--persist` | off | Write results to Neo4j (default is dry run) |
+| `--output` | none | CSV output path |
+| `--quiet` | off | Suppress console output |
+
+**Requires:** Neo4j with GDS plugin (`neo4j:5.26.20-community` with `graph-data-science` in `NEO4J_PLUGINS`).
+
 ## Project structure
 
 ```
@@ -143,13 +183,16 @@ signal-processor/
 │   │   ├── app.py        # App factory
 │   │   ├── routes/       # Endpoint handlers
 │   │   └── schemas/      # Request/response models
+│   ├── batch/            # Periodic batch jobs (not pipeline stages)
+│   │   ├── community_detection.py  # Pure functions: Leiden → Community objects
+│   │   └── gds_community_service.py  # Neo4j GDS Cypher wrappers
 │   ├── config/           # Pydantic settings (env-driven)
 │   ├── llm/              # LLM client + extractors
 │   │   ├── client.py     # LiteLLM wrapper
 │   │   ├── entity_extractor.py
 │   │   ├── relationship_extractor.py
 │   │   └── json_utils.py # Robust JSON parsing from LLM output
-│   ├── models/           # Domain models (Signal, Entity, SignalCard, etc.)
+│   ├── models/           # Domain models (Signal, Entity, SignalCard, Community, etc.)
 │   ├── fetcher/          # URL content fetching (web-extractor adapter)
 │   ├── pipeline/         # Processing stage services
 │   │   ├── content_fetching/
@@ -158,12 +201,14 @@ signal-processor/
 │   │   ├── graph/        # Relationship extraction, critic, direction validation
 │   │   └── implications/
 │   ├── repositories/     # Data access layer
-│   │   ├── protocols.py  # Repository interfaces
+│   │   ├── protocols.py  # Repository interfaces (incl. CommunityRepository)
 │   │   └── neo4j/        # Neo4j implementations
 │   └── worker/           # Async polling worker + dispatcher
+├── scripts/
+│   └── detect_communities.py  # CLI for community detection batch job
 ├── tests/
 │   ├── unit/             # Fast tests with in-memory fakes
-│   ├── integration/      # Tests against real Neo4j (testcontainers)
+│   ├── integration/      # Tests against real Neo4j + GDS
 │   └── e2e/              # Full pipeline tests (Neo4j + LLM keys required)
 ├── prompts/              # LLM prompt templates per stage
 ├── Dockerfile            # Multi-stage: api + worker targets
@@ -213,6 +258,9 @@ All settings are driven by environment variables with sensible defaults.
 | `WORKER_DLQ_SWEEP_INTERVAL_SECONDS` | `300.0` | How often the worker checks the DLQ for retryable entries |
 | `WORKER_MAX_CONCURRENT_SIGNALS` | `1` | Max signals processed concurrently by the worker |
 | `PIPELINE_ENTITY_SIMILARITY_THRESHOLD` | `0.85` | Cosine similarity threshold for embedding-based entity deduplication |
+| `PIPELINE_LEIDEN_RESOLUTION` | `1.5` | Leiden resolution (higher = more communities) |
+| `PIPELINE_LEIDEN_MAX_LEVELS` | `3` | Leiden hierarchy depth |
+| `PIPELINE_MIN_COMMUNITY_SIZE` | `3` | Minimum entities per community |
 | `BRIGHTDATA_API_KEY` | | Bright Data API key for paid extraction fallback (optional) |
 
 ## Data model
@@ -255,8 +303,9 @@ Terminal states: `IMPLICATIONS_ENRICHED`, `FAILED`, `DEDUPLICATED`. Failed signa
 
 A completed signal carries:
 - **SignalCard**: title, description, topics, sentiment, signal strength, maturity, implications, hero image, author, content type
-- **Entities**: named entities (people, orgs, tech, locations, etc.) stored as graph nodes
+- **Entities**: named entities (people, orgs, tech, locations, etc.) stored as graph nodes, each with a `community_id` after community detection
 - **Relationships**: typed edges between entities (~37 canonical types including CREATED, USES, COMPETES_WITH, PORTFOLIO_OF, etc.) with confidence scores and signal provenance
+- **Communities**: thematic clusters of densely connected entities, created by batch community detection (Leiden algorithm). Each community has member entities, member signals, and a hierarchy level
 
 ## Design decisions
 

@@ -6,6 +6,7 @@ import pytest
 from neo4j import AsyncDriver, AsyncGraphDatabase
 
 from src.models.signal import ProcessingStatus, Signal
+from src.repositories.neo4j.community_repo import Neo4jCommunityRepository
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
@@ -143,6 +144,11 @@ def entity_repo(neo4j_driver: AsyncDriver) -> Neo4jEntityRepository:
 @pytest.fixture
 def relationship_repo(neo4j_driver: AsyncDriver) -> Neo4jRelationshipRepository:
     return Neo4jRelationshipRepository(neo4j_driver)
+
+
+@pytest.fixture
+def community_repo(neo4j_driver: AsyncDriver) -> Neo4jCommunityRepository:
+    return Neo4jCommunityRepository(neo4j_driver)
 
 
 @pytest.fixture

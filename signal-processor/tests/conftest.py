@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from src.models.community import Community
 from src.models.dead_letter import DeadLetterEntry, ErrorType
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus, Signal, SignalCard
@@ -53,6 +54,51 @@ def make_dead_letter_entry(overrides: dict | None = None) -> DeadLetterEntry:
     if overrides:
         defaults.update(overrides)
     return DeadLetterEntry(**defaults)
+
+
+def make_community(overrides: dict | None = None) -> Community:
+    defaults: dict = {
+        "name": "Test Community",
+        "level": 0,
+    }
+    if overrides:
+        defaults.update(overrides)
+    return Community(**defaults)
+
+
+class InMemoryCommunityRepository:
+    def __init__(self) -> None:
+        self._communities: dict[str, Community] = {}
+
+    async def create(self, community: Community) -> str:
+        community_id = community.id or str(uuid4())
+        community.id = community_id
+        self._communities[community_id] = community
+        return community_id
+
+    async def get_by_id(self, community_id: str) -> Community | None:
+        return self._communities.get(community_id)
+
+    async def get_all_by_level(self, level: int) -> list[Community]:
+        return [
+            c for c in self._communities.values() if c.level == level
+        ]
+
+    async def delete_all(self) -> int:
+        count = len(self._communities)
+        self._communities.clear()
+        return count
+
+    async def upsert_batch(
+        self, communities: list[Community]
+    ) -> list[str]:
+        ids = []
+        for community in communities:
+            community_id = community.id or str(uuid4())
+            community.id = community_id
+            self._communities[community_id] = community
+            ids.append(community_id)
+        return ids
 
 
 class InMemorySignalRepository:

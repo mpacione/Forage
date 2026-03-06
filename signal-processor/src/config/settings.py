@@ -44,6 +44,9 @@ class PipelineSettings(BaseSettings):
     edge_pruning_signal_count_high: int = 10000
     max_cluster_size: int = 10
     entity_similarity_threshold: float = 0.85
+    leiden_resolution: float = 1.5
+    leiden_max_levels: int = 3
+    min_community_size: int = 3
 
     model_config = {"env_prefix": "PIPELINE_"}
 

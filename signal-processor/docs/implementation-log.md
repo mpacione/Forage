@@ -1035,7 +1035,46 @@ Vector index implemented in Tier 5 Phase 2. Full-text search deferred.
 - [x] Vector index on Entity.embedding (HNSW cosine, 1536 dims)
 - [ ] Full-text index on Signal title/description/implications
 
-#### 12. Monitoring & Observability
+#### 12. Community Detection via Neo4j GDS Leiden ✅
+
+Batch job that groups densely connected entities into thematic communities using the Leiden algorithm from Neo4j Graph Data Science.
+
+**Files created:**
+- `src/batch/community_detection.py` — Pure functions: `LeidenAssignment`, `CommunityDetectionResult`, `CommunityDetectionSummary` dataclasses + `build_communities_from_leiden_results`, `build_entity_to_community_map`, `derive_signal_community_memberships`, `summarize_community_detection`, `format_communities_as_csv_rows`
+- `src/batch/gds_community_service.py` — Neo4j GDS Cypher wrappers: `check_gds_available`, `project_entity_graph`, `run_leiden`, `drop_graph`, `write_community_ids_to_entities` (batched in chunks of 5000)
+- `src/repositories/neo4j/community_repo.py` — Neo4j `CommunityRepository` implementation: create, get_by_id, get_all_by_level, delete_all (DETACH DELETE), upsert_batch (UNWIND + MERGE)
+- `scripts/detect_communities.py` — CLI with `--resolution`, `--max-levels`, `--min-community-size`, `--output`, `--persist`, `--quiet`
+- `tests/unit/batch/test_community_detection.py` — 17 tests for pure batch functions
+- `tests/unit/repositories/test_community_repo.py` — 10 tests for CommunityRepository
+- `tests/integration/test_community_detection_gds.py` — 12 integration tests (GDS availability, graph projection, Leiden clustering, entity writes, community CRUD, full pipeline, idempotent rerun)
+
+**Files modified:**
+- `docker-compose.yml` — Pinned `neo4j:5.26.20-community`, added `graph-data-science` to `NEO4J_PLUGINS`, `gds.*` to unrestricted procedures
+- `src/models/community.py` — Added `member_entity_ids: list[str]`, `entity_count: int`
+- `src/config/settings.py` — Added `leiden_resolution` (1.5), `leiden_max_levels` (3), `min_community_size` (3)
+- `src/repositories/protocols.py` — Added `CommunityRepository` Protocol
+- `src/repositories/neo4j/schema.py` — Added Community.id uniqueness constraint, Community.level index, Entity.community_id index
+- `tests/conftest.py` — Added `InMemoryCommunityRepository`, `make_community()` factory
+
+**Key decisions:**
+- Resolution default 1.5 (up from 1.0) — better granularity at 10K+ entity scale
+- Min community size 3 (up from 2) — filters noise-level pairs at scale
+- Batched entity writes in chunks of 5000 — prevents single massive transaction at scale
+- Idempotent: each run deletes all existing communities and rewrites
+- Neo4j 5.26.20 pinned — 5.26.21 has no compatible GDS version (GDS 2.13.7 supports up to 5.26.20)
+
+**Verified on real corpus:** 441 entities → 24 communities. Coherent thematic clusters (AI/LLM, space tech, biotech, materials science, etc.). Bridge entities (GPT-4, Sequoia, "large language models") correctly span multiple communities.
+
+- [x] Community model with member_entity_ids and entity_count
+- [x] CommunityRepository protocol + in-memory fake + Neo4j implementation
+- [x] Schema indexes for Community.id, Community.level, Entity.community_id
+- [x] Pure batch functions (build communities, entity-to-community map, signal memberships, CSV export)
+- [x] GDS service (project graph, run Leiden, write back community_ids)
+- [x] CLI script with dry-run and persist modes
+- [x] Integration tests against real Neo4j + GDS
+- [x] Batched writes for scale (5000 entities per transaction)
+
+#### 13. Monitoring & Observability
 
 - [x] Centralized structlog logging with `setup_logging()`, JSON/console renderers, timestamper
 - [x] Structured event logging across worker, dispatcher, schema, content fetching service

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from src.models.community import Community
 from src.models.dead_letter import DeadLetterEntry
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import Signal, SignalCard
@@ -137,6 +138,20 @@ class RelationshipRepository(Protocol):
     async def find_by_signal(
         self, signal_id: str
     ) -> list[EntityRelationship]: ...
+
+
+class CommunityRepository(Protocol):
+    async def create(self, community: Community) -> str: ...
+
+    async def get_by_id(self, community_id: str) -> Community | None: ...
+
+    async def get_all_by_level(self, level: int) -> list[Community]: ...
+
+    async def delete_all(self) -> int: ...
+
+    async def upsert_batch(
+        self, communities: list[Community]
+    ) -> list[str]: ...
 
 
 class LLMResponse:
