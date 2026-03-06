@@ -46,7 +46,7 @@ Each stage is a self-contained service that reads a signal, persists results, an
 |-------|---------|-------------|--------|
 | **Content Fetching** | `ContentFetchingService` | Extracts content via [web-extractor](../web-extractor) (14+ specialized extractors with multi-tier fallback) | Raw markdown, word count, token count, hero image URL, author |
 | **Structuring** | `StructuringService` | LLM structures raw content into a signal card | `SignalCard` with title, description, topics, sentiment, author, content type |
-| **Entity Extraction** | `EntityExtractionService` | LLM extracts named entities, grounds them against source text, deduplicates via embedding similarity | Entities (PERSON, ORG, TECH, CONCEPT, etc.) verified in source, deduplicated by cosine similarity (≥0.85) |
+| **Entity Extraction** | `EntityExtractionService` | Hybrid NER: GLiNER extracts concrete entities (PERSON, ORG, LOCATION, etc.) from text spans with overlapping chunk windowing for long documents, LLM extracts abstract entities (TECHNOLOGY, CONCEPT, MATERIAL, PRODUCT). Results merged, grounded against source text, deduplicated via embedding similarity | Entities verified in source, deduplicated by cosine similarity (≥0.85) |
 | **Graph Linking** | `GraphLinkingService` | LLM identifies relationships between entities, then a Haiku critic pass validates/corrects them | Relationships (~37 canonical types), confidence-filtered (≥0.6), direction-validated |
 | **Implications** | `ImplicationsEnrichmentService` | LLM generates strategic analysis | Implications text enriched with entity/relationship context |
 
@@ -257,6 +257,11 @@ All settings are driven by environment variables with sensible defaults.
 | `WORKER_MAX_RETRIES` | `4` | Max retries before permanent failure |
 | `WORKER_DLQ_SWEEP_INTERVAL_SECONDS` | `300.0` | How often the worker checks the DLQ for retryable entries |
 | `WORKER_MAX_CONCURRENT_SIGNALS` | `1` | Max signals processed concurrently by the worker |
+| `PIPELINE_ENTITY_EXTRACTION_MODE` | `hybrid` | Entity extraction mode: `hybrid` (GLiNER + LLM), `llm` (LLM only), `gliner` (GLiNER only) |
+| `PIPELINE_GLINER_MODEL_NAME` | `urchade/gliner_medium-v2.1` | GLiNER model for span-based NER (~170MB, loaded at worker startup) |
+| `PIPELINE_GLINER_CONFIDENCE_THRESHOLD` | `0.4` | Minimum confidence for GLiNER entity predictions |
+| `PIPELINE_GLINER_CHUNK_SIZE_WORDS` | `300` | Max words per chunk for GLiNER extraction (model limit is 384 word-tokens) |
+| `PIPELINE_GLINER_CHUNK_OVERLAP_WORDS` | `50` | Word overlap between adjacent GLiNER chunks (catches boundary entities) |
 | `PIPELINE_ENTITY_SIMILARITY_THRESHOLD` | `0.85` | Cosine similarity threshold for embedding-based entity deduplication |
 | `PIPELINE_LEIDEN_RESOLUTION` | `1.5` | Leiden resolution (higher = more communities) |
 | `PIPELINE_LEIDEN_MAX_LEVELS` | `3` | Leiden hierarchy depth |

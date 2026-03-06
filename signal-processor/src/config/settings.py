@@ -43,6 +43,11 @@ class PipelineSettings(BaseSettings):
     edge_pruning_signal_count_low: int = 1000
     edge_pruning_signal_count_high: int = 10000
     max_cluster_size: int = 10
+    entity_extraction_mode: str = "hybrid"
+    gliner_model_name: str = "urchade/gliner_medium-v2.1"
+    gliner_confidence_threshold: float = 0.4
+    gliner_chunk_size_words: int = 300
+    gliner_chunk_overlap_words: int = 50
     entity_similarity_threshold: float = 0.85
     leiden_resolution: float = 1.5
     leiden_max_levels: int = 3

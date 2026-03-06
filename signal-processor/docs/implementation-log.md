@@ -933,13 +933,14 @@ Priority order for remaining work:
 
 | # | Item | Status | Description |
 |---|------|--------|-------------|
-| 1 | Extraction pipeline reliability | **NEXT** | See analysis below — several "successful" cards are actually 404 pages or page chrome. Need to improve content quality detection and recovery before downstream pipeline work makes sense. |
-| 2 | Community detection | Pending | Leiden clustering over entity graph + community summary reports |
-| 3 | Hybrid NER (GLiNER + LLM) | Pending | Two-stage entity extraction: GLiNER spans + LLM abstract types |
-| 4 | Monitoring & observability | Partial | Structured logging ✅; pipeline metrics, stage timing still pending |
+| 1 | Extraction pipeline reliability | ✅ Done | Content quality detection, dead link recovery, low-strength signal termination |
+| 2 | Community detection | ✅ Done | Neo4j GDS Leiden clustering (24 communities from 441 entities) |
+| 3 | Hybrid NER (GLiNER + LLM) | ✅ Done | Two-stage entity extraction: GLiNER for concrete types, LLM for abstract types |
+| 4 | Monitoring & observability | **NEXT** | Structured logging ✅; pipeline metrics, stage timing still pending |
 | 5 | Image generation (Gemini API) | Pending | Generate hero images for cards missing one |
 | 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
 | 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
+| 8 | Community reports | Pending | LLM-generated summaries for each community cluster |
 
 ---
 
@@ -996,28 +997,62 @@ Low-strength and failed signals now accumulate in the DLQ with full context (`ur
 
 ---
 
-#### 8. Community Detection
+#### 8. Community Detection ✅
 
-Hierarchical Leiden clustering over the entity graph, plus community reports summarizing each cluster. The `Community` model exists but there is no pipeline stage.
+Implemented as Neo4j GDS Leiden batch job. See section 12 below for full details.
 
-- [ ] Leiden clustering implementation (or LLM-based community assignment)
-- [ ] Community report generation
-- [ ] Pipeline stage or periodic batch job
+- [x] Leiden clustering implementation (Neo4j GDS Leiden algorithm)
+- [ ] Community report generation (deprioritized)
+- [x] Periodic batch job (`scripts/detect_communities.py`)
 
 ### Tier 4: Future improvements
 
 Lower priority or dependent on results from earlier tiers.
 
-#### 9. Hybrid NER Pipeline (GLiNER + LLM)
+#### 9. Hybrid NER Pipeline (GLiNER + LLM) ✅
 
-Replace pure LLM entity extraction with a two-stage approach: GLiNER for grounded span extraction (zero hallucination by design), LLM only for abstract entity types (TECHNOLOGY, CONCEPT, MATERIAL, PRODUCT) where GLiNER may struggle. Decision depends on hallucination audit results (Tier 3, item 5). GLiNER is already a dependency in `pyproject.toml` but is not currently used.
+Two-stage entity extraction: GLiNER (`urchade/gliner_medium-v2.1`) for concrete types (PERSON, ORGANIZATION, LOCATION, EVENT, PUBLICATION, ORGANISM, DISEASE), LLM for abstract types (TECHNOLOGY, CONCEPT, MATERIAL, PRODUCT). Results merged and deduplicated by case-insensitive name match (highest confidence wins).
 
-- [ ] `GlinerEntityExtractor` implementing `EntityExtractor` protocol
-- [ ] GLiNER model loading at worker startup (~500MB model)
-- [ ] `HybridEntityExtractor` composing GLiNER + LLM results with deduplication
-- [ ] Prompt redesign: constrain LLM to only supplement GLiNER for abstract types
-- [ ] Span anchoring: store character positions for future provenance/citation features
-- [ ] Evaluate accuracy across entity types on real corpus data
+**Files created:**
+- `src/pipeline/entities/gliner_extractor.py` — `GlinerEntityExtractor` wrapping GLiNER model with `asyncio.to_thread()`, label mapping, deduplication
+- `src/pipeline/entities/hybrid_extractor.py` — `HybridEntityExtractor` composing GLiNER + LLM with `asyncio.gather()`, graceful degradation, merge dedup
+- `tests/unit/pipeline/test_gliner_entity_extractor.py` — 21 tests (10 original + 10 chunking + 1 helper)
+- `tests/unit/pipeline/test_hybrid_entity_extractor.py` — 10 tests
+
+**Files modified:**
+- `src/config/settings.py` — Added `entity_extraction_mode`, `gliner_model_name`, `gliner_confidence_threshold` to `PipelineSettings`
+- `src/worker/main.py` — `load_gliner_model()`, `_build_entity_extractor()` with mode selection and fallback
+- `tests/unit/test_settings.py` — 3 new tests for settings defaults
+- `tests/unit/worker/test_main.py` — 3 new tests for extractor selection, patched GLiNER in existing tests
+
+**Key decisions:**
+- GLiNER medium model (~170MB) — best accuracy/size tradeoff. Loaded once at worker startup
+- `EntityExtractor` protocol unchanged — `HybridEntityExtractor` is a drop-in replacement
+- No changes to `EntityExtractionService`, grounding, blocklist, or alias matching
+- Mode configurable via `PIPELINE_ENTITY_EXTRACTION_MODE` (hybrid/llm/gliner). Falls back to LLM if GLiNER fails to load
+- Span anchoring deferred — `ExtractedEntity` stays unchanged (name, type, confidence). Character positions can be added when provenance features are built
+- GLiNER confidence threshold 0.4 — lower than LLM's 0.7 because GLiNER scores are more conservative
+
+**Empirical findings (35-URL e2e batch reprocess):**
+- GLiNER excels at concrete types: PERSON (0.99), ORGANIZATION (0.91-0.97), DISEASE (0.73-0.98)
+- GLiNER struggles with abstract types: TECHNOLOGY (0.57-0.77), CONCEPT (0.37-0.67)
+- Hybrid approach gets best of both: GLiNER's zero-hallucination spans + LLM's abstract reasoning
+
+**Text chunking impact (before → after 300-word overlapping chunks):**
+- GLiNER total entities: 192 → **571** (+197%, avg 7.1 → 23.8/signal)
+- LLM total entities: 470 → 447 (unchanged, sees full text regardless)
+- Merged total entities: 583 → **876** (+50%, avg 21.6 → 36.5/signal)
+- GLiNER truncation warnings: 27 → 20 (remaining 20 are subword-level truncation within individual 300-word chunks, not full-document truncation)
+- Nature article (`s41586-023-06600-9`) extracted 155 GLiNER entities from a single long scientific paper — previously most of this would have been invisible to GLiNER
+- 32/35 URLs succeeded (3 content-fetching failures, same as pre-chunking run)
+
+- [x] `GlinerEntityExtractor` implementing `EntityExtractor` protocol
+- [x] GLiNER model loading at worker startup (~170MB model)
+- [x] `HybridEntityExtractor` composing GLiNER + LLM results with deduplication
+- [x] Configurable mode (hybrid/llm/gliner) with automatic fallback
+- [x] Text chunking: split long texts into overlapping 300-word chunks with 50-word overlap before GLiNER extraction. Handles articles/PDFs of any length — entities from all chunks are merged via existing deduplication. Configurable via `PIPELINE_GLINER_CHUNK_SIZE_WORDS` and `PIPELINE_GLINER_CHUNK_OVERLAP_WORDS`
+- [ ] Span anchoring: store character positions for future provenance/citation features (deferred)
+- [x] Evaluate accuracy across entity types on real corpus data (35-URL batch reprocess: GLiNER 571 entities, LLM 447, merged 876)
 
 #### 10. Entity Embeddings ✅ (completed in Tier 5 Phase 2)
 

@@ -9,7 +9,6 @@ import pytest
 from src.config.settings import Settings
 from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
-from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.entity import find_missing_relationship_entity_ids
 from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
@@ -25,7 +24,7 @@ from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
-from src.worker.main import create_pipeline_dispatcher
+from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
 from tests.e2e.test_url_pipeline import _generate_card_html
 
 REVIEW_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output" / "review"
@@ -248,9 +247,8 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
         dead_letter_repo = Neo4jDeadLetterRepository(driver)
 
         llm_client = LiteLLMClient(e2e_settings.llm)
-        entity_extractor = LLMEntityExtractor(
-            llm_client=llm_client, model=e2e_settings.llm.default_model
-        )
+        entity_extractor = _build_entity_extractor(e2e_settings, llm_client)
+        print(f"Entity extractor: {type(entity_extractor).__name__} (mode={e2e_settings.pipeline.entity_extraction_mode})")
         relationship_extractor = LLMRelationshipExtractor(
             llm_client=llm_client, model=e2e_settings.llm.relationship_model
         )

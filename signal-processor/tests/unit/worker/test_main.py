@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import signal as signal_module
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
-from src.config.settings import LLMSettings, Neo4jSettings, Settings, WorkerSettings
+from src.config.settings import Settings, WorkerSettings
 from src.models.signal import ProcessingStatus
 
 
@@ -15,9 +12,12 @@ class TestCreateWorkerComponents:
 
         settings = Settings()
 
-        with patch("src.worker.main.create_async_driver") as mock_create:
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
+        ):
             mock_create.return_value = MagicMock()
-            components = create_worker_components(settings)
+            create_worker_components(settings)
 
             mock_create.assert_called_once_with(settings.neo4j)
 
@@ -29,9 +29,10 @@ class TestCreateWorkerComponents:
         with (
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient") as mock_llm,
+            patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
         ):
             mock_create.return_value = MagicMock()
-            components = create_worker_components(settings)
+            create_worker_components(settings)
 
             mock_llm.assert_called_once_with(settings.llm)
 
@@ -43,6 +44,7 @@ class TestCreateWorkerComponents:
         with (
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
         ):
             mock_driver = MagicMock()
             mock_create.return_value = mock_driver
@@ -61,10 +63,11 @@ class TestCreateWorkerComponents:
         with (
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
             patch("src.worker.main.LLMEntityExtractor") as mock_extractor,
         ):
             mock_create.return_value = MagicMock()
-            components = create_worker_components(settings)
+            create_worker_components(settings)
 
             mock_extractor.assert_called_once()
             call_kwargs = mock_extractor.call_args
@@ -78,14 +81,65 @@ class TestCreateWorkerComponents:
         with (
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
             patch("src.worker.main.LLMRelationshipExtractor") as mock_extractor,
         ):
             mock_create.return_value = MagicMock()
-            components = create_worker_components(settings)
+            create_worker_components(settings)
 
             mock_extractor.assert_called_once()
             call_kwargs = mock_extractor.call_args
             assert call_kwargs[1]["model"] == settings.llm.relationship_model
+
+
+class TestEntityExtractorSelection:
+    def test_hybrid_mode_creates_hybrid_entity_extractor(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model") as mock_load,
+        ):
+            mock_create.return_value = MagicMock()
+            mock_load.return_value = MagicMock()
+            create_worker_components(settings)
+
+            mock_load.assert_called_once_with(settings.pipeline.gliner_model_name)
+
+    def test_llm_mode_does_not_load_gliner(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+        settings.pipeline.entity_extraction_mode = "llm"
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model") as mock_load,
+        ):
+            mock_create.return_value = MagicMock()
+            create_worker_components(settings)
+
+            mock_load.assert_not_called()
+
+    def test_falls_back_to_llm_when_gliner_load_fails(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model") as mock_load,
+        ):
+            mock_create.return_value = MagicMock()
+            mock_load.side_effect = Exception("Model not found")
+            components = create_worker_components(settings)
+
+            assert components["worker"] is not None
 
 
 class TestCreatePipelineDispatcher:

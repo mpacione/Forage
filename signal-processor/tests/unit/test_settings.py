@@ -19,6 +19,20 @@ class TestPipelineCommunitySettings:
         assert settings.pipeline.min_community_size == 3
 
 
+class TestPipelineEntityExtractionSettings:
+    def test_entity_extraction_mode_defaults_to_hybrid(self) -> None:
+        settings = Settings()
+        assert settings.pipeline.entity_extraction_mode == "hybrid"
+
+    def test_gliner_model_name_defaults_to_medium_v2_1(self) -> None:
+        settings = Settings()
+        assert settings.pipeline.gliner_model_name == "urchade/gliner_medium-v2.1"
+
+    def test_gliner_confidence_threshold_defaults_to_0_4(self) -> None:
+        settings = Settings()
+        assert settings.pipeline.gliner_confidence_threshold == 0.4
+
+
 class TestSettingsBrightDataKey:
     def test_brightdata_api_key_defaults_to_empty_string(
         self, monkeypatch: pytest.MonkeyPatch

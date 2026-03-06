@@ -14,7 +14,9 @@ from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.signal import ProcessingStatus
 from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.embedding import LiteLLMEmbeddingService
-from src.pipeline.entities.service import EntityExtractionService
+from src.pipeline.entities.gliner_extractor import GlinerEntityExtractor
+from src.pipeline.entities.hybrid_extractor import HybridEntityExtractor
+from src.pipeline.entities.service import EntityExtractionService, EntityExtractor
 from src.pipeline.graph.critic import RelationshipCritic
 from src.pipeline.graph.service import GraphLinkingService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
@@ -31,6 +33,54 @@ from src.worker.polling import PollingWorker
 logger = structlog.get_logger()
 
 
+def load_gliner_model(model_name: str) -> Any:
+    from gliner import GLiNER  # type: ignore[import-untyped]
+
+    return GLiNER.from_pretrained(model_name)
+
+
+def _build_entity_extractor(
+    settings: Settings,
+    llm_client: Any,
+) -> EntityExtractor:
+    llm_extractor = LLMEntityExtractor(
+        llm_client=llm_client, model=settings.llm.default_model
+    )
+
+    mode = settings.pipeline.entity_extraction_mode
+
+    if mode == "llm":
+        logger.info("entity_extraction_mode", mode="llm")
+        return llm_extractor
+
+    try:
+        gliner_model = load_gliner_model(settings.pipeline.gliner_model_name)
+    except Exception:
+        logger.warning(
+            "gliner_load_failed_falling_back_to_llm",
+            model=settings.pipeline.gliner_model_name,
+            exc_info=True,
+        )
+        return llm_extractor
+
+    gliner_extractor = GlinerEntityExtractor(
+        model=gliner_model,
+        threshold=settings.pipeline.gliner_confidence_threshold,
+        chunk_size_words=settings.pipeline.gliner_chunk_size_words,
+        chunk_overlap_words=settings.pipeline.gliner_chunk_overlap_words,
+    )
+
+    if mode == "gliner":
+        logger.info("entity_extraction_mode", mode="gliner")
+        return gliner_extractor
+
+    logger.info("entity_extraction_mode", mode="hybrid")
+    return HybridEntityExtractor(
+        gliner_extractor=gliner_extractor,
+        llm_extractor=llm_extractor,
+    )
+
+
 def create_worker_components(settings: Settings) -> dict[str, Any]:
     driver = create_async_driver(settings.neo4j)
     llm_client = LiteLLMClient(settings.llm)
@@ -40,9 +90,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
     relationship_repo = Neo4jRelationshipRepository(driver)
     dead_letter_repo = Neo4jDeadLetterRepository(driver)
 
-    entity_extractor = LLMEntityExtractor(
-        llm_client=llm_client, model=settings.llm.default_model
-    )
+    entity_extractor = _build_entity_extractor(settings, llm_client)
     relationship_extractor = LLMRelationshipExtractor(
         llm_client=llm_client, model=settings.llm.relationship_model
     )
