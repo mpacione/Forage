@@ -1,5 +1,9 @@
 # Extraction Pipeline V2 Architecture
 
+> **⚠️ Superseded** — This plan has been fully implemented. See
+> [implementation-log.md](implementation-log.md) sections "Playwright Extraction"
+> and "Wayback Machine Middle-Tier" for the final implementation.
+
 > Decision document. Records the analysis and proposed architecture for replacing
 > the current 14-extractor, 7-tier web-extractor pipeline with a drastically
 > simpler 4-tool, 4-tier system.

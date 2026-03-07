@@ -1,5 +1,9 @@
 # Extraction Pipeline V2 — Implementation Plan
 
+> **⚠️ Superseded** — This plan has been fully implemented. See
+> [implementation-log.md](implementation-log.md) sections "Playwright Extraction"
+> and "Wayback Machine Middle-Tier" for the final implementation.
+
 > Detailed, step-by-step plan for replacing the 14-extractor, 7-tier
 > web-extractor pipeline with the 4-tool, smart-routing V2 architecture.
 >

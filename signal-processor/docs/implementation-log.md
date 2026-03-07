@@ -1,6 +1,11 @@
 # Implementation Log
 
-Record of what has been built, in what order, and key decisions made along the way.
+Detailed build history for signal-processor. For a quick overview, see:
+- **[Status & Roadmap](status.md)** — what's done, what's next
+- **[Design Decisions](decisions.md)** — all architectural choices with rationale
+- **[Signal Processing Spec](signal-processing-spec.md)** — foundational system design
+
+---
 
 ## Phase 1: Foundation (committed)
 
@@ -159,22 +164,7 @@ Minor fixes needed to make everything work together:
 
 ## Key design decisions
 
-| Decision | Rationale |
-|----------|-----------|
-| LLM-based entity extraction (not GLiNER) | Avoids downloading a large ML model in Docker. GLiNER is still a dependency for future use. |
-| Protocol-based repository layer | Enables fast unit tests with in-memory fakes while keeping Neo4j as the production store. |
-| LiteLLM over direct SDK calls | Single client for Anthropic, OpenAI, and Google models. Model selection is a string. |
-| Polling worker (no message queue) | Simpler operational model. A message queue can be added later when scale demands it. |
-| Card stored as JSON string in Neo4j | Avoids complex nested node structures. The card is read/written as a unit. |
-| Content fingerprint = SHA256(URL)[:16] | Simple deduplication. Content-based fingerprinting can be added when needed. |
-| Implications use a stronger model | Strategic analysis benefits from Claude Sonnet 4.6's reasoning capability. |
-| Tiered model routing | Haiku 4.5 for mechanical tasks (NER, structuring), Sonnet 4.6 for semantic tasks (relationships, implications). Cost-effective without sacrificing quality. |
-| `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata (image, title, date). `extract()` discards all metadata. |
-| Semaphore concurrency over Batch API | Pipeline stages are sequential per signal — Anthropic Batch API doesn't help. `asyncio.Semaphore` gives per-signal concurrency with simpler code. |
-| Web-extractor as path dependency | `web-content-extractor` at `../web-extractor` via `[tool.uv.sources]`. Avoids publishing to PyPI while both repos are in the same monorepo. |
-| sys.modules isolation for namespace collision | Both packages use `src/` as top-level. Eagerly load ALL web-extractor `src.*` submodules via `pkgutil.walk_packages` during init, then overlay into `sys.modules`. WE wins for conflicting parent keys (`src`, `src.models`, `src.config`) so Pydantic forward-ref resolution works; SP-specific submodule entries (`src.models.signal`, etc.) remain untouched. |
-| All 14K URLs ingested, no filtering | The web-extractor has 14+ specialized extractors (YouTube, PDF, social media, etc.). URLs that can't be extracted fail gracefully into the DLQ. |
-| Batch insert via UNWIND | Neo4j `UNWIND $signals AS data CREATE (s:Signal {...})` is ~10x faster than individual CREATE statements for bulk ingestion. |
+Moved to **[decisions.md](decisions.md)** — consolidated with per-feature decisions and the Technical Design decision log.
 
 ---
 
@@ -184,6 +174,9 @@ Minor fixes needed to make everything work together:
 
 Signals now start as PENDING (no content). The worker fetches content as the first pipeline stage before structuring.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] Added PENDING and EXTRACTING statuses to ProcessingStatus enum
 - [x] Added ContentFetcher protocol and FetchedContent dataclass
 - [x] Built `HttpxContentFetcher` (httpx + trafilatura + tiktoken) — lightweight, no Playwright needed
@@ -191,18 +184,28 @@ Signals now start as PENDING (no content). The worker fetches content as the fir
 - [x] Wired into worker dispatcher and updated API to create signals as PENDING
 - [x] Updated save_content() on SignalRepository protocol and Neo4j implementation
 
+</details>
+
 ### Neo4j Schema & Indexes ✅
 
 Schema initialized on worker startup via `ensure_schema()`.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] Uniqueness constraints: Signal.id, Signal.url, Entity.id, DeadLetter.id
 - [x] Performance indexes: Signal.processing_status, Signal.content_fingerprint, Signal.extracted_at, Entity.name
 - [x] All statements use IF NOT EXISTS for idempotent initialization
 - [x] Worker calls `ensure_schema(driver)` before starting the polling loop
 
+</details>
+
 ### Prompt Templates (File-based) ✅
 
 All LLM prompts extracted from inline strings to file-based templates. Prompts can now be iterated without code changes.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `load_prompt()` utility with `str.format()` variable substitution, `{{`/`}}` escaping for literal braces
 - [x] Extracted structuring system + user prompts to `prompts/structuring/`
@@ -211,9 +214,14 @@ All LLM prompts extracted from inline strings to file-based templates. Prompts c
 - [x] Extracted graph linking prompt to `prompts/graph_linking/`
 - [x] All 4 pipeline services and 2 LLM extractors updated to use `load_prompt()`
 
+</details>
+
 ### Hero Image Extraction ✅ (`9668a1d`)
 
 Content fetcher now extracts OG hero images via `trafilatura.bare_extraction()`.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] Switched `HttpxContentFetcher` from `trafilatura.extract()` to `bare_extraction(with_metadata=True)`
 - [x] Added `hero_image_url` to `FetchedContent`, `Signal` model, and `SignalRepository.save_content()`
@@ -221,9 +229,14 @@ Content fetcher now extracts OG hero images via `trafilatura.bare_extraction()`.
 - [x] `StructuringService` maps `signal.hero_image_url` → `SignalCard.hero_image`
 - [x] E2E test extracts and displays hero image in HTML card output
 
+</details>
+
 ### Model Upgrade: Haiku 4.5 + Sonnet 4.6 ✅ (`9668a1d`)
 
 Upgraded from deprecated Claude 3 Haiku (March 2024) to current models. Relationship quality dramatically improved.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] Entity extraction + structuring: `anthropic/claude-haiku-4-5-20251001`
 - [x] Relationship extraction: `anthropic/claude-sonnet-4-6` (via new `settings.llm.relationship_model`)
@@ -231,9 +244,14 @@ Upgraded from deprecated Claude 3 Haiku (March 2024) to current models. Relation
 - [x] `ImplicationsEnrichmentService` now accepts `model` param (was hardcoded constant)
 - [x] Long context fallback: `gemini/gemini-2.5-flash` (unchanged)
 
+</details>
+
 ### URL Normalization ✅ (`92ee3ba`)
 
 Incoming URLs are now normalized before Signal creation to handle AMP caches, platform redirects, and tracking parameters. Fixes trafilatura extraction failures on AMP URLs and improves deduplication accuracy.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `unwrap_amp_cache_url()` — handles cdn.ampproject.org, Google/Bing AMP, trailing `/amp` paths
 - [x] `unwrap_redirect_url()` — data-driven rules for Facebook, Google, Slack, LinkedIn, Outlook SafeLinks, Reddit
@@ -242,6 +260,8 @@ Incoming URLs are now normalized before Signal creation to handle AMP caches, pl
 - [x] API route calls `normalize_signal_url()` before Signal creation; original URL stored in `alternate_urls`
 - [x] Dedup fingerprint and domain extraction use normalized URL
 - [x] `httpx.AsyncClient(follow_redirects=True)` to handle URL shorteners (t.co, bit.ly)
+
+</details>
 
 ---
 
@@ -255,6 +275,9 @@ Built before running the 14K URL corpus. Each one improves the quality or reliab
 
 LLM entity extraction hallucinated entities not in the source text. Confidence scores were self-reported with no verification against raw markdown. Now filtered by a pure function before entities enter the knowledge graph.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] `ground_entities()` pure function in `src/pipeline/entities/grounding.py`: normalized substring/word-boundary match of entity name against raw markdown
 - [x] Single-word entities (e.g., "AI") use `\b` word boundary regex to prevent false positives ("AI" matching "SAID")
 - [x] Multi-word entities (e.g., "Sam Altman") check full name, then fall back to last word with `\b` boundary (handles articles referencing "Altman" after first mention)
@@ -263,9 +286,14 @@ LLM entity extraction hallucinated entities not in the source text. Confidence s
 - [x] Complements (does not replace) the LLM confidence threshold
 - [x] 15 unit tests + 1 integration test
 
+</details>
+
 #### 2. SignalCard Missing Fields ✅ (`b825969`)
 
 Two fields on `SignalCard` were not populated. Now extracted from both trafilatura metadata and LLM structuring.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `author` — extracted from trafilatura metadata during content fetching; LLM-provided author used as fallback
 - [x] `content_type` — classified by LLM during structuring (news_article, research_paper, blog_post, press_release, opinion_piece, report, interview, analysis)
@@ -273,9 +301,14 @@ Two fields on `SignalCard` were not populated. Now extracted from both trafilatu
 - [x] Author preference chain: trafilatura author > LLM author > None
 - [x] Fields added to `Signal`, `SignalCard`, `FetchedContent`, and all repository implementations
 
+</details>
+
 #### 3. DLQ Sweep Loop ✅ (`4a0afa3`)
 
 `dlq_sweep_interval_seconds` was configured (default 300s) but not implemented. Failed signals were permanently stuck.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `sweep_once()` on `PollingWorker`: iterates retryable DLQ entries, resolves failed stage to pre-failure status via `IN_PROGRESS_TO_ACTIONABLE` mapping, resets signal, marks entry as retried
 - [x] Timer in `run()` loop triggers sweep after configured interval
@@ -284,6 +317,8 @@ Two fields on `SignalCard` were not populated. Now extracted from both trafilatu
 - [x] `polling.py` migrated from stdlib `logging` to `structlog`
 - [x] Backward-compatible constructor (new params have defaults)
 - [x] 9 new tests + all existing polling tests pass
+
+</details>
 
 ### Tier 2: Batch processing ✅
 
@@ -295,15 +330,23 @@ Process the 14K+ URL corpus from 70 Slack channels. Replaced the basic httpx+tra
 
 Three new methods on `SignalRepository` protocol to support batch operations.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] `count_by_status() -> dict[str, int]` — aggregate signal counts by processing status (Neo4j: `MATCH (s:Signal) RETURN s.processing_status, count(s)`)
 - [x] `fetch_next_actionable_batch(limit: int) -> list[Signal]` — batch version of `fetch_next_actionable` with LIMIT param
 - [x] `create_batch(signals: list[Signal]) -> list[str]` — single-transaction bulk insert (Neo4j: `UNWIND $signals AS data CREATE (s:Signal {...})`)
 - [x] Protocol, Neo4j implementation, and in-memory fake all updated
 - [x] 10 new tests
 
+</details>
+
 #### 5. Concurrent Worker ✅ (`559aeed`)
 
 Parallel signal processing via `asyncio.Semaphore`-based concurrency.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `max_concurrent_signals` setting on `WorkerSettings` (default: 1, env: `WORKER_MAX_CONCURRENT_SIGNALS`)
 - [x] `poll_batch()` on `PollingWorker`: fetches batch of actionable signals, dispatches concurrently with semaphore limiting
@@ -311,9 +354,14 @@ Parallel signal processing via `asyncio.Semaphore`-based concurrency.
 - [x] `run()` loop uses `poll_batch()` when `max_concurrent > 1`, preserves `poll_once()` for backward compat
 - [x] 6 new tests + all existing polling tests pass
 
+</details>
+
 #### 6. Web-Extractor Integration ✅ (`bdedc2a`)
 
 Replaced `HttpxContentFetcher` (httpx + trafilatura only) with `WebExtractorContentFetcher` adapter wrapping the web-extractor's `ExtractionService`. Enables extraction from ALL URL types: YouTube transcripts, PDFs, social media, JS-heavy sites, scientific papers, e-commerce, forums, GitHub repos, etc.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `WebExtractorContentFetcher` adapter in `src/fetcher/web_extractor_fetcher.py`
 - [x] Maps `ExtractionResult` → `FetchedContent` (content → markdown, metadata → word/token counts, social_media_preview → hero_image_url/author)
@@ -335,9 +383,14 @@ The web-extractor (`../web-extractor`) implements a 5-tier extraction pipeline o
 
 Key config: `BRIGHTDATA_API_KEY` (env var), `force_brightdata` (per-request flag), quality thresholds per content type in `ExtractionSettings`.
 
+</details>
+
 #### 7. Slack Markdown Parser + Bulk URL Ingestion ✅ (`d563929`)
 
 Parses 70 Slack export markdown files (14,823 URLs total) and bulk-ingests them as PENDING signals. ALL URLs ingested — the web-extractor handles every type. Failures land in DLQ for retry.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `SlackUrlEntry` dataclass: url, channel (from filename), posted_by, posted_at, context
 - [x] `parse_slack_urls_file()`: splits on `💬` delimiter, regex extracts metadata fields
@@ -348,18 +401,28 @@ Parses 70 Slack export markdown files (14,823 URLs total) and bulk-ingests them 
 - [x] CLI script: `scripts/ingest_urls.py <directory> [--batch-size N]`
 - [x] 14 new tests (6 parser + 8 ingestion)
 
+</details>
+
 #### 8. Progress Monitoring ✅ (`eb20cbe`)
 
 Pure-function progress calculation + CLI script for monitoring batch runs.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `BatchProgress` dataclass: counts_by_status, total, completed, failed, in_progress, pending, completion_percentage
 - [x] `calculate_batch_progress()`: categorizes by TERMINAL/IN_PROGRESS/ACTIONABLE status sets
 - [x] CLI script: `scripts/batch_status.py` — connects to Neo4j, prints progress summary
 - [x] 3 new tests
 
+</details>
+
 #### 9. Error Reporting ✅ (`eb20cbe`)
 
 Failure summarization grouped by pipeline stage.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `FailureDetail` dataclass: url, stage, error_message
 - [x] `FailureSummary` dataclass: total_failed, by_stage breakdown, details list
@@ -367,18 +430,28 @@ Failure summarization grouped by pipeline stage.
 - [x] CLI script: `scripts/batch_report.py` — queries failed signals, prints breakdown
 - [x] 3 new tests
 
+</details>
+
 #### 10. Status Summary API Endpoint ✅ (`8770374`)
 
 REST endpoint for monitoring batch progress programmatically.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `GET /signals/status-summary` — returns `{counts: {status: count}, total: N}`
 - [x] `StatusSummaryResponse` schema added to `responses.py`
 - [x] Route placed before `{signal_id}` to avoid path parameter capture conflict
 - [x] 2 new tests
 
+</details>
+
 #### 11. Runtime Namespace Fix + E2E Smoke Tests (`740ce48`)
 
 Resolved a runtime failure in the web-extractor integration where lazy imports inside `ExtractionService.extract()` couldn't find web-extractor modules after `sys.modules` was restored to signal-processor's versions.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `_create_web_extractor_deps()` now eagerly loads ALL web-extractor `src.*` submodules via `pkgutil.walk_packages` during initialization
 - [x] Changed sys.modules merge strategy: web-extractor parent keys (`src`, `src.models`, `src.config`) now **overwrite** signal-processor's versions, fixing Pydantic v2 forward-reference resolution (`ContentMetadata` → `SocialMediaPreview`)
@@ -388,11 +461,16 @@ Resolved a runtime failure in the web-extractor integration where lazy imports i
 - [x] Default test URL changed from Wikipedia (403) to theconversation.com article
 - [x] 380 unit + 10 integration + 3 e2e tests passing
 
+</details>
+
 ---
 
 ### Known issues (discovered during smoke testing)
 
-Issues identified while testing diverse URL types before the batch run:
+Issues identified while testing diverse URL types before the batch run.
+
+<details>
+<summary>Implementation details</summary>
 
 | Issue | Impact | Status | Notes |
 |-------|--------|--------|-------|
@@ -401,6 +479,8 @@ Issues identified while testing diverse URL types before the batch run:
 | LLM returns `title=null` for thin/unusual content | Signals fail to DLQ with ValueError | Fixed | Guard catches null titles (`740ce48`). Whitespace-only titles also now rejected (`545a6c0`). Structuring prompt updated to enforce non-null title (`5a826dc`). |
 | Empty content reaches LLM pipeline | Wasted LLM API calls on 0-word signals | Fixed | Empty content guard added in content fetching service (`65d3308`). Rare with web-extractor's fallback chain, but prevents waste when it does occur. |
 | Web-extractor dependency pins use `^` (caret) | Version resolution conflicts during install | Fixed | Loosened to `>=` in web-extractor's pyproject.toml (outside signal-processor repo). |
+
+</details>
 
 ---
 
@@ -412,6 +492,9 @@ These features require a populated knowledge graph to be useful. Build after the
 
 Diagnostic analysis measuring how well the grounding check works across the corpus. Pure functions + CLI script — no pipeline changes.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] `MatchCategory` enum: `EXACT`, `SURNAME_FALLBACK`, `NO_MATCH`
 - [x] `categorize_match()` — word-boundary regex for single-word entities, full-name + surname fallback for multi-word
 - [x] `build_entity_signal_matches()` — matches each entity against its signal's raw markdown
@@ -421,9 +504,14 @@ Diagnostic analysis measuring how well the grounding check works across the corp
 - [x] CLI script: `scripts/entity_audit.py` — queries Neo4j, runs audit, writes CSV + console summary
 - [x] 18 unit tests
 
+</details>
+
 #### 6. Signal-to-Signal Relationship Discovery ✅ (`2c457d3`)
 
 Discovers relationships between signals via shared entities. Jaccard similarity over shared entity sets determines relationship strength. Persists `related_signals` summaries to signal cards.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `SignalRelationship` frozen dataclass: source/target signal IDs, relationship type, strength, shared entity names
 - [x] `build_entity_to_signals_index()` — maps entity ID → signal IDs
@@ -435,9 +523,14 @@ Discovers relationships between signals via shared entities. Jaccard similarity 
 - [x] CLI script: `scripts/discover_signal_relationships.py` — queries Neo4j, discovers relationships, writes CSV, `--persist` flag writes `related_signals` to signal cards via `save_card()`
 - [x] 21 unit tests
 
+</details>
+
 #### 7. Foresight Metrics ✅
 
 Corpus-relative foresight metrics computed as a batch analysis. Adds two NEW fields to `SignalCard` (`novelty_score`, `source_diversity_score`) without altering any existing LLM-assigned values. Idempotent and cron-safe.
+
+<details>
+<summary>Implementation details</summary>
 
 **Model change** — `SignalCard` in `src/models/signal.py`:
 - [x] `novelty_score: float | None = None` — corpus-relative topic novelty (0–1)
@@ -467,9 +560,14 @@ Corpus-relative foresight metrics computed as a batch analysis. Adds two NEW fie
 - Reuses `compute_jaccard_strength` and `build_entity_to_signals_index` from signal_relationships module
 - [x] 30 unit tests
 
+</details>
+
 ### Tier 3.5: Graph Quality Fixes
 
 After reviewing the first 4 signal cards in Neo4j, discovered 3 systemic issues in the graph linking pipeline that would scale catastrophically at 14K signals. All three issues fixed together.
+
+<details>
+<summary>Implementation details</summary>
 
 #### Issue #2: Relationship Duplication (MERGE instead of CREATE)
 
@@ -515,6 +613,8 @@ One-time script to fix existing data in Neo4j: `scripts/cleanup_relationship_dup
 **Files created:** `src/pipeline/graph/relationship_types.py`, `tests/unit/pipeline/graph/test_relationship_types.py`, `scripts/cleanup_relationship_duplicates.py`
 **Files modified:** `src/models/entity.py`, `src/repositories/protocols.py`, `src/repositories/neo4j/relationship_repo.py`, `src/pipeline/graph/service.py`, `src/pipeline/implications/service.py`, `tests/unit/repositories/test_relationship_repo.py`, `tests/unit/pipeline/test_graph_linking.py`, `tests/unit/pipeline/test_implications_enrichment.py`, `tests/unit/pipeline/test_pipeline_integration.py`, `tests/e2e/test_url_pipeline.py`, `tests/conftest.py`
 
+</details>
+
 ---
 
 ### Tier 4: Graph Quality Improvements ✅
@@ -525,44 +625,69 @@ Evaluated 14 signal cards post-Tier 3.5, identified 10 systemic issues. Addresse
 
 Added 14 new canonical relationship types to handle domain-specific relationships that were being dropped or misclassified.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] New types: RESEARCHES, IS_A, DISCOVERED, TARGETS, REPORTED_ON, ENABLES, PUBLISHED_IN, MEMBER_OF, SUCCESSOR_OF, PREDECESSOR_OF, SPONSORS, MENTORS, REGULATES, WORKS_FOR
 - [x] ~50 new synonym mappings
 - [x] 78 tests covering all new types
 
+</details>
+
 #### Phase B: Entity Quality Gates ✅
 
 Filtered out low-quality entities before they enter the knowledge graph.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `EntityQualityGate` pure function — rejects generic terms (e.g., "company", "product"), single characters, numeric-only
 - [x] Generic term blocklist (~50 terms)
 - [x] Applied post-grounding, pre-resolution in `EntityExtractionService`
 - [x] 12 tests
 
+</details>
+
 #### Phase C: Alias Deduplication ✅
 
 Merged entities that are acronyms or abbreviations of each other.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `is_acronym_of()` — checks if short name is an acronym of long name (e.g., "AI" ↔ "Artificial Intelligence")
 - [x] `find_alias_match()` — iterates existing entities looking for alias relationships
 - [x] Applied in `_resolve_entity()` between exact-match and create-new steps
 - [x] 14 tests
 
+</details>
+
 #### Phase D: Content Quality Gates ✅
 
 Prevented thin/low-quality content from reaching LLM pipeline stages.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] Minimum word count check (30 words) in `ContentFetchingService`
 - [x] Signals with thin content → FAILED with descriptive message
 - [x] 4 tests
 
+</details>
+
 #### Phase E: Relationship Direction Validation ✅
 
 Auto-corrected reversed entity pairs (e.g., "GPT-5 CREATED OpenAI" → "OpenAI CREATED GPT-5").
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `validate_relationship_direction()` — rule-based direction validation for CREATED, FOUNDED, LEADS, LAUNCHED, EMPLOYS, INVESTED_IN, ACQUIRED
 - [x] `DirectionResult(swapped=True/False)` — source/target swapped when reversed
 - [x] Applied in `_store_relationships()` before edge creation
 - [x] 14 tests
+
+</details>
 
 ### Tier 5: Graph Quality Refinements ✅
 
@@ -572,13 +697,21 @@ After Tier 4 reprocessing (14/27 URLs succeeded), evaluated cards and found 3 re
 
 Dropped relationships with strength < 0.6 before storing, eliminating ~30% of spurious relationships.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] `MINIMUM_RELATIONSHIP_STRENGTH = 0.6` module-level constant
 - [x] Guard clause in `_store_relationships()` loop
 - [x] 4 tests
 
+</details>
+
 #### Phase 2: Neo4j Vector Entity Resolution ✅
 
 Embedding-based entity deduplication using Neo4j native vector indexes. Solves UUID rendering bugs (fuzzy name matching) and abbreviation alias resolution.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `EmbeddingService` Protocol + `LiteLLMEmbeddingService` (text-embedding-3-small, 1536 dims)
 - [x] Neo4j vector index: `entity_embedding` with HNSW cosine similarity
@@ -589,9 +722,14 @@ Embedding-based entity deduplication using Neo4j native vector indexes. Solves U
 - [x] `FakeEmbeddingService` + cosine similarity in InMemory repos for test isolation
 - [x] 17 tests across 4 sub-phases
 
+</details>
+
 #### Phase 3: Decompose AFFILIATED_WITH ✅
 
 Split overused AFFILIATED_WITH into more specific relationship types.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] 3 new canonical types: PORTFOLIO_OF, TESTIFIED_BEFORE, COLLABORATED_WITH
 - [x] ~10 new synonym mappings (IN_PORTFOLIO_OF, BACKED_BY, APPEARED_BEFORE, etc.)
@@ -600,9 +738,14 @@ Split overused AFFILIATED_WITH into more specific relationship types.
 - [x] `get_canonical_types()` helper — returns sorted unique list (~37 types)
 - [x] 18 tests across 4 test classes
 
+</details>
+
 #### Phase 4: Haiku Critic Pass ✅
 
 Post-extraction LLM review where Haiku validates and corrects relationships (~$0.002/card).
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `RelationshipCritic` class — sends entity list + relationship JSON + truncated text to LLM
 - [x] Tasks: swap reversed IS_A, refine AFFILIATED_WITH → specific type, remove unsupported
@@ -611,9 +754,14 @@ Post-extraction LLM review where Haiku validates and corrects relationships (~$0
 - [x] Critic prompt template in `prompts/graph_critic/user.txt`
 - [x] 8 tests (6 unit + 2 integration)
 
+</details>
+
 #### Phase 5: Schema-Constrained Prompt + IS_A Direction ✅
 
 Replaced static example-based type list with full dynamic enumeration. Added IS_A direction validation.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `get_canonical_types()` injected into prompt via `{canonical_types}` placeholder
 - [x] Prompt constraint: "MUST be one of: {canonical_types}"
@@ -621,7 +769,12 @@ Replaced static example-based type list with full dynamic enumeration. Added IS_
 - [x] Auto-swaps "LLM IS_A GPT-4" → "GPT-4 IS_A LLM"
 - [x] 8 tests (6 IS_A direction + 2 prompt constraint)
 
+</details>
+
 #### Production Wiring ✅
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `create_worker_components()` in `src/worker/main.py` — wires embedding service + critic
 - [x] `reprocess_all.py` script — wires embedding service + critic
@@ -629,9 +782,16 @@ Replaced static example-based type list with full dynamic enumeration. Added IS_
 
 **Total Tier 5 test count: 55 new tests. Full suite: 638 tests passing.**
 
+</details>
+
 #### Post-Tier 5: Orphan Entity Fix + Diagnostics ✅ (`2bb3df5`)
 
-After Tier 5 reprocessing (20/35 URLs succeeded), HTML review cards rendered entity UUIDs instead of names for ~23 relationship edges. Root cause: entities referenced in relationships but not in the signal's `entity_ids` array. Two callers built `name_to_id` maps only from `signal.entity_ids`, missing entities brought in via cross-signal dedup or embedding resolution.
+After Tier 5 reprocessing (20/35 URLs succeeded), HTML review cards rendered entity UUIDs instead of names for ~23 relationship edges. Root cause: entities referenced in relationships but not in the signal's `entity_ids` array.
+
+<details>
+<summary>Implementation details</summary>
+
+Two callers built `name_to_id` maps only from `signal.entity_ids`, missing entities brought in via cross-signal dedup or embedding resolution.
 
 - [x] `find_missing_relationship_entity_ids()` pure function in `src/models/entity.py` (line 73–91)
   - Compares `entity_id_to_name` map keys against all source/target IDs in relationships
@@ -643,9 +803,14 @@ After Tier 5 reprocessing (20/35 URLs succeeded), HTML review cards rendered ent
   - `graph_linking_complete` info: logs signal_id, extracted_count, stored_count, skipped_count
 - [x] 6 unit tests in `tests/unit/test_card_rendering.py`
 
+</details>
+
 #### Batch Reprocess E2E Test ✅
 
 Formalized the ad-hoc `scripts/reprocess_all.py --urls` workflow as a proper pytest e2e test. Runs the full Tier 5 pipeline (embedding service + Haiku critic) against 35 curated URLs, then renders HTML review cards.
+
+<details>
+<summary>Implementation details</summary>
 
 **Key file:** `tests/e2e/test_batch_reprocess.py` (338 lines)
 
@@ -669,6 +834,8 @@ Formalized the ad-hoc `scripts/reprocess_all.py --urls` workflow as a proper pyt
 ```bash
 uv run pytest tests/e2e/test_batch_reprocess.py -m reprocess -s -v
 ```
+
+</details>
 
 ---
 
@@ -730,7 +897,10 @@ Manual review of all 22 HTML cards from the latest reprocess identified 17 issue
 
 #### Phase A: Author/Publication Filtering ✅ (`f56d398`)
 
-Enhanced entity filtering to remove author names and source publications from the entity list.
+Enhanced entity filtering to remove author names and source publications from the entity list. **Fixes:** C2, C3
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `filter_author_entities()` — partial name matching (first + last name for PERSON entities)
 - [x] `_is_author_name_match()` — case-insensitive word-level comparison
@@ -739,33 +909,42 @@ Enhanced entity filtering to remove author names and source publications from th
 - [x] Word-level fallback handles abbreviations (e.g., "nytimes" ↔ "The New York Times")
 - [x] 18 tests (7 author + 9 publication + 2 integration)
 
-**Fixes:** C2, C3
+</details>
 
 #### Phase B: ORG vs PRODUCT Type Correction ✅ (`6d16d67`)
 
-Dual approach: heuristic company suffix detection + LLM prompt guidance.
+Dual approach: heuristic company suffix detection + LLM prompt guidance. **Fixes:** C1
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `correct_org_product_types()` — heuristic with ~25 company suffixes (Inc, Corp, Ltd, GmbH, etc.)
 - [x] `_has_org_suffix()` — case-insensitive suffix detection
 - [x] Entity extraction prompt updated with clear ORG vs PRODUCT guidance ("A company is NOT a product")
 - [x] 17 tests (16 heuristic + 1 integration)
 
-**Fixes:** C1
+</details>
 
 #### Phase C: Expand Entity Type System ✅ (`c940af9`)
 
-Added ORGANISM and DISEASE to the 9 existing entity types (now 11 total).
+Added ORGANISM and DISEASE to the 9 existing entity types (now 11 total). **Fixes:** H2, H3
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] ORGANISM added to `ENTITY_TYPES` — biological species, organisms, microbes, plants, animals
 - [x] DISEASE added to `ENTITY_TYPES` — diseases, disorders, medical conditions, syndromes
 - [x] Prompt guidance distinguishes ORGANISM (pathogen) from DISEASE (condition)
 - [x] 3 tests
 
-**Fixes:** H2, H3
+</details>
 
 #### Phase D: Generic Entity Blocklist ✅ (`0a4d512`)
 
-New standalone blocklist module with ~60 generic terms.
+New standalone blocklist module with ~60 generic terms. **Fixes:** C4, H1
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `src/pipeline/entities/blocklist.py` — new module
 - [x] `GENERIC_ENTITY_BLOCKLIST` frozenset (~60 terms: sensor, processor, device, protein, molecule, etc.)
@@ -774,11 +953,14 @@ New standalone blocklist module with ~60 generic terms.
 - [x] Wired into entity pipeline between author/publication filter and ORG/PRODUCT correction
 - [x] 17 tests (16 unit + 1 integration)
 
-**Fixes:** C4, H1
+</details>
 
 #### Phase E: Relationship Dedup + Direction Fixes ✅ (`60f32eb`)
 
-Bidirectional relationship deduplication and PORTFOLIO_OF direction rule.
+Bidirectional relationship deduplication and PORTFOLIO_OF direction rule. **Fixes:** C5, H5, H6
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `deduplicate_bidirectional()` — groups by sorted entity pair + type, keeps higher strength
 - [x] Case-insensitive entity name matching
@@ -786,11 +968,14 @@ Bidirectional relationship deduplication and PORTFOLIO_OF direction rule.
 - [x] PORTFOLIO_OF direction rule: ORG → {ORG, PRODUCT, TECHNOLOGY}
 - [x] 9 tests (6 dedup + 3 direction)
 
-**Fixes:** C5, H5, H6
+</details>
 
 #### Phase F: Controlled Vocabulary ✅ (`c83d2ab`)
 
-Constrained maturity, horizon, and topics to controlled vocabularies with normalization.
+Constrained maturity, horizon, and topics to controlled vocabularies with normalization. **Fixes:** M1-M6
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] `src/pipeline/structuring/vocabulary.py` — new module
 - [x] **Maturity** (5 stages): nascent, emerging, growth, mature, declining + ~15 synonyms
@@ -803,8 +988,6 @@ Constrained maturity, horizon, and topics to controlled vocabularies with normal
 - [x] Wired into `_parse_card_from_response()` in structuring service
 - [x] 46 tests (37 vocabulary unit + 3 prompt + 6 integration)
 
-**Fixes:** M1–M6
-
 **Total Card Quality Review tests: ~110 new tests. Full suite: 753 tests passing.**
 
 **Entity pipeline order after all phases:**
@@ -812,11 +995,16 @@ Constrained maturity, horizon, and topics to controlled vocabularies with normal
 extracted → ground → filter_author → filter_source_publication → filter_generic → correct_org_product → cap → merge_alias → resolve
 ```
 
+</details>
+
 ---
 
 ### Logging, BrightData Key & Fetch Diagnostics ✅
 
 Post-reprocessing investigation found 14/35 URLs failing at content fetch. Root cause: BrightData API key never reached web-extractor when called from signal-processor, plus mixed logging and no diagnostic context on failures.
+
+<details>
+<summary>Implementation details</summary>
 
 #### Phase 1: Centralized Logging ✅ (`76b6b57`)
 
@@ -846,11 +1034,16 @@ Post-reprocessing investigation found 14/35 URLs failing at content fetch. Root 
 
 **Total new tests: 17. Full suite: 780 tests passing.**
 
+</details>
+
 ---
 
 ### Playwright Extraction & Pipeline Sequencing ✅
 
-Reprocessing with BrightData key showed 27/35 succeeding, with 6 bot-protected sites (techcrunch, quantamagazine, sciencedaily, technologyreview, wired, news.mit.edu) returning 0 words. Root cause: Playwright headless browser exists in web-extractor but was silently unavailable — `playwright` is an optional dependency not installed in signal-processor's environment.
+Reprocessing with BrightData key showed 27/35 succeeding, with 6 bot-protected sites returning 0 words. Root cause: Playwright headless browser exists in web-extractor but was silently unavailable. Reprocess results: 32/35 succeeded (up from 27/35).
+
+<details>
+<summary>Implementation details</summary>
 
 #### Phase 1: Playwright Dependency ✅ (`7859f07`)
 
@@ -872,7 +1065,7 @@ Reprocessing with BrightData key showed 27/35 succeeding, with 6 bot-protected s
 - BrightData remains available as quality-based fallback (the correct escalation path)
 - 1 test updated: asserts BrightData NOT in primary chain
 
-**Reprocess results: 32/35 succeeded (up from 27/35).**
+**Reprocess results:**
 
 | URL | Before | After | Recovery method |
 |-----|--------|-------|-----------------|
@@ -887,16 +1080,16 @@ Reprocessing with BrightData key showed 27/35 succeeding, with 6 bot-protected s
 
 **Total new tests: 5. Full suite: signal-processor 776, web-extractor 525+ passing.**
 
+</details>
+
 ---
 
 ### Wayback Machine Middle-Tier & CDX API Fixes ✅
 
-The Wayback Machine was previously only available in the dead link recovery path (via the full 4-source `ArchiveRecoveryPipeline`). When primary extraction + Playwright both fail to produce quality content for a live URL, the pipeline jumped straight to paid BrightData — skipping the free Wayback Machine entirely.
+The Wayback Machine was previously only available in the dead link recovery path. When primary extraction + Playwright both fail for a live URL, the pipeline jumped straight to paid BrightData. Now: Primary -> quality check -> Playwright -> Wayback (NEW) -> BrightData. Reprocess results: 33/35 succeeded (up from 32/35).
 
-**Updated pipeline after this change:**
-```
-Primary → quality check → Playwright middle-tier → Wayback middle-tier (NEW) → BrightData fallback
-```
+<details>
+<summary>Implementation details</summary>
 
 #### Phase 1: CDX API Reliability Fixes (`3ba3810`)
 
@@ -913,7 +1106,7 @@ Primary → quality check → Playwright middle-tier → Wayback middle-tier (NE
 - Feature flag check placed at call sites (not just inside method) to ensure proper gating when mocked.
 - 4 tests: Wayback tried when Playwright fails (empty primary), Wayback tried in quality escalation, falls through to BrightData when Wayback fails, skipped when feature flag disabled.
 
-**Reprocess results: 33/35 succeeded (up from 32/35).**
+**Reprocess results:**
 
 | URL | Before | After | Change |
 |-----|--------|-------|--------|
@@ -925,28 +1118,16 @@ Note: The Wayback middle-tier didn't trigger on this dataset because the remaini
 
 **Total new tests: 9. Full suite: signal-processor 776, web-extractor passing.**
 
----
-
-### Roadmap
-
-Priority order for remaining work:
-
-| # | Item | Status | Description |
-|---|------|--------|-------------|
-| 1 | Extraction pipeline reliability | ✅ Done | Content quality detection, dead link recovery, low-strength signal termination |
-| 2 | Community detection | ✅ Done | Neo4j GDS Leiden clustering (24 communities from 441 entities) |
-| 3 | Hybrid NER (GLiNER + LLM) | ✅ Done | Two-stage entity extraction: GLiNER for concrete types, LLM for abstract types |
-| 4 | Monitoring & observability | **NEXT** | Structured logging ✅; pipeline metrics, stage timing still pending |
-| 5 | Image generation (Gemini API) | Pending | Generate hero images for cards missing one |
-| 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
-| 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
-| 8 | Community reports | Pending | LLM-generated summaries for each community cluster |
+</details>
 
 ---
 
-### Next Priority: Extraction Pipeline Reliability
+### Extraction Pipeline Reliability Analysis
 
-The 33/35 headline number is misleading. Several "successful" cards contain no real article content — they're 404 pages, page chrome, or thin snippets that passed the minimum word count but produced meaningless signal cards. The pipeline needs to be more reliable at extracting actual content before any downstream improvements (community detection, NER, etc.) are worth pursuing.
+The 33/35 headline number was misleading. Several "successful" cards contained no real article content -- they were 404 pages, page chrome, or thin snippets. This analysis drove the reliability fixes documented below.
+
+<details>
+<summary>Observed problems and investigation areas</summary>
 
 #### Observed problems (from 33/35 reprocess)
 
@@ -955,45 +1136,48 @@ The 33/35 headline number is misleading. Several "successful" cards contain no r
 | technologyreview | 110 | "MIT Technology Review - Page Not Found Error" | BrightData fetched the 404 page, not the article |
 | wired | 69 | "WIRED Article Not Found - Fast Chatbot Responses Study" | Playwright extracted the 404 page chrome |
 | smithsonianmag | 82 | Content from Playwright dead-link recovery | Thin content from page shell, not the article |
-| arstechnica stars | 30 (FAILED) | — | Genuine 404, correctly failed |
-| sciencedaily | FAILED | — | Bot protection defeats all tiers |
+| arstechnica stars | 30 (FAILED) | -- | Genuine 404, correctly failed |
+| sciencedaily | FAILED | -- | Bot protection defeats all tiers |
 
-Several cards that "succeeded" are really just structured 404 pages — the LLM faithfully structured the error page content into a card with entities and implications, which is worse than failing cleanly because it pollutes the knowledge graph with false signal.
+Several cards that "succeeded" were really just structured 404 pages -- the LLM faithfully structured the error page content into a card with entities and implications, which is worse than failing cleanly because it pollutes the knowledge graph with false signal.
 
-#### Areas to investigate
+#### Areas investigated
 
 1. **404/error page detection**: The quality analyzer checks word count but doesn't detect error page content. Cards titled "Page Not Found" or containing "404" should be rejected, not structured. Need a content-level check (not just HTTP status) since BrightData and Playwright can return 200 status with 404 page content.
 
-2. **Dead link path gaps**: The Wayback middle-tier was added to the quality escalation path in `smart_extraction_handler.py`, but most failing URLs go through the dead-link path in signal-processor's `content_fetching/service.py` which has its own Playwright→BrightData chain. Wayback should also be available in that path.
+2. **Dead link path gaps**: The Wayback middle-tier was added to the quality escalation path in `smart_extraction_handler.py`, but most failing URLs go through the dead-link path in signal-processor's `content_fetching/service.py` which has its own Playwright->BrightData chain. Wayback should also be available in that path.
 
 3. **Minimum quality bar**: 30 words is too low. Many pages return 60-110 words of navigation/sidebar content that technically passes but contains no article content. Need either a higher threshold or a content-quality signal beyond word count.
 
 4. **Entity hallucination from page chrome**: Previous HTML analysis found that Playwright-recovered 404 pages yield entities from sidebar/navigation content (e.g., TechCrunch trending stories, BBC sidebar cards). These entities are real but unrelated to the intended article, contaminating the knowledge graph.
 
-5. **Wayback Machine in dead-link path**: The signal-processor's `content_fetching/service.py` handles dead links with Playwright→BrightData but doesn't try Wayback. For genuine 404s where the original article existed, Wayback is the best recovery option.
+5. **Wayback Machine in dead-link path**: The signal-processor's `content_fetching/service.py` handles dead links with Playwright->BrightData but doesn't try Wayback. For genuine 404s where the original article existed, Wayback is the best recovery option.
 
-This analysis should drive the next round of work — focusing on extraction reliability before any new downstream features.
+</details>
 
 #### Implemented fixes (from E2E signal card analysis)
 
-1. **Low-strength signal termination** — Signals with `signal_strength < 0.3` now raise `LowStrengthSignalError` during entity extraction instead of continuing through the pipeline. The dispatcher catches this, marks the signal FAILED, stores `failure_stage` + `failure_message`, and creates a DLQ entry. Previously, 0.0-strength signals (404 pages) would skip entity extraction but still run implications enrichment, producing hallucinated implications from empty context.
+1. **Low-strength signal termination** -- Signals with `signal_strength < 0.3` now raise `LowStrengthSignalError` during entity extraction instead of continuing through the pipeline. The dispatcher catches this, marks the signal FAILED, stores `failure_stage` + `failure_message`, and creates a DLQ entry.
 
-2. **Legal/policy page detection** — Content validator now detects privacy policies, terms of service, and cookie consent pages via title/opening pattern matching combined with legal keyword density (>=5 keywords). This catches cases like Wired.com where BrightData returned a privacy policy page instead of the article content, causing the structuring LLM to assign a low but non-zero strength (0.3) and producing garbage entities (19 US states).
+2. **Legal/policy page detection** -- Content validator now detects privacy policies, terms of service, and cookie consent pages via title/opening pattern matching combined with legal keyword density (>=5 keywords).
 
-3. **Self-referential relationship filter** — Graph linking skips relationships where `source_id == target_id` (e.g., MIT -> FOUNDED -> MIT).
+3. **Self-referential relationship filter** -- Graph linking skips relationships where `source_id == target_id` (e.g., MIT -> FOUNDED -> MIT).
 
-4. **Sidebar content detection** — Content validator checks URL slug keywords against extracted content. Zero overlap indicates sidebar/boilerplate content rather than the target article.
+4. **Sidebar content detection** -- Content validator checks URL slug keywords against extracted content. Zero overlap indicates sidebar/boilerplate content rather than the target article.
 
-5. **Wayback Machine middle-tier** — Extraction pipeline order changed to Trafilatura -> Jina -> Wayback -> BrightData -> Wayback (final fallback), saving BrightData costs when Wayback has archived content.
+5. **Wayback Machine middle-tier** -- Extraction pipeline order changed to Trafilatura -> Jina -> Wayback -> BrightData -> Wayback (final fallback), saving BrightData costs when Wayback has archived content.
 
-#### Future: Failed signal recovery
+<details>
+<summary>Future: Failed signal recovery ideas</summary>
 
 Low-strength and failed signals now accumulate in the DLQ with full context (`url`, `failure_stage`, `failure_message`). Future recovery approaches to consider:
 
-- **Async retry with alternative sources** — A DLQ sweep worker could search for alternate URLs covering the same topic (e.g., via search API) and re-submit them as new signals
-- **Source URL mutation** — For paywalled/bot-blocked URLs, try URL transformations (AMP versions, Google Cache URLs, Wayback with different timestamps)
-- **Content recovery pipeline** — Separate worker that processes DLQ entries with more aggressive extraction (headless browser with longer wait times, JavaScript rendering, cookie acceptance)
-- **Manual triage UI** — Surface DLQ entries in the frontend for manual URL replacement or dismissal
+- **Async retry with alternative sources** -- A DLQ sweep worker could search for alternate URLs covering the same topic (e.g., via search API) and re-submit them as new signals
+- **Source URL mutation** -- For paywalled/bot-blocked URLs, try URL transformations (AMP versions, Google Cache URLs, Wayback with different timestamps)
+- **Content recovery pipeline** -- Separate worker that processes DLQ entries with more aggressive extraction (headless browser with longer wait times, JavaScript rendering, cookie acceptance)
+- **Manual triage UI** -- Surface DLQ entries in the frontend for manual URL replacement or dismissal
+
+</details>
 
 ---
 
@@ -1001,17 +1185,23 @@ Low-strength and failed signals now accumulate in the DLQ with full context (`ur
 
 Implemented as Neo4j GDS Leiden batch job. See section 12 below for full details.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] Leiden clustering implementation (Neo4j GDS Leiden algorithm)
 - [ ] Community report generation (deprioritized)
 - [x] Periodic batch job (`scripts/detect_communities.py`)
 
-### Tier 4: Future improvements
+</details>
 
-Lower priority or dependent on results from earlier tiers.
+---
 
 #### 9. Hybrid NER Pipeline (GLiNER + LLM) ✅
 
 Two-stage entity extraction: GLiNER (`urchade/gliner_medium-v2.1`) for concrete types (PERSON, ORGANIZATION, LOCATION, EVENT, PUBLICATION, ORGANISM, DISEASE), LLM for abstract types (TECHNOLOGY, CONCEPT, MATERIAL, PRODUCT). Results merged and deduplicated by case-insensitive name match (highest confidence wins).
+
+<details>
+<summary>Implementation details</summary>
 
 **Files created:**
 - `src/pipeline/entities/gliner_extractor.py` — `GlinerEntityExtractor` wrapping GLiNER model with `asyncio.to_thread()`, label mapping, deduplication
@@ -1038,11 +1228,11 @@ Two-stage entity extraction: GLiNER (`urchade/gliner_medium-v2.1`) for concrete 
 - GLiNER struggles with abstract types: TECHNOLOGY (0.57-0.77), CONCEPT (0.37-0.67)
 - Hybrid approach gets best of both: GLiNER's zero-hallucination spans + LLM's abstract reasoning
 
-**Text chunking impact (before → after 300-word overlapping chunks):**
-- GLiNER total entities: 192 → **571** (+197%, avg 7.1 → 23.8/signal)
-- LLM total entities: 470 → 447 (unchanged, sees full text regardless)
-- Merged total entities: 583 → **876** (+50%, avg 21.6 → 36.5/signal)
-- GLiNER truncation warnings: 27 → 20 (remaining 20 are subword-level truncation within individual 300-word chunks, not full-document truncation)
+**Text chunking impact (before -> after 300-word overlapping chunks):**
+- GLiNER total entities: 192 -> **571** (+197%, avg 7.1 -> 23.8/signal)
+- LLM total entities: 470 -> 447 (unchanged, sees full text regardless)
+- Merged total entities: 583 -> **876** (+50%, avg 21.6 -> 36.5/signal)
+- GLiNER truncation warnings: 27 -> 20 (remaining 20 are subword-level truncation within individual 300-word chunks, not full-document truncation)
 - Nature article (`s41586-023-06600-9`) extracted 155 GLiNER entities from a single long scientific paper — previously most of this would have been invisible to GLiNER
 - 32/35 URLs succeeded (3 content-fetching failures, same as pre-chunking run)
 
@@ -1054,25 +1244,40 @@ Two-stage entity extraction: GLiNER (`urchade/gliner_medium-v2.1`) for concrete 
 - [ ] Span anchoring: store character positions for future provenance/citation features (deferred)
 - [x] Evaluate accuracy across entity types on real corpus data (35-URL batch reprocess: GLiNER 571 entities, LLM 447, merged 876)
 
+</details>
+
 #### 10. Entity Embeddings ✅ (completed in Tier 5 Phase 2)
 
 Implemented in Tier 5 Phase 2 — see above.
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] Embedding pipeline: `LiteLLMEmbeddingService` using text-embedding-3-small (1536 dims)
 - [x] `find_similar_by_embedding()` implemented with HNSW cosine similarity
 - [x] Vector index `entity_embedding` created in Neo4j schema
 - [x] 3-step resolution cascade: exact match → embedding similarity → create new
 
+</details>
+
 #### 11. Neo4j Full-Text & Vector Indexes (partially complete)
 
 Vector index implemented in Tier 5 Phase 2. Full-text search deferred.
 
+<details>
+<summary>Implementation details</summary>
+
 - [x] Vector index on Entity.embedding (HNSW cosine, 1536 dims)
 - [ ] Full-text index on Signal title/description/implications
 
+</details>
+
 #### 12. Community Detection via Neo4j GDS Leiden ✅
 
-Batch job that groups densely connected entities into thematic communities using the Leiden algorithm from Neo4j Graph Data Science.
+Batch job that groups densely connected entities into thematic communities using the Leiden algorithm from Neo4j Graph Data Science. Verified on real corpus: 441 entities -> 24 communities with coherent thematic clusters.
+
+<details>
+<summary>Implementation details</summary>
 
 **Files created:**
 - `src/batch/community_detection.py` — Pure functions: `LeidenAssignment`, `CommunityDetectionResult`, `CommunityDetectionSummary` dataclasses + `build_communities_from_leiden_results`, `build_entity_to_community_map`, `derive_signal_community_memberships`, `summarize_community_detection`, `format_communities_as_csv_rows`
@@ -1098,8 +1303,6 @@ Batch job that groups densely connected entities into thematic communities using
 - Idempotent: each run deletes all existing communities and rewrites
 - Neo4j 5.26.20 pinned — 5.26.21 has no compatible GDS version (GDS 2.13.7 supports up to 5.26.20)
 
-**Verified on real corpus:** 441 entities → 24 communities. Coherent thematic clusters (AI/LLM, space tech, biotech, materials science, etc.). Bridge entities (GPT-4, Sequoia, "large language models") correctly span multiple communities.
-
 - [x] Community model with member_entity_ids and entity_count
 - [x] CommunityRepository protocol + in-memory fake + Neo4j implementation
 - [x] Schema indexes for Community.id, Community.level, Entity.community_id
@@ -1109,10 +1312,23 @@ Batch job that groups densely connected entities into thematic communities using
 - [x] Integration tests against real Neo4j + GDS
 - [x] Batched writes for scale (5000 entities per transaction)
 
+</details>
+
 #### 13. Monitoring & Observability
+
+<details>
+<summary>Implementation details</summary>
 
 - [x] Centralized structlog logging with `setup_logging()`, JSON/console renderers, timestamper
 - [x] Structured event logging across worker, dispatcher, schema, content fetching service
 - [x] Fetch diagnostic context in error messages and DLQ entries
 - [ ] Pipeline stage timing metrics
 - [ ] Entity extraction quality metrics (grounded vs. rejected counts)
+
+</details>
+
+---
+
+## Roadmap
+
+Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.
