@@ -41,6 +41,20 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Self-referential relationship filter | Skips relationships where source_id == target_id. |
 | `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata; `extract()` discards metadata. |
 
+## Image Generation
+
+| Decision | Rationale |
+|----------|-----------|
+| Pipeline stage (not batch script) | Existing signals at `IMPLICATIONS_ENRICHED` auto-backfill through the worker; new signals generate images inline. |
+| Gemini 2.5 Flash Image via `google-genai` SDK | Native image generation model; `google-genai` SDK used directly instead of LiteLLM (which lacks image generation support). |
+| `part.inline_data.data` over `part.as_image()` | Avoids Pillow dependency; raw bytes are sufficient for file storage. |
+| Graceful failure (no dead-letter) | Image generation failures are caught internally; signal always advances to `COMPLETED`. Hero image is nice-to-have, not critical to analytical value. |
+| Sentiment-aware prompt | Card polarity mapped to mood descriptors (positive/optimistic, concerning/cautionary, neutral/analytical) for contextual image tone. |
+| Local filesystem storage | `data/hero-images/{signal_id}.{ext}` — simple, no cloud dependency. ~150-300KB per image. |
+| MIME-based file extensions | Extension derived from Gemini's `inline_data.mime_type` (png/jpg/webp); unknown types default to `.png`. |
+| Crash recovery via on-disk check | Before generating, checks if image file already exists on disk; prevents redundant API calls on worker restart. |
+| `COMPLETED` as new terminal status | `IMPLICATIONS_ENRICHED` moved from terminal to actionable; `COMPLETED` added as the final pipeline state. |
+
 ## Pipeline Reliability
 
 | Decision | Rationale |
@@ -67,6 +81,13 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Foresight metrics as additive fields | `novelty_score` and `source_diversity_score` never modify original LLM-assigned fields. |
 | Decomposed AFFILIATED_WITH | Split overused type into PORTFOLIO_OF, TESTIFIED_BEFORE, COLLABORATED_WITH for more precise semantics. |
 | Embedding-based entity dedup | text-embedding-3-small (1536 dims), Neo4j HNSW vector index, cosine similarity threshold 0.85. |
+| Pronoun blocklist (31 terms) | Subject, object, possessive, reflexive forms. Pronouns like "I" and "We" were extracted as PERSON entities. |
+| Determiner prefix filtering | Phrases starting with "a ", "an ", "the ", "this ", etc. rejected. Catches generic descriptions like "a parallelization tool". |
+| Positive-framed extraction prompt | Rewrote "Do NOT extract X" rules as "Extract ONLY proper nouns with Wikipedia articles". Research shows negative instructions prime LLMs to generate the excluded terms (Pink Elephant Problem). |
+| Contrastive few-shot examples in prompt | Two examples showing include/exclude decisions with reasoning. More effective than bare exclusion lists for instruction compliance. |
+| XML-structured prompt with article-first ordering | Article text placed first, extraction rules last. Leverages recency bias in transformer attention for better constraint compliance. |
+| Capitalization heuristic rejected | Attempted and reverted — too many false negatives from sentence-start ambiguity (e.g., "Sequoia Capital" only appearing at position 0). |
+| WordNet/POS generic descriptor filter deferred | Researched but deferred due to false negative risk with common-word entities ("React Native", "Sequoia Capital"). Prompt rewrite achieved sufficient improvement. |
 
 ## Operations & Tooling
 

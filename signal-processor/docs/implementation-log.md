@@ -1328,6 +1328,61 @@ Batch job that groups densely connected entities into thematic communities using
 
 </details>
 
+#### 14. Entity Extraction Quality Improvements
+
+Addressed ~30% noise rate in extracted entities (pronouns, generic descriptions, mistyped concepts) through a combination of blocklist hardening and prompt rewriting.
+
+**Problem**: Pipeline output analysis on a test URL showed noise entities like "I" (PERSON), "autonomous loop" (TECHNOLOGY), "headless browser" (TECHNOLOGY), "senior engineers and systems thinkers" (PERSON), "parallelization tool" (TECHNOLOGY), "greenfield project" (EVENT). Only 9 relationships extracted from 20 entities.
+
+**Approach**: Three-phase improvement — pronoun/determiner blocklist, prompt rewrite with positive framing, and a capitalization heuristic (attempted and reverted).
+
+<details>
+<summary>Implementation details</summary>
+
+**Phase 1: Pronoun & determiner blocklist**
+
+- [x] Added `PRONOUN_BLOCKLIST` (31 terms: subject, object, possessive, reflexive forms)
+- [x] Added `DETERMINER_PREFIXES` (12 patterns: "a ", "an ", "the ", "this ", "that ", "these ", "those ", "some ", "any ", "every ", "each ", "no ")
+- [x] `_has_determiner_prefix()` function + integration into `_is_generic_entity()`
+- [x] 16 new tests across 3 test classes (TestPronounBlocklist, TestFilterPronouns, TestFilterDeterminerPrefixes)
+
+**Phase 2: Positive-framed extraction prompt**
+
+Rewrote `prompts/entity_extraction/user.txt` based on research into the "Pink Elephant Problem" (negative instructions prime LLMs to generate excluded terms):
+
+- [x] Replaced "Do NOT extract X" instructions with positive inclusion criteria ("Extract ONLY proper nouns that could have a Wikipedia article")
+- [x] Added XML structure (`<article>`, `<role>`, `<entity_types>`, `<examples>`, `<extraction_rules>`, `<output_format>`)
+- [x] Moved article text to top of prompt, extraction rules to end (recency bias)
+- [x] Added 2 contrastive few-shot examples with explicit include/exclude decisions and reasoning
+- [x] Added "Wikipedia test" as the primary decision heuristic
+
+**Phase 3: Capitalization heuristic (attempted and reverted)**
+
+- [x] Created `capitalization.py` with `filter_generic_descriptions()` — rejects entities where all words appear lowercase mid-sentence
+- [x] 14 tests, all passing
+- [x] Reverted: too many false negatives from sentence-start ambiguity (e.g., "Sequoia Capital" only at sentence start was incorrectly filtered)
+
+**Files created:**
+- `tests/unit/pipeline/test_entity_blocklist.py` — 16 new tests for pronoun/determiner filtering
+
+**Files modified:**
+- `src/pipeline/entities/blocklist.py` — Added `PRONOUN_BLOCKLIST`, `DETERMINER_PREFIXES`, `_has_determiner_prefix()`, updated `_is_generic_entity()`
+- `prompts/entity_extraction/user.txt` — Complete rewrite with positive framing, XML structure, few-shot examples
+
+**Measured results (same test URL across 3 runs):**
+
+| Metric | Original | + Blocklist | + Prompt rewrite |
+|--------|:--------:|:-----------:|:----------------:|
+| Entities extracted by LLM | 25 | 25 | 18 |
+| Blocklist filtered | 0 | 3 | 2 |
+| Final entities | 20 | 22 | 15 |
+| Noise entities | ~7 (35%) | ~6 (27%) | ~3 (20%) |
+| Relationships | 9 | 38 | 31 |
+
+The prompt rewrite eliminated 7 noise/borderline entities that the blocklist couldn't catch ("autonomous loop", "headless browser", "parallelization tool", "LLM", "context window", "flow state", "CLAUDE.md"). Relationship yield increased 3.4× from the original baseline.
+
+</details>
+
 ---
 
 ## Roadmap

@@ -1,22 +1,78 @@
-Extract named entities from the following text.
+<article>
+{text}
+</article>
 
-Entity types to extract: {entity_types}
+<role>
+You are a named entity extraction system. You extract only proper nouns — specific, uniquely identifiable things that could plausibly have their own Wikipedia article, company website, or technical reference page.
+</role>
 
-Type guidance:
-- ORGANIZATION: Companies, agencies, institutions, government bodies, research labs, venture capital firms (e.g. OpenAI, NASA, MIT, Sequoia Capital, DeepMind).
-- PRODUCT: Specific products, tools, models, software, hardware devices (e.g. GPT-4, iPhone, TensorFlow, DALL-E). A company is NOT a product.
-- TECHNOLOGY: Technical methods, protocols, architectures, standards (e.g. transformer architecture, CRISPR, TCP/IP).
-- PUBLICATION: Academic journals, magazines, or news outlets (e.g. Nature, Science, PNAS, The New York Times).
-- ORGANISM: Biological species, organisms, microbes, plants, animals (e.g. E. coli, Drosophila, SARS-CoV-2, Arabidopsis). NOT diseases or conditions.
-- DISEASE: Diseases, disorders, medical conditions, syndromes (e.g. Alzheimer's, COVID-19, Type 2 Diabetes, PTSD). NOT the pathogen itself.
+<entity_types>
+Types to extract: {entity_types}
 
-Extract up to 25 of the most important named entities.
-Do NOT extract entities mentioned only as metaphors, analogies, or pop culture references.
+- ORGANIZATION: Specific companies, agencies, institutions, government bodies, or research labs (e.g. OpenAI, NASA, MIT, Sequoia Capital, DeepMind).
+- PRODUCT: A specific named product, tool, model, or software (e.g. GPT-4, iPhone, TensorFlow, DALL-E). A company is NOT a product.
+- TECHNOLOGY: A specific named protocol, framework, standard, or method that has its own documentation (e.g. transformer architecture, CRISPR, TCP/IP, WebSocket, Kubernetes).
+- CONCEPT: A named theory, paradigm, or well-established idea with a recognized name (e.g. Moore's Law, Agile methodology, supply chain resilience).
+- EVENT: A specific named occurrence with a time or place (e.g. CES 2025, the COVID-19 pandemic, the 2008 financial crisis).
+- PUBLICATION: A specific journal, magazine, or news outlet (e.g. Nature, Science, The New York Times).
+- ORGANISM: A specific biological species or organism (e.g. E. coli, Drosophila, SARS-CoV-2). Not diseases.
+- DISEASE: A specific disease, disorder, or medical condition (e.g. Alzheimer's, COVID-19, Type 2 Diabetes). Not the pathogen itself.
+</entity_types>
 
+<examples>
+<example>
+<input>Anthropic released Claude 3.5 Sonnet last year, and senior engineers praised its autonomous reasoning loop. The team used headless browsers and a custom parallelization tool to benchmark performance on greenfield projects.</input>
+<extracted>
+[
+  {{"name": "Anthropic", "type": "ORGANIZATION", "confidence": 0.95}},
+  {{"name": "Claude 3.5 Sonnet", "type": "PRODUCT", "confidence": 0.95}}
+]
+</extracted>
+<decisions>
+- "Anthropic" — specific company with a Wikipedia page. INCLUDE.
+- "Claude 3.5 Sonnet" — specific named AI model. INCLUDE.
+- "senior engineers" — generic role description, not a proper noun. EXCLUDE.
+- "autonomous reasoning loop" — generic architecture pattern, no Wikipedia page. EXCLUDE.
+- "headless browsers" — generic technology category, not a specific product. EXCLUDE.
+- "parallelization tool" — generic tool description, not a named product. EXCLUDE.
+- "greenfield projects" — generic project type, not a specific named event. EXCLUDE.
+</decisions>
+</example>
+
+<example>
+<input>Zach used Playwright MCP and Sequential Thinking to orchestrate Agent 1 through CI/CD pipelines on GitHub, while monitoring progress in Linear and Slack.</input>
+<extracted>
+[
+  {{"name": "Playwright MCP", "type": "PRODUCT", "confidence": 0.9}},
+  {{"name": "Sequential Thinking", "type": "TECHNOLOGY", "confidence": 0.85}},
+  {{"name": "GitHub", "type": "PRODUCT", "confidence": 0.95}},
+  {{"name": "Linear", "type": "PRODUCT", "confidence": 0.9}},
+  {{"name": "Slack", "type": "PRODUCT", "confidence": 0.95}},
+  {{"name": "CI/CD", "type": "TECHNOLOGY", "confidence": 0.8}}
+]
+</extracted>
+<decisions>
+- "Playwright MCP" — specific named tool. INCLUDE.
+- "Sequential Thinking" — specific named MCP tool. INCLUDE.
+- "Agent 1" — ambiguous reference, not a proper noun with a stable identity. EXCLUDE.
+- "CI/CD pipelines" — "CI/CD" is a well-known named practice with Wikipedia page. INCLUDE. But "pipelines" is generic — extract only "CI/CD".
+- "GitHub", "Linear", "Slack" — specific named products. INCLUDE.
+</decisions>
+</example>
+</examples>
+
+<extraction_rules>
+Extract ONLY entities that satisfy ALL of these criteria:
+1. It is a proper noun — a unique, specifically named thing (not a generic description)
+2. It could plausibly have its own Wikipedia article or official reference page
+3. It fits one of the entity types listed above
+
+Extract up to 25 of the most important entities. Only include entities with confidence >= 0.7.
+
+When uncertain, ask yourself: "Can I link this to a specific Wikipedia article or official page?" If the answer is no, exclude it.
+</extraction_rules>
+
+<output_format>
 Return a JSON object with a single key "entities" containing an array of objects.
 Each object must have: "name" (string), "type" (one of the entity types above), "confidence" (float 0-1).
-
-Only include entities you are confident about (confidence >= 0.7).
-
-Text:
-{text}
+</output_format>

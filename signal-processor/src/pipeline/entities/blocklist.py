@@ -25,6 +25,22 @@ GENERIC_ENTITY_BLOCKLIST = frozenset({
     "country", "region", "city", "state", "government",
 })
 
+PRONOUN_BLOCKLIST = frozenset({
+    "i", "me", "my", "mine", "myself",
+    "we", "us", "our", "ours", "ourselves",
+    "you", "your", "yours", "yourself", "yourselves",
+    "he", "him", "his", "himself",
+    "she", "her", "hers", "herself",
+    "it", "its", "itself",
+    "they", "them", "their", "theirs", "themselves",
+})
+
+DETERMINER_PREFIXES = (
+    "a ", "an ", "some ", "any ",
+    "the ", "this ", "that ", "these ", "those ",
+    "every ", "each ", "no ",
+)
+
 _BLOCKED_PLURALS_SUFFIX = "s"
 
 
@@ -35,8 +51,18 @@ def _normalize_for_blocklist(name: str) -> str:
     return normalized
 
 
+def _has_determiner_prefix(normalized: str) -> bool:
+    return any(normalized.startswith(prefix) for prefix in DETERMINER_PREFIXES)
+
+
 def _is_generic_entity(name: str) -> bool:
     normalized = _normalize_for_blocklist(name)
+
+    if normalized in PRONOUN_BLOCKLIST:
+        return True
+
+    if _has_determiner_prefix(normalized):
+        return True
 
     if " " in normalized:
         return False
