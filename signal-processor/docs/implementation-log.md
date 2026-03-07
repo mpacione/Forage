@@ -1322,8 +1322,9 @@ Batch job that groups densely connected entities into thematic communities using
 - [x] Centralized structlog logging with `setup_logging()`, JSON/console renderers, timestamper
 - [x] Structured event logging across worker, dispatcher, schema, content fetching service
 - [x] Fetch diagnostic context in error messages and DLQ entries
-- [ ] Pipeline stage timing metrics
-- [ ] Entity extraction quality metrics (grounded vs. rejected counts)
+- [x] Context propagation via `structlog.contextvars` — `signal_id` auto-attached to all log events during dispatch
+- [x] Pipeline stage timing — `stage_completed` event with `stage` name and `duration_ms` per dispatch
+- [x] Entity extraction quality summary — `entity_extraction_summary` event with counts at each filtering step (extracted, grounding rejected, author filtered, publication filtered, blocklist filtered, type corrected, capped, merged, final)
 
 </details>
 

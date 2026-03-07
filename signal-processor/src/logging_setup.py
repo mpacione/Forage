@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 import structlog
+from structlog.contextvars import merge_contextvars
 from structlog.dev import ConsoleRenderer
 from structlog.processors import JSONRenderer, TimeStamper
 from structlog.stdlib import LoggerFactory, add_log_level, filter_by_level
@@ -28,6 +29,7 @@ def setup_logging(log_level: str = "INFO", debug: bool = False) -> None:
 
     structlog.configure(
         processors=[
+            merge_contextvars,
             add_log_level,
             TimeStamper(fmt="ISO"),
             filter_by_level,

@@ -77,6 +77,8 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Neo4j native vector index (FAISS dropped) | Neo4j handles concurrency natively; one less component to manage. |
 | Batch insert via UNWIND | ~10x faster than individual CREATE statements for bulk ingestion. |
 | structlog for logging | JSON renderer in production, console renderer in debug mode. Consistent with web-extractor. |
+| Structured log events for metrics (no OpenTelemetry) | Zero new dependencies. `time.monotonic()` + structlog emits `stage_completed` and `entity_extraction_summary` events queryable with `jq`. Sufficient at current scale. |
+| Context propagation via structlog.contextvars | `signal_id` bound at dispatch entry, cleared on exit. All log events within a pipeline run automatically carry signal context. |
 | uv package manager | Fast, modern, Rust-based. |
 | Ruff only (no Black) | Single tool for linting and formatting. |
 | Community detection via Neo4j GDS Leiden | Resolution 1.5 for better granularity at scale. Min community size 3 to filter noise. |

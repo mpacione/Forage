@@ -4,12 +4,16 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+import structlog
+
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.entities.alias_matching import merge_alias_entities
 from src.pipeline.entities.blocklist import filter_generic_entities
 from src.pipeline.entities.grounding import ground_entities
 from src.repositories.protocols import EntityRepository, SignalRepository
+
+logger = structlog.get_logger()
 
 if TYPE_CHECKING:
     from src.pipeline.entities.embedding import EmbeddingService
@@ -215,17 +219,36 @@ class EntityExtractionService:
         extracted = await self._entity_extractor.extract(
             signal.raw_markdown, ENTITY_TYPES
         )
+        extracted_count = len(extracted)
 
-        grounded = ground_entities(extracted, signal.raw_markdown)
-        grounded = filter_author_entities(grounded, signal.author)
-        grounded = filter_source_publication(grounded, signal.domain)
-        grounded = filter_generic_entities(grounded)
-        grounded = correct_org_product_types(grounded)
-        grounded = cap_entities(grounded, MAX_ENTITIES)
-        grounded = merge_alias_entities(grounded)
+        after_grounding = ground_entities(extracted, signal.raw_markdown)
+        after_author = filter_author_entities(after_grounding, signal.author)
+        after_publication = filter_source_publication(after_author, signal.domain)
+        after_blocklist = filter_generic_entities(after_publication)
+        after_type_correction = correct_org_product_types(after_blocklist)
+        type_corrected_count = sum(
+            1
+            for before, after in zip(after_blocklist, after_type_correction, strict=True)
+            if before.type != after.type
+        )
+        after_cap = cap_entities(after_type_correction, MAX_ENTITIES)
+        final = merge_alias_entities(after_cap)
+
+        logger.info(
+            "entity_extraction_summary",
+            extracted_count=extracted_count,
+            grounding_rejected_count=extracted_count - len(after_grounding),
+            author_filtered_count=len(after_grounding) - len(after_author),
+            publication_filtered_count=len(after_author) - len(after_publication),
+            blocklist_filtered_count=len(after_publication) - len(after_blocklist),
+            type_corrected_count=type_corrected_count,
+            capped_count=len(after_type_correction) - len(after_cap),
+            merged_count=len(after_cap) - len(final),
+            final_count=len(final),
+        )
 
         entity_ids: list[str] = []
-        for extracted_entity in grounded:
+        for extracted_entity in final:
             entity_id = await self._resolve_entity(extracted_entity)
             entity_ids.append(entity_id)
 

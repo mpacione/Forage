@@ -39,6 +39,13 @@ class TestSetupLogging:
         processor_types = [type(p).__name__ for p in processors]
         assert "TimeStamper" in processor_types
 
+    def test_configures_merge_contextvars_as_first_processor(self) -> None:
+        setup_logging(log_level="INFO", debug=False)
+
+        config = structlog.get_config()
+        processors = config["processors"]
+        assert processors[0] is structlog.contextvars.merge_contextvars
+
     def test_is_idempotent(self) -> None:
         setup_logging(log_level="INFO", debug=False)
         setup_logging(log_level="INFO", debug=False)

@@ -34,6 +34,9 @@ All five stages are operational. Submit a URL via `POST /signals` and the worker
 | Content quality gates | Low-strength termination, legal page detection, sidebar detection, 404 detection | `content_fetching/service.py` |
 | Extraction pipeline V2 | Simplified 4-tool smart router replacing 14 extractors | web-extractor |
 | Centralized logging | structlog with JSON/console renderers, structured events across all services | `logging_setup.py` |
+| Context propagation | `signal_id` auto-attached to all log events during dispatch via structlog contextvars | `worker/dispatcher.py` |
+| Pipeline stage timing | `stage_completed` event with stage name and `duration_ms` per dispatch call | `worker/dispatcher.py` |
+| Entity extraction metrics | `entity_extraction_summary` event with counts at each filtering step | `entities/service.py` |
 | Batch reprocess E2E test | 35-URL full pipeline test with HTML review card generation | `tests/e2e/test_batch_reprocess.py` |
 
 ## Roadmap
@@ -43,16 +46,14 @@ All five stages are operational. Submit a URL via `POST /signals` and the worker
 | 1 | Extraction pipeline reliability | ✅ Done | Content quality detection, dead link recovery, low-strength signal termination |
 | 2 | Community detection | ✅ Done | Neo4j GDS Leiden clustering (24 communities from 441 entities) |
 | 3 | Hybrid NER (GLiNER + LLM) | ✅ Done | Two-stage entity extraction with text chunking for long documents |
-| 4 | Monitoring & observability | **Next** | Structured logging ✅; pipeline stage timing and entity extraction quality metrics pending |
-| 5 | Image generation (Gemini API) | Pending | Generate hero images for cards missing one |
+| 4 | Monitoring & observability | ✅ Done | Structured logging, context propagation, stage timing, entity extraction quality metrics |
+| 5 | Image generation (Gemini API) | **Next** | Generate hero images for cards missing one |
 | 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
 | 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
 | 8 | Community reports | Pending | LLM-generated summaries for each community cluster |
 
 ## Open items
 
-- [ ] Pipeline stage timing metrics
-- [ ] Entity extraction quality metrics (grounded vs rejected counts)
 - [ ] Full-text index on Signal title/description/implications
 - [ ] Image generation (Gemini API) for missing hero images
 - [ ] Community report generation

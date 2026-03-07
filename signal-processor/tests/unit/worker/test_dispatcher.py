@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
+import structlog.contextvars
+import structlog.testing
 
 from src.models.dead_letter import ErrorType
 from src.models.signal import ProcessingStatus, Signal
@@ -366,3 +370,180 @@ class TestDispatcherStatusToStageMapping:
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHING
+
+
+class TestDispatcherContextPropagation:
+    async def test_binds_signal_id_to_context_during_stage_execution(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        captured_context: dict[str, object] = {}
+
+        async def context_capturing_stage(signal: Signal) -> None:
+            captured_context.update(structlog.contextvars.get_contextvars())
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: context_capturing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        assert captured_context.get("signal_id") == signal.id
+
+    async def test_clears_contextvars_after_successful_dispatch(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        async def noop_stage(signal: Signal) -> None:
+            pass
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: noop_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        assert "signal_id" not in structlog.contextvars.get_contextvars()
+
+    async def test_clears_contextvars_after_failed_dispatch(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        failing_stage = FakeStageFunction(error=RuntimeError("Boom"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        assert "signal_id" not in structlog.contextvars.get_contextvars()
+
+
+class TestDispatcherStageTiming:
+    async def test_emits_stage_completed_with_stage_name_and_duration(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        stage = FakeStageFunction()
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await dispatcher.dispatch(signal)
+
+        stage_events = [
+            log for log in captured if log.get("event") == "stage_completed"
+        ]
+        assert len(stage_events) == 1
+        assert stage_events[0]["stage"] == "structuring"
+        assert isinstance(stage_events[0]["duration_ms"], float)
+        assert stage_events[0]["duration_ms"] >= 0
+
+    async def test_duration_reflects_actual_execution_time(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        async def slow_stage(signal: Signal) -> None:
+            await asyncio.sleep(0.05)
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: slow_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await dispatcher.dispatch(signal)
+
+        stage_events = [
+            log for log in captured if log.get("event") == "stage_completed"
+        ]
+        assert stage_events[0]["duration_ms"] >= 40
+
+    @pytest.mark.parametrize(
+        ("status", "expected_stage_name"),
+        [
+            (ProcessingStatus.PENDING, "content_fetching"),
+            (ProcessingStatus.EXTRACTED, "structuring"),
+            (ProcessingStatus.STRUCTURED, "entity_extraction"),
+            (ProcessingStatus.ENTITIES_RESOLVED, "graph_linking"),
+            (ProcessingStatus.GRAPH_LINKED, "implications_enrichment"),
+        ],
+    )
+    async def test_uses_correct_stage_name_for_each_status(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+        status: ProcessingStatus,
+        expected_stage_name: str,
+    ) -> None:
+        stage = FakeStageFunction()
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={status: stage},
+        )
+
+        signal = make_signal({"processing_status": status})
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await dispatcher.dispatch(signal)
+
+        stage_events = [
+            log for log in captured if log.get("event") == "stage_completed"
+        ]
+        assert len(stage_events) == 1
+        assert stage_events[0]["stage"] == expected_stage_name
+
+    async def test_does_not_emit_stage_completed_on_failure(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        failing_stage = FakeStageFunction(error=RuntimeError("Boom"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await dispatcher.dispatch(signal)
+
+        stage_events = [
+            log for log in captured if log.get("event") == "stage_completed"
+        ]
+        assert len(stage_events) == 0

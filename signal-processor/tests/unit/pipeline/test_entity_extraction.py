@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 
 import pytest
+import structlog.testing
 
 from src.models.entity import Entity
 from src.models.signal import ProcessingStatus, SignalCard
@@ -1221,3 +1222,292 @@ class TestEmbeddingEntityResolution:
         await service.process(signal)
 
         assert len(entity_repo._entities) == 2
+
+
+METRICS_MARKDOWN = (
+    "OpenAI launched GPT-5 in partnership with Microsoft. "
+    "Sam Altman leads the sensor initiative at Acme Labs Inc."
+)
+
+
+def _metrics_entities() -> list[ExtractedEntity]:
+    return [
+        ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ExtractedEntity(name="GPT-5", type="TECHNOLOGY", confidence=0.92),
+        ExtractedEntity(name="Sam Altman", type="PERSON", confidence=0.88),
+        ExtractedEntity(name="Microsoft", type="ORGANIZATION", confidence=0.85),
+    ]
+
+
+def _find_summary_event(captured: list[dict]) -> dict | None:
+    return next(
+        (log for log in captured if log.get("event") == "entity_extraction_summary"),
+        None,
+    )
+
+
+class TestEntityExtractionSummaryMetrics:
+    async def test_emits_summary_with_extracted_and_final_counts(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entities = _metrics_entities()
+        extractor = FakeEntityExtractor(results=entities)
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": METRICS_MARKDOWN,
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.8,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is not None
+        assert summary["extracted_count"] == 4
+        assert summary["final_count"] == 4
+
+    async def test_reports_grounding_rejected_count(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entities = [
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+            ExtractedEntity(name="Anthropic", type="ORGANIZATION", confidence=0.90),
+            ExtractedEntity(name="Nonexistent Corp", type="ORGANIZATION", confidence=0.80),
+        ]
+        extractor = FakeEntityExtractor(results=entities)
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "OpenAI released a new model today.",
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.8,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is not None
+        assert summary["grounding_rejected_count"] == 2
+
+    async def test_reports_author_filtered_count(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entities = [
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+            ExtractedEntity(name="Jane Smith", type="PERSON", confidence=0.88),
+        ]
+        extractor = FakeEntityExtractor(results=entities)
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "OpenAI announced by Jane Smith in a new report.",
+            "author": "Jane Smith",
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.8,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is not None
+        assert summary["author_filtered_count"] == 1
+
+    async def test_reports_blocklist_filtered_count(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entities = [
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+            ExtractedEntity(name="sensor", type="TECHNOLOGY", confidence=0.80),
+        ]
+        extractor = FakeEntityExtractor(results=entities)
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "OpenAI built a new sensor for detection.",
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.8,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is not None
+        assert summary["blocklist_filtered_count"] == 1
+
+    async def test_reports_type_corrected_count(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        entities = [
+            ExtractedEntity(name="Acme Labs Inc", type="PRODUCT", confidence=0.85),
+            ExtractedEntity(name="OpenAI", type="ORGANIZATION", confidence=0.95),
+        ]
+        extractor = FakeEntityExtractor(results=entities)
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "Acme Labs Inc and OpenAI formed a partnership.",
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.8,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is not None
+        assert summary["type_corrected_count"] == 1
+
+    async def test_reports_capped_count_when_exceeding_max_entities(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        names = [f"Entity{i}" for i in range(30)]
+        markdown = " ".join(names) + " are all mentioned here."
+        entities = [
+            ExtractedEntity(name=name, type="ORGANIZATION", confidence=0.9 - i * 0.01)
+            for i, name in enumerate(names)
+        ]
+        extractor = FakeEntityExtractor(results=entities)
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": markdown,
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.8,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is not None
+        assert summary["capped_count"] == 5
+
+    async def test_no_summary_for_null_strength_early_return(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=_metrics_entities())
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": METRICS_MARKDOWN,
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=None,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is None
+
+    async def test_no_summary_for_low_strength_signal(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=_metrics_entities())
+        entity_repo = InMemoryEntityRepository()
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": METRICS_MARKDOWN,
+            "card": SignalCard(
+                title="Test",
+                source_domain="example.com",
+                source_url="https://example.com/test",
+                signal_strength=0.1,
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with structlog.testing.capture_logs() as captured:
+            with pytest.raises(LowStrengthSignalError):
+                await service.process(signal)
+
+        summary = _find_summary_event(captured)
+        assert summary is None
