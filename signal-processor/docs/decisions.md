@@ -117,6 +117,8 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Three complementary mechanisms | Atomic claim prevents races at claim time. CAS provides defense-in-depth if atomic claim somehow fails. TTL sweep handles crashes/timeouts. Each addresses a different failure mode. |
 | Dispatcher routes by IN_PROGRESS status | After atomic claiming, signals arrive at the dispatcher already in IN_PROGRESS status. The dispatcher uses `IN_PROGRESS_TO_ACTIONABLE` reverse mapping to find the correct stage function. |
 | Worker ID generated at startup | Each worker gets a unique ID (e.g., `worker-a1b2c3d4`) for `claimed_by` tracking and operational log correlation. |
+| `claim_by_id` for targeted claiming | `claim_next_actionable` grabs any actionable signal, causing races when multiple consumers (e.g., Docker worker and E2E tests) compete. `claim_by_id` atomically claims a specific signal by ID, enabling targeted processing without contention. |
+| Deprecated `fetch_next_actionable` removed | Non-atomic read-then-write methods removed from protocol, repos, and tests after all callers migrated to atomic claiming. |
 
 ## Operations & Tooling
 

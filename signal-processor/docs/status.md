@@ -53,6 +53,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Atomic signal claiming | Single-query fetch-and-claim with Neo4j write lock prevents duplicate processing across workers | `signal_repo.py`, `polling.py` |
 | Compare-and-swap dispatch | CAS-guarded status transitions prevent blind overwrites on failure; defense-in-depth | `dispatcher.py` |
 | Stuck signal recovery | TTL-based periodic sweep resets signals stuck in IN_PROGRESS past configurable threshold | `polling.py`, `signal_repo.py` |
+| Targeted signal claiming | `claim_by_id` atomically claims a specific signal by ID, enabling E2E tests to coexist with Docker worker | `signal_repo.py`, `protocols.py` |
 
 ## Roadmap
 
