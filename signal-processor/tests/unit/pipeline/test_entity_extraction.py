@@ -15,6 +15,7 @@ from src.pipeline.entities.service import (
     LowStrengthSignalError,
     cap_entities,
     correct_org_product_types,
+    disambiguate_product_person,
     filter_author_entities,
     filter_source_publication,
 )
@@ -943,6 +944,133 @@ class TestCorrectOrgProductTypes:
         ]
         result = correct_org_product_types(entities)
         assert result[0].type == "ORGANIZATION"
+
+
+class TestDisambiguateProductPerson:
+    def test_corrects_claude_from_person_to_product(self) -> None:
+        entities = [
+            ExtractedEntity(name="Claude", type="PERSON", confidence=0.85),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+        assert result[0].name == "Claude"
+
+    def test_corrects_alexa_from_person_to_product(self) -> None:
+        entities = [
+            ExtractedEntity(name="Alexa", type="PERSON", confidence=0.80),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_corrects_siri_from_person_to_product(self) -> None:
+        entities = [
+            ExtractedEntity(name="Siri", type="PERSON", confidence=0.80),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_corrects_cortana_from_person_to_product(self) -> None:
+        entities = [
+            ExtractedEntity(name="Cortana", type="PERSON", confidence=0.80),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_corrects_gemini_from_person_to_product(self) -> None:
+        entities = [
+            ExtractedEntity(name="Gemini", type="PERSON", confidence=0.80),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_corrects_copilot_from_person_to_product(self) -> None:
+        entities = [
+            ExtractedEntity(name="Copilot", type="PERSON", confidence=0.80),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_case_insensitive_matching(self) -> None:
+        entities = [
+            ExtractedEntity(name="claude", type="PERSON", confidence=0.85),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_keeps_real_person_unchanged(self) -> None:
+        entities = [
+            ExtractedEntity(name="Elon Musk", type="PERSON", confidence=0.95),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PERSON"
+
+    def test_keeps_organization_unchanged(self) -> None:
+        entities = [
+            ExtractedEntity(name="Anthropic", type="ORGANIZATION", confidence=0.95),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "ORGANIZATION"
+
+    def test_keeps_product_already_typed_correctly(self) -> None:
+        entities = [
+            ExtractedEntity(name="Claude", type="PRODUCT", confidence=0.90),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+
+    def test_preserves_confidence(self) -> None:
+        entities = [
+            ExtractedEntity(name="Claude", type="PERSON", confidence=0.87),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].confidence == 0.87
+
+    def test_handles_empty_list(self) -> None:
+        result = disambiguate_product_person([])
+        assert result == []
+
+    def test_handles_mixed_list(self) -> None:
+        entities = [
+            ExtractedEntity(name="Claude", type="PERSON", confidence=0.85),
+            ExtractedEntity(name="Elon Musk", type="PERSON", confidence=0.95),
+            ExtractedEntity(name="Anthropic", type="ORGANIZATION", confidence=0.92),
+        ]
+        result = disambiguate_product_person(entities)
+        assert result[0].type == "PRODUCT"
+        assert result[0].name == "Claude"
+        assert result[1].type == "PERSON"
+        assert result[1].name == "Elon Musk"
+        assert result[2].type == "ORGANIZATION"
+        assert result[2].name == "Anthropic"
+
+
+class TestDisambiguateProductPersonIntegration:
+    async def test_service_disambiguates_ai_product_typed_as_person(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+    ) -> None:
+        extractor = FakeEntityExtractor(results=[
+            ExtractedEntity(name="Claude", type="PERSON", confidence=0.85),
+            ExtractedEntity(name="Anthropic", type="ORGANIZATION", confidence=0.95),
+        ])
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": "Anthropic released Claude, their latest AI assistant.",
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        entities = list(entity_repo._entities.values())
+        claude_entity = next(e for e in entities if e.name == "Claude")
+        assert claude_entity.type == "PRODUCT"
 
 
 class TestOrgProductCorrectionIntegration:

@@ -26,7 +26,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Graph linking | ~37 canonical relationship types, confidence-filtered (≥0.6), direction-validated, critic-reviewed | `graph/service.py` |
 | Implications enrichment | Strategic analysis with entity/relationship context | `implications/service.py` |
 | Entity grounding | Entities verified against source text, hallucinations rejected | `entities/service.py` |
-| Entity blocklist | Generic/noise entities filtered — pronouns, determiner-prefixed phrases, ~50 generic terms | `entities/blocklist.py` |
+| Entity blocklist | Generic/noise entities filtered — pronouns, determiner-prefixed phrases, ~130 generic terms across 12 categories | `entities/blocklist.py` |
 | Entity extraction prompt | Positive-framed prompt with XML structure, contrastive few-shot examples, Wikipedia test heuristic | `prompts/entity_extraction/user.txt` |
 | Alias deduplication | Embedding-based entity resolution (exact match → cosine similarity → create new) | `entities/embedding.py` |
 | Relationship critic | Haiku-based validation pass corrects relationship types and directions | `graph/critic.py` |
@@ -40,8 +40,19 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Pipeline stage timing | `stage_completed` event with stage name and `duration_ms` per dispatch call | `worker/dispatcher.py` |
 | Entity extraction metrics | `entity_extraction_summary` event with counts at each filtering step | `entities/service.py` |
 | Entity quality improvements | Pronoun/determiner blocklist + positive-framed prompt reduced noise entities by ~60% and increased relationship yield 3.4× | `blocklist.py`, `user.txt` |
+| Entity type alignment | LLM prompt aligned to all 11 entity types (added PERSON, LOCATION, MATERIAL) | `prompts/entity_extraction/user.txt` |
+| Expanded blocklist | ~130 generic terms across 12 categories (biology, medical, materials, energy, business, etc.) | `entities/blocklist.py` |
+| Product/person disambiguation | AI products with human names (Claude, Alexa, Siri, etc.) corrected from PERSON to PRODUCT | `entities/service.py` |
+| IS_A abbreviation filtering | Critic prompt rejects abbreviation expansions masquerading as IS_A type hierarchies | `prompts/graph_critic/user.txt` |
+| Horizon calibration | Structuring prompt calibration reduces over-concentration on "emerging_pattern" | `prompts/structuring/system.txt` |
 | Batch reprocess E2E test | 35-URL full pipeline test with HTML review card generation | `tests/e2e/test_batch_reprocess.py` |
 | Image generation | Gemini 2.5 Flash Image hero images with sentiment-aware prompting, MIME-based file extensions, crash recovery | `image_generation/service.py` |
+| Full-text search | Lucene-backed full-text index on 6 denormalized Signal fields (title, description, implications, topics, entity names, relationships) | `signal_repo.py`, `schema.py` |
+| Graph traversal | MENTIONS edges between Signal→Entity nodes; related signals via shared entities, signals by entity | `signal_repo.py` |
+| Search & traversal API | `GET /signals/search`, `GET /signals/by-entity/{entity_id}`, `GET /signals/{id}/related` | `routes/signals.py` |
+| Atomic signal claiming | Single-query fetch-and-claim with Neo4j write lock prevents duplicate processing across workers | `signal_repo.py`, `polling.py` |
+| Compare-and-swap dispatch | CAS-guarded status transitions prevent blind overwrites on failure; defense-in-depth | `dispatcher.py` |
+| Stuck signal recovery | TTL-based periodic sweep resets signals stuck in IN_PROGRESS past configurable threshold | `polling.py`, `signal_repo.py` |
 
 ## Roadmap
 
@@ -52,17 +63,21 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 3 | Hybrid NER (GLiNER + LLM) | ✅ Done | Two-stage entity extraction with text chunking for long documents |
 | 4 | Monitoring & observability | ✅ Done | Structured logging, context propagation, stage timing, entity extraction quality metrics |
 | 5 | Image generation (Gemini API) | ✅ Done | Gemini 2.5 Flash Image hero images as pipeline stage 6 |
-| 6 | Full-text search | Pending | Neo4j full-text index on signal title/description/implications |
-| 7 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
-| 8 | Community reports | Pending | LLM-generated summaries for each community cluster |
+| 6 | Full-text search & graph traversal | ✅ Done | Full-text index on 6 denormalized fields, MENTIONS edges, search/related/by-entity endpoints |
+| 7 | Signal claiming & race condition prevention | ✅ Done | Atomic fetch-and-claim, compare-and-swap dispatch, TTL-based stuck signal recovery |
+| 8 | Extraction quality refinement | ✅ Done | Entity type alignment, expanded blocklist, product/person disambiguation, IS_A abbreviation filtering, horizon calibration, sentiment calibration, CREATED direction guard |
+| 9 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
+| 10 | Community reports | Pending | LLM-generated summaries for each community cluster |
 
 ## Open items
 
-- [ ] Full-text index on Signal title/description/implications
+- [x] Full-text search & graph traversal (6 denormalized fields, MENTIONS edges, 3 API endpoints)
 - [x] Image generation (Gemini API) for missing hero images
 - [ ] Community report generation
 - [ ] Span anchoring — store character positions for provenance/citation features (deferred)
 - [ ] Frontend — web UI for browsing signals, entities, relationships, communities
+- [x] Signal claiming & race condition prevention — atomic claim, CAS dispatch, TTL stuck signal recovery
+- [x] Extraction quality refinement — entity type alignment, expanded blocklist, product/person disambiguation, prompt calibration
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage
 
 ## Empirical results (35-URL e2e batch reprocess)

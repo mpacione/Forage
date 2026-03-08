@@ -1385,6 +1385,64 @@ The prompt rewrite eliminated 7 noise/borderline entities that the blocklist cou
 
 ---
 
+## Extraction Quality Refinement (2026-03-07)
+
+Corpus analysis of 34 e2e signal cards (562 entities, 739 relationships) revealed seven quality issues. All seven addressed:
+
+### Changes
+
+**1. Entity type alignment** — LLM entity extraction prompt (`prompts/entity_extraction/user.txt`)
+- Added PERSON, LOCATION, MATERIAL type definitions (was 8 types, now 11 — matching GLiNER)
+- Added explicit disambiguation guidance: "AI assistants and models are products, even if they have human-sounding names"
+
+**2. Expanded blocklist** — `src/pipeline/entities/blocklist.py`
+- Expanded from ~50 to ~130 generic terms across 12 categories
+- New categories: biology organisms (bacteria, virus, fungi, mice), medical (drug, vaccine, therapy), materials (metal, polymer, alloy), energy (battery, reactor, turbine), business (startup, company, firm)
+- Expanded existing: software (+app, plugin, bot, agent), tech (+feature, process, project), infrastructure (+node, cluster, container), roles (+author, founder, investor, team), publications (+journal, whitepaper, podcast), geography (+continent, agency, bureau)
+
+**3. IS_A abbreviation filtering** — `prompts/graph_critic/user.txt`
+- Added rule 4: reject IS_A used for abbreviation expansions (e.g., "DARPA IS_A Defense Advanced Research Projects Agency")
+- These are "stands for" relationships, not type hierarchies
+
+**4. Horizon type calibration** — `prompts/structuring/system.txt`
+- 81% of signals were classified as "emerging_pattern" (LLM defaulting)
+- Added calibration guidance distinguishing weak_signal (single data points) from emerging_pattern (2+ data points forming a pattern)
+- Added explicit rule: "If the article describes a single event or announcement, prefer weak_signal"
+
+**5. Product/person disambiguation** — `src/pipeline/entities/service.py` (TDD: 14 new tests)
+- New `disambiguate_product_person()` step in entity processing pipeline
+- Known AI products with human names (Claude, Alexa, Siri, Cortana, Gemini, Copilot) corrected from PERSON → PRODUCT
+- Wired between `correct_org_product_types` and `cap_entities`
+- New `disambiguation_count` field in `entity_extraction_summary` structured log
+
+**6. CREATED direction guard** — `prompts/graph_critic/user.txt`
+- Added rule 5: reverse CREATED relationships where AI model/product is listed as creator of company
+
+**7. Sentiment calibration** — `prompts/structuring/system.txt`
+- Military/defense articles scored neutral regardless of framing
+- Added guidance: score based on article framing, not technology nature
+
+### Files modified
+
+| File | Change |
+|------|--------|
+| `prompts/entity_extraction/user.txt` | Added PERSON, LOCATION, MATERIAL type definitions with disambiguation guidance |
+| `src/pipeline/entities/blocklist.py` | Expanded from ~50 to ~130 generic terms across 12 categories |
+| `prompts/graph_critic/user.txt` | Added rules 4 (IS_A abbreviation filter) and 5 (CREATED direction guard) |
+| `prompts/structuring/system.txt` | Added horizon calibration + sentiment calibration |
+| `src/pipeline/entities/service.py` | Added `disambiguate_product_person()` step + logging |
+| `tests/unit/pipeline/test_entity_extraction.py` | 14 new tests (13 unit + 1 integration) |
+| `docs/decisions.md` | Added "Extraction Quality Refinement" section |
+| `docs/status.md` | Updated capabilities, roadmap, open items |
+
+### Test results
+
+- 1006 unit tests pass (14 new)
+- 38 integration tests pass
+- 0 new lint issues
+
+---
+
 ## Roadmap
 
 Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.

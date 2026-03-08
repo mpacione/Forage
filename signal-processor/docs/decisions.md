@@ -89,6 +89,35 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Capitalization heuristic rejected | Attempted and reverted — too many false negatives from sentence-start ambiguity (e.g., "Sequoia Capital" only appearing at position 0). |
 | WordNet/POS generic descriptor filter deferred | Researched but deferred due to false negative risk with common-word entities ("React Native", "Sequoia Capital"). Prompt rewrite achieved sufficient improvement. |
 
+## Full-Text Search & Graph Traversal
+
+| Decision | Rationale |
+|----------|-----------|
+| Six denormalized properties for full-text index | `card_title`, `card_description`, `card_implications`, `card_topics`, `card_entity_names`, `card_relationships` enables per-field Lucene boosting. Neo4j can't index inside a JSON string property. |
+| Each field populated at its pipeline write point | `save_card()` → card fields + topics. `save_entity_ids()` → entity names. `save_relationship_text()` → relationship descriptions. Natural, no cross-stage coupling. |
+| Optional `entity_names` param on `save_entity_ids` | Backwards-compatible (default `None`). Existing callers unaffected. |
+| Dedicated `save_relationship_text()` method | Clean separation from entity storage. Called at the end of graph linking after relationships are stored. |
+| MENTIONS edges between Signal→Entity | Enables efficient Cypher traversal: `(s:Signal)-[:MENTIONS]->(e:Entity)<-[:MENTIONS]-(related:Signal)`. The `entity_ids` JSON string can't be traversed natively. |
+| MENTIONS edges created in `save_entity_ids()` when `entity_names` provided | Natural write point. Old MENTIONS edges deleted first to stay idempotent. In-memory fake uses `entity_ids` list membership instead (no edges needed). |
+| `find_related_signals` + `find_signals_by_entity` on `SignalRepository` | Signal-centric queries avoid new router wiring — `signal_repo` is already on `app.state`. Neo4j uses MENTIONS edges; in-memory fake uses entity_ids. |
+| Graph traversal endpoints on signals router | `GET /signals/{id}/related` and `GET /signals/by-entity/{entity_id}`. No new router or app-state wiring required. |
+| Substring match for in-memory search fake | Captures behavioral contract without reimplementing Lucene tokenization. |
+| Backfill script for existing data | Three-step per signal: re-save card → save entity names + MENTIONS edges → save relationship text. Paginated in batches of 50. |
+
+## Signal Claiming & Race Condition Prevention
+
+| Decision | Rationale |
+|----------|-----------|
+| Atomic fetch-and-claim (single Cypher query) | `fetch_next_actionable()` was read-only; `update_status()` was a separate blind SET. Between these calls, multiple workers could grab the same signal. A single Cypher MATCH+SET acquires a write lock on the matched node — two concurrent executions: one gets the signal, the other gets nothing. |
+| CASE-based status transition in claim query | The claim query uses `CASE s.processing_status` to atomically map each actionable status to its in-progress counterpart. This eliminates the gap between fetching and transitioning, preventing duplicate processing. |
+| `claimed_by` and `claimed_at` fields on Signal | Track which worker owns a signal and when it was claimed. Enables TTL-based stuck signal recovery and operational visibility. |
+| Compare-and-swap (CAS) on dispatch | Dispatcher uses `WHERE s.processing_status = $expected` guard on all status transitions. If the status was already changed (by another worker or recovery sweep), the CAS returns false and the dispatcher skips gracefully. Defense-in-depth behind atomic claiming. |
+| CAS failure skips dead letter creation | If CAS returns false during error handling, someone else already moved the signal — creating a dead letter entry would be incorrect. |
+| TTL-based stuck signal recovery | Periodic sweep finds signals in IN_PROGRESS statuses with `claimed_at` older than a configurable TTL (default 30 minutes). Resets them to their preceding actionable status and clears `claimed_by`/`claimed_at`. Handles worker crashes without requiring dead letter entries. |
+| Three complementary mechanisms | Atomic claim prevents races at claim time. CAS provides defense-in-depth if atomic claim somehow fails. TTL sweep handles crashes/timeouts. Each addresses a different failure mode. |
+| Dispatcher routes by IN_PROGRESS status | After atomic claiming, signals arrive at the dispatcher already in IN_PROGRESS status. The dispatcher uses `IN_PROGRESS_TO_ACTIONABLE` reverse mapping to find the correct stage function. |
+| Worker ID generated at startup | Each worker gets a unique ID (e.g., `worker-a1b2c3d4`) for `claimed_by` tracking and operational log correlation. |
+
 ## Operations & Tooling
 
 | Decision | Rationale |
@@ -106,3 +135,17 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Idempotent community detection | Each run deletes all existing communities and rewrites. Safe to re-run. |
 | Batched entity writes in chunks of 5000 | Prevents single massive transaction at scale during community detection writeback. |
 | In-memory fakes (unit) + testcontainers (integration) | Fast TDD loop with fakes; real DB verification with testcontainers. |
+
+## Extraction Quality Refinement
+
+Decisions driven by corpus analysis of 34 e2e signal cards (562 entities, 739 relationships).
+
+| Decision | Rationale |
+|----------|-----------|
+| Align LLM entity prompt to all 11 types (add PERSON, LOCATION, MATERIAL) | LLM prompt had only 8 types vs GLiNER's 11. PERSON/LOCATION/MATERIAL could only come from GLiNER, creating type inconsistency during merge. |
+| Expand blocklist from ~50 to ~130 generic terms across 12 categories | Added biology organisms (bacteria, virus, fungi, mice), medical (drug, vaccine, therapy), materials (metal, polymer, alloy), energy (battery, reactor, turbine), business (startup, company, firm), and expanded existing sections. |
+| Product/person disambiguation for AI product names | AI products with human-sounding names (Claude, Alexa, Siri, Cortana, Gemini, Copilot) consistently mistyped as PERSON by GLiNER. Deterministic correction maintains a known-products set. |
+| IS_A abbreviation filtering via critic prompt | IS_A relationships were used for abbreviation expansions (e.g., "DARPA IS_A Defense Advanced Research Projects Agency"). These are "stands for" relationships, not type hierarchies. Critic prompt now rejects them. |
+| Horizon type calibration via structuring prompt | 81% of signals classified as "emerging_pattern" suggested LLM defaulting. Calibration guidance distinguishes weak_signal (single data points) from emerging_pattern (2+ data points forming a directional pattern). |
+| CREATED direction guard via critic prompt | Products listed as creators of companies (e.g., "Claude CREATED Anthropic") now caught by critic. Defense-in-depth alongside product/person disambiguation. |
+| Sentiment calibration for military/defense content | Military technology articles scored "neutral" regardless of framing. Prompt now directs sentiment scoring based on article framing, not technology nature. |

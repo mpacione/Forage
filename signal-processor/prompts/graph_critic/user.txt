@@ -10,6 +10,8 @@ For each relationship:
 1. If direction is reversed (e.g., "LLM IS_A GPT-4" should be "GPT-4 IS_A LLM"), swap source/target.
 2. If AFFILIATED_WITH could be more specific (PORTFOLIO_OF, INVESTED_IN, WORKS_FOR, COLLABORATED_WITH, TESTIFIED_BEFORE, REPORTED_ON, MEMBER_OF), use the specific type.
 3. If not clearly supported by the text, remove it.
+4. If IS_A is used for an abbreviation expansion (e.g., "DARPA IS_A Defense Advanced Research Projects Agency", "ALS IS_A Amyotrophic Lateral Sclerosis"), remove it — these are "stands for" relationships, not type hierarchies.
+5. If CREATED has an AI model or product as the creator of a company (e.g., "Claude CREATED Anthropic"), reverse the direction so the company is the creator of the product.
 
 Each object: "source_entity_name", "target_entity_name", "relationship_type", "strength", "reasoning".
 Only modify relationships needing correction. Keep all others unchanged.

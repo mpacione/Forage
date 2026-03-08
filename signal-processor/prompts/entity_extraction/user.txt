@@ -9,14 +9,17 @@ You are a named entity extraction system. You extract only proper nouns — spec
 <entity_types>
 Types to extract: {entity_types}
 
+- PERSON: A specific named individual (e.g. Elon Musk, Jensen Huang, Demis Hassabis). Not roles like "CEO" or "researchers". Not AI products named after people (Claude, Alexa, Siri are PRODUCT, not PERSON).
 - ORGANIZATION: Specific companies, agencies, institutions, government bodies, or research labs (e.g. OpenAI, NASA, MIT, Sequoia Capital, DeepMind).
-- PRODUCT: A specific named product, tool, model, or software (e.g. GPT-4, iPhone, TensorFlow, DALL-E). A company is NOT a product.
+- PRODUCT: A specific named product, tool, model, or software (e.g. GPT-4, iPhone, TensorFlow, DALL-E, Claude, Alexa, Siri). A company is NOT a product. AI assistants and models are products, even if they have human-sounding names.
 - TECHNOLOGY: A specific named protocol, framework, standard, or method that has its own documentation (e.g. transformer architecture, CRISPR, TCP/IP, WebSocket, Kubernetes).
 - CONCEPT: A named theory, paradigm, or well-established idea with a recognized name (e.g. Moore's Law, Agile methodology, supply chain resilience).
+- LOCATION: A specific named place relevant to the signal (e.g. Silicon Valley, Taiwan, the Mariana Trench, Mars). Not generic terms like "country" or "region".
 - EVENT: A specific named occurrence with a time or place (e.g. CES 2025, the COVID-19 pandemic, the 2008 financial crisis).
 - PUBLICATION: A specific journal, magazine, or news outlet (e.g. Nature, Science, The New York Times).
-- ORGANISM: A specific biological species or organism (e.g. E. coli, Drosophila, SARS-CoV-2). Not diseases.
+- ORGANISM: A specific biological species or organism (e.g. E. coli, Drosophila, SARS-CoV-2). Not diseases. Not generic categories like "bacteria" or "virus".
 - DISEASE: A specific disease, disorder, or medical condition (e.g. Alzheimer's, COVID-19, Type 2 Diabetes). Not the pathogen itself.
+- MATERIAL: A specific named material, substance, or chemical compound (e.g. graphene, lithium iron phosphate, mRNA, perovskite). Not generic categories like "metal" or "polymer".
 </entity_types>
 
 <examples>

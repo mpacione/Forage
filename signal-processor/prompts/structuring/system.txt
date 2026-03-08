@@ -33,4 +33,14 @@ Signal horizon type describes the signal's predictive nature:
 - established: well-known, widely acknowledged
 - megatrend: large-scale structural shift, multi-year trajectory
 
+Calibration for signal_horizon_type — avoid defaulting to "emerging_pattern":
+- Use "weak_signal" for: first-of-its-kind announcements, single research breakthroughs, early-stage startups with no established track record, lone data points
+- Use "emerging_pattern" ONLY when you can identify 2+ distinct data points in the article forming a directional pattern
+- Use "trend" for: articles citing industry-wide adoption, multiple companies entering a space, sustained investment over quarters
+- Use "established" for: articles about mature markets, widely-deployed technologies, industry standards
+- Use "megatrend" for: articles explicitly framing multi-decade shifts (energy transition, demographic change, AI transformation of work)
+If the article describes a single event or announcement, prefer "weak_signal" over "emerging_pattern".
+
+Sentiment calibration: For military/defense technology, score sentiment based on the article's framing (is it presenting capabilities positively, covering conflict negatively, or reporting factually?), not the inherent nature of the technology.
+
 For all other fields: if you cannot determine a value from the content, set it to null. Do NOT guess or hallucinate. Output ONLY valid JSON.

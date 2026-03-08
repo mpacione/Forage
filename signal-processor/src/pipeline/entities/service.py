@@ -109,6 +109,32 @@ def _has_org_suffix(name: str) -> bool:
     return last_word in _ORG_SUFFIXES or last_word_with_dot in _ORG_SUFFIXES
 
 
+KNOWN_PRODUCT_NAMES_TYPED_AS_PERSON = frozenset({
+    "claude", "alexa", "siri", "cortana", "gemini", "copilot",
+})
+
+
+def disambiguate_product_person(
+    entities: list[ExtractedEntity],
+) -> list[ExtractedEntity]:
+    corrected: list[ExtractedEntity] = []
+    for entity in entities:
+        if (
+            entity.type == "PERSON"
+            and entity.name.lower() in KNOWN_PRODUCT_NAMES_TYPED_AS_PERSON
+        ):
+            corrected.append(
+                ExtractedEntity(
+                    name=entity.name,
+                    type="PRODUCT",
+                    confidence=entity.confidence,
+                )
+            )
+        else:
+            corrected.append(entity)
+    return corrected
+
+
 def correct_org_product_types(
     entities: list[ExtractedEntity],
 ) -> list[ExtractedEntity]:
@@ -231,7 +257,15 @@ class EntityExtractionService:
             for before, after in zip(after_blocklist, after_type_correction, strict=True)
             if before.type != after.type
         )
-        after_cap = cap_entities(after_type_correction, MAX_ENTITIES)
+        after_disambiguation = disambiguate_product_person(after_type_correction)
+        disambiguation_count = sum(
+            1
+            for before, after in zip(
+                after_type_correction, after_disambiguation, strict=True
+            )
+            if before.type != after.type
+        )
+        after_cap = cap_entities(after_disambiguation, MAX_ENTITIES)
         final = merge_alias_entities(after_cap)
 
         logger.info(
@@ -242,7 +276,8 @@ class EntityExtractionService:
             publication_filtered_count=len(after_author) - len(after_publication),
             blocklist_filtered_count=len(after_publication) - len(after_blocklist),
             type_corrected_count=type_corrected_count,
-            capped_count=len(after_type_correction) - len(after_cap),
+            disambiguation_count=disambiguation_count,
+            capped_count=len(after_disambiguation) - len(after_cap),
             merged_count=len(after_cap) - len(final),
             final_count=len(final),
         )
@@ -255,7 +290,10 @@ class EntityExtractionService:
         signal.entity_ids = entity_ids
         signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
 
-        await self._signal_repo.save_entity_ids(signal.id, entity_ids)
+        entity_names = [e.name for e in final]
+        await self._signal_repo.save_entity_ids(
+            signal.id, entity_ids, entity_names=entity_names
+        )
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.ENTITIES_RESOLVED.value
         )
