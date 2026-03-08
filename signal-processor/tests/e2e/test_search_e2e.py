@@ -117,6 +117,7 @@ async def _process_url_for_search(
 @pytest.mark.e2e
 async def test_search_and_traversal_after_pipeline(
     e2e_settings: Settings,
+    e2e_cleanup: bool,
 ) -> None:
     """Process two AI-related URLs through the full pipeline, then verify:
 
@@ -409,13 +410,14 @@ async def test_search_and_traversal_after_pipeline(
         print("\n=== E2E Search & Traversal Test PASSED ===")
 
     finally:
-        async with driver.session() as session:
-            for sid in all_signal_ids:
-                await session.run(
-                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": sid}
-                )
-            for eid in all_entity_ids:
-                await session.run(
-                    "MATCH (e:Entity {id: $id}) DETACH DELETE e", {"id": eid}
-                )
+        if e2e_cleanup:
+            async with driver.session() as session:
+                for sid in all_signal_ids:
+                    await session.run(
+                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": sid}
+                    )
+                for eid in all_entity_ids:
+                    await session.run(
+                        "MATCH (e:Entity {id: $id}) DETACH DELETE e", {"id": eid}
+                    )
         await driver.close()

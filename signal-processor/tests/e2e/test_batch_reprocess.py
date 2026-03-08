@@ -212,7 +212,7 @@ async def _render_review_cards(
 
 
 @pytest.mark.reprocess
-async def test_batch_reprocess(e2e_settings: Settings) -> None:
+async def test_batch_reprocess(e2e_settings: Settings, e2e_wipe_db: bool) -> None:
     from neo4j import AsyncGraphDatabase
 
     driver = AsyncGraphDatabase.driver(
@@ -229,15 +229,18 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
         print("Ensuring Neo4j schema...")
         await ensure_schema(driver)
 
-        async with driver.session() as session:
-            print("Wiping all data from Neo4j...")
-            counts = await _wipe_neo4j(session)
-            print(
-                f"  Deleted: {counts['signals']} signals, "
-                f"{counts['entities']} entities, "
-                f"{counts['relationships']} relationships, "
-                f"{counts['dead_letters']} dead letters"
-            )
+        if e2e_wipe_db:
+            async with driver.session() as session:
+                print("Wiping all data from Neo4j...")
+                counts = await _wipe_neo4j(session)
+                print(
+                    f"  Deleted: {counts['signals']} signals, "
+                    f"{counts['entities']} entities, "
+                    f"{counts['relationships']} relationships, "
+                    f"{counts['dead_letters']} dead letters"
+                )
+        else:
+            print("Skipping DB wipe (use --e2e-wipe-db to enable)")
 
         signal_repo = Neo4jSignalRepository(driver)
         entity_repo = Neo4jEntityRepository(driver)

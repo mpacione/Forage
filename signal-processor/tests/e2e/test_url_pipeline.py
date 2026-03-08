@@ -413,6 +413,7 @@ async def _run_full_pipeline(
     url: str,
     settings: Settings,
     label: str = "",
+    cleanup: bool = False,
 ) -> None:
     from neo4j import AsyncGraphDatabase
 
@@ -609,24 +610,26 @@ async def _run_full_pipeline(
         print(f"--- HTML card written to {html_path} ---")
 
     finally:
-        async with driver.session() as session:
-            if signal_id:
-                await session.run(
-                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
-                )
-            for eid in entity_ids_created:
-                await session.run(
-                    "MATCH (e:Entity {id: $id}) DETACH DELETE e", {"id": eid}
-                )
+        if cleanup:
+            async with driver.session() as session:
+                if signal_id:
+                    await session.run(
+                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
+                    )
+                for eid in entity_ids_created:
+                    await session.run(
+                        "MATCH (e:Entity {id: $id}) DETACH DELETE e", {"id": eid}
+                    )
         await driver.close()
 
 
 @pytest.mark.e2e
 async def test_url_through_full_pipeline(
     e2e_settings: Settings,
+    e2e_cleanup: bool,
 ) -> None:
     url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
-    await _run_full_pipeline(url, e2e_settings, label="default")
+    await _run_full_pipeline(url, e2e_settings, label="default", cleanup=e2e_cleanup)
 
 
 @pytest.mark.e2e
@@ -637,15 +640,17 @@ async def test_url_through_full_pipeline(
 )
 async def test_diverse_url_types(
     e2e_settings: Settings,
+    e2e_cleanup: bool,
     label: str,
     url: str,
 ) -> None:
-    await _run_full_pipeline(url, e2e_settings, label=label)
+    await _run_full_pipeline(url, e2e_settings, label=label, cleanup=e2e_cleanup)
 
 
 @pytest.mark.e2e
 async def test_web_extractor_content_fetching(
     e2e_settings: Settings,
+    e2e_cleanup: bool,
 ) -> None:
     from neo4j import AsyncGraphDatabase
 
@@ -705,9 +710,10 @@ async def test_web_extractor_content_fetching(
         print(f"Markdown:    {after_fetch.raw_markdown[:200]}...")
 
     finally:
-        async with driver.session() as session:
-            if signal_id:
-                await session.run(
-                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
-                )
+        if e2e_cleanup:
+            async with driver.session() as session:
+                if signal_id:
+                    await session.run(
+                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
+                    )
         await driver.close()
