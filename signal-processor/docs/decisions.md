@@ -152,3 +152,70 @@ Decisions driven by corpus analysis of 34 e2e signal cards (562 entities, 739 re
 | Horizon type calibration via structuring prompt | 81% of signals classified as "emerging_pattern" suggested LLM defaulting. Calibration guidance distinguishes weak_signal (single data points) from emerging_pattern (2+ data points forming a directional pattern). |
 | CREATED direction guard via critic prompt | Products listed as creators of companies (e.g., "Claude CREATED Anthropic") now caught by critic. Defense-in-depth alongside product/person disambiguation. |
 | Sentiment calibration for military/defense content | Military technology articles scored "neutral" regardless of framing. Prompt now directs sentiment scoring based on article framing, not technology nature. |
+
+## Pipeline Parallelism & Throughput
+
+Research-backed decisions for processing 14K+ Slack URLs at scale. Four levels of parallelism identified, ordered by effort-to-impact ratio.
+
+### Level 1: Multi-Signal Concurrency (Implemented)
+
+| Decision | Rationale |
+|----------|-----------|
+| `max_concurrent_signals = 10` (was 1) | The atomic claiming infrastructure (fetch-and-claim, CAS dispatch, TTL recovery) already prevents race conditions. Multiple signals can safely flow through different pipeline stages concurrently. Each signal's LLM calls are independent. |
+| Semaphore-based dispatch in `poll_batch` | `asyncio.Semaphore(max_concurrent)` caps in-flight dispatches. Already implemented in `polling.py`. Prevents unbounded parallelism from exhausting API rate limits. |
+
+### Level 2: Per-Stage Concurrency with Semaphores (Future)
+
+| Decision | Rationale |
+|----------|-----------|
+| Separate semaphores per pipeline stage | Different stages have different rate limits. Content fetching can run 20 concurrently (HTTP fetches are cheap), but image generation should be capped at 3 (Gemini API limits). A single global semaphore under-utilizes fast stages. |
+| Recommended per-stage limits | Content fetching: 20, Structuring: 5, Entity extraction: 3 (GLiNER is CPU-bound + LLM), Graph linking: 5, Implications: 5, Image generation: 3. Tune based on observed 429 rates. |
+
+**Implementation approach**: Each pipeline service receives an `asyncio.Semaphore` at construction. The dispatcher wraps `stage_fn(signal)` calls with the stage-specific semaphore. Worker settings gain per-stage concurrency config.
+
+### Level 3: Batch APIs for Bulk Processing (Future — 50% Cost Savings)
+
+| Decision | Rationale |
+|----------|-----------|
+| Anthropic Message Batches API for structuring/implications | 50% discount on all tokens, <24h SLO (usually <1h). Accumulate 50-100 signals at the same stage, submit as one batch, poll for completion, advance all. Ideal for the 14K Slack URL backlog. |
+| Google Gemini Batch API for image generation | 50% discount, supports image generation models. Combine 200+ image requests into a single batch job. |
+| Separate "batch mode" vs "real-time mode" | Batch APIs add minutes of latency. Use batch mode for bulk processing (Slack backlog, reprocessing). Keep real-time mode (current) for interactive "submit a URL, get a card" use case. |
+
+**Implementation approach**: New `BatchPipelineRunner` that groups signals by current stage, submits to provider batch APIs, polls for completion, and advances. Runs alongside (not replacing) the real-time polling worker. LiteLLM supports `acompletion` for real-time and providers expose batch endpoints directly.
+
+**Cost projection for 14K signals**:
+
+| Stage | Model | Real-time cost | Batch cost (50% off) |
+|-------|-------|---------------|---------------------|
+| Structuring | Claude Haiku 4.5 | ~$14 | ~$7 |
+| Entity extraction (LLM pass) | Claude Haiku 4.5 | ~$14 | ~$7 |
+| Graph linking | Claude Sonnet 4.6 | ~$42 | ~$21 |
+| Implications | Claude Sonnet 4.6 | ~$42 | ~$21 |
+| Image generation | Gemini 2.5 Flash | ~$56 | ~$28 |
+| **Total** | | **~$168** | **~$84** |
+
+### Level 4: LiteLLM Router for Multi-Key Load Balancing (Future)
+
+| Decision | Rationale |
+|----------|-----------|
+| LiteLLM Router with RPM/TPM limits per deployment | Distributes requests across multiple API keys automatically. Doubles or triples effective rate limits without code changes in stage functions. Built-in cooldown, retry, and fallback. |
+| Latency-based routing strategy | Routes to the deployment with the lowest average latency. Automatically avoids slow or degraded endpoints. |
+
+**Implementation approach**: Replace direct `LiteLLMClient` calls with a `Router` instance configured with multiple deployments per model. Each deployment specifies `rpm` and `tpm` limits. The router handles distribution, retry, and failover internally.
+
+```python
+# Example configuration (not yet implemented)
+router = Router(model_list=[
+    {"model_name": "claude-haiku", "litellm_params": {"model": "anthropic/claude-haiku-4-5", "api_key": KEY_1, "rpm": 1000}},
+    {"model_name": "claude-haiku", "litellm_params": {"model": "anthropic/claude-haiku-4-5", "api_key": KEY_2, "rpm": 1000}},
+], routing_strategy="latency-based-routing")
+```
+
+### Key Libraries for Future Implementation
+
+| Library | Purpose | Notes |
+|---------|---------|-------|
+| `aiometer` | Concurrency + rate limiting | `max_at_once` + `max_per_second` in one call |
+| `tenacity` | Retry with exponential backoff + jitter | Already handles async; `wait_random_exponential` for 429s |
+| `litellm.Router` | Multi-key load balancing | Built into LiteLLM, no new dependency |
+| `asyncio.TaskGroup` | Structured concurrency (Python 3.11+) | Stronger error handling than `asyncio.gather` — cancels all tasks if one fails |
