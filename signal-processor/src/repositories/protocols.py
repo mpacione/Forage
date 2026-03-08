@@ -81,7 +81,12 @@ class SignalRepository(Protocol):
     ) -> None: ...
 
     async def save_entity_ids(
-        self, signal_id: str, entity_ids: list[str]
+        self, signal_id: str, entity_ids: list[str],
+        entity_names: list[str] | None = None,
+    ) -> None: ...
+
+    async def save_relationship_text(
+        self, signal_id: str, text: str,
     ) -> None: ...
 
     async def set_failure_info(
@@ -101,6 +106,22 @@ class SignalRepository(Protocol):
 
     async def fetch_next_actionable(self) -> Signal | None: ...
 
+    async def claim_next_actionable(
+        self, worker_id: str,
+    ) -> Signal | None: ...
+
+    async def claim_next_actionable_batch(
+        self, worker_id: str, limit: int,
+    ) -> list[Signal]: ...
+
+    async def compare_and_swap_status(
+        self, signal_id: str, expected_status: str, new_status: str,
+    ) -> bool: ...
+
+    async def recover_stuck_signals(
+        self, ttl_minutes: int,
+    ) -> int: ...
+
     async def count_by_status(self) -> dict[str, int]: ...
 
     async def fetch_next_actionable_batch(
@@ -110,6 +131,18 @@ class SignalRepository(Protocol):
     async def create_batch(
         self, signals: list[Signal]
     ) -> list[str]: ...
+
+    async def search(
+        self, query: str, limit: int = 20, offset: int = 0
+    ) -> PaginatedResult: ...
+
+    async def find_related_signals(
+        self, signal_id: str, limit: int = 10,
+    ) -> list[Signal]: ...
+
+    async def find_signals_by_entity(
+        self, entity_id: str, limit: int = 20, offset: int = 0,
+    ) -> PaginatedResult: ...
 
 
 class EntityRepository(Protocol):

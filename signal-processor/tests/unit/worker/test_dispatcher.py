@@ -79,13 +79,13 @@ def dispatcher(
 
 
 class TestDispatcherRouting:
-    async def test_routes_extracted_signal_to_structuring_stage(
+    async def test_routes_structuring_signal_to_structuring_stage(
         self,
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
         structuring_stage: FakeStageFunction,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         signal_id = await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -93,46 +93,46 @@ class TestDispatcherRouting:
         assert len(structuring_stage.calls) == 1
         assert structuring_stage.calls[0].id == signal_id
 
-    async def test_routes_structured_signal_to_entity_stage(
+    async def test_routes_entity_extracting_signal_to_entity_stage(
         self,
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
         entity_stage: FakeStageFunction,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURED})
+        signal = make_signal({"processing_status": ProcessingStatus.ENTITY_EXTRACTING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
         assert len(entity_stage.calls) == 1
 
-    async def test_routes_entities_resolved_signal_to_graph_stage(
+    async def test_routes_graph_linking_signal_to_graph_stage(
         self,
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
         graph_stage: FakeStageFunction,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITIES_RESOLVED})
+        signal = make_signal({"processing_status": ProcessingStatus.GRAPH_LINKING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
         assert len(graph_stage.calls) == 1
 
-    async def test_routes_graph_linked_signal_to_implications_stage(
+    async def test_routes_implications_enriching_signal_to_implications_stage(
         self,
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
         implications_stage: FakeStageFunction,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.GRAPH_LINKED})
+        signal = make_signal({"processing_status": ProcessingStatus.IMPLICATIONS_ENRICHING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
         assert len(implications_stage.calls) == 1
 
-    async def test_does_not_call_any_stage_for_non_actionable_status(
+    async def test_does_not_call_any_stage_for_actionable_status(
         self,
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
@@ -141,7 +141,7 @@ class TestDispatcherRouting:
         graph_stage: FakeStageFunction,
         implications_stage: FakeStageFunction,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -164,9 +164,41 @@ class TestDispatcherRouting:
 
         assert len(structuring_stage.calls) == 0
 
+    @pytest.mark.parametrize(
+        ("in_progress_status", "actionable_key"),
+        [
+            (ProcessingStatus.EXTRACTING, ProcessingStatus.PENDING),
+            (ProcessingStatus.STRUCTURING, ProcessingStatus.EXTRACTED),
+            (ProcessingStatus.ENTITY_EXTRACTING, ProcessingStatus.STRUCTURED),
+            (ProcessingStatus.GRAPH_LINKING, ProcessingStatus.ENTITIES_RESOLVED),
+            (ProcessingStatus.IMPLICATIONS_ENRICHING, ProcessingStatus.GRAPH_LINKED),
+            (ProcessingStatus.IMAGE_GENERATING, ProcessingStatus.IMPLICATIONS_ENRICHED),
+        ],
+    )
+    async def test_all_in_progress_statuses_route_to_correct_stage(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+        in_progress_status: ProcessingStatus,
+        actionable_key: ProcessingStatus,
+    ) -> None:
+        stage = FakeStageFunction()
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={actionable_key: stage},
+        )
+
+        signal = make_signal({"processing_status": in_progress_status})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        assert len(stage.calls) == 1
+
 
 class TestDispatcherStatusTransitions:
-    async def test_transitions_to_in_progress_before_calling_stage(
+    async def test_signal_remains_in_progress_during_stage_execution(
         self,
         signal_repo: InMemorySignalRepository,
         dead_letter_repo: InMemoryDeadLetterRepository,
@@ -186,26 +218,12 @@ class TestDispatcherStatusTransitions:
             },
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
         assert observed_statuses == [ProcessingStatus.STRUCTURING]
-
-    async def test_signal_remains_in_progress_after_successful_stage(
-        self,
-        dispatcher: PipelineDispatcher,
-        signal_repo: InMemorySignalRepository,
-    ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
-        signal_id = await signal_repo.create(signal)
-
-        await dispatcher.dispatch(signal)
-
-        updated = await signal_repo.get_by_id(signal_id)
-        assert updated is not None
-        assert updated.processing_status == ProcessingStatus.STRUCTURING
 
 
 class TestDispatcherErrorHandling:
@@ -221,7 +239,7 @@ class TestDispatcherErrorHandling:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         signal_id = await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -242,7 +260,7 @@ class TestDispatcherErrorHandling:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         signal_id = await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -264,7 +282,7 @@ class TestDispatcherErrorHandling:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -287,7 +305,7 @@ class TestDispatcherErrorHandling:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -308,68 +326,64 @@ class TestDispatcherErrorHandling:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
 
-class TestDispatcherStatusToStageMapping:
-    async def test_extracted_maps_to_structuring_in_progress_status(
+class TestDispatcherCAS:
+    async def test_uses_cas_to_mark_failed(
         self,
-        dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        failing_stage = FakeStageFunction(error=RuntimeError("Boom"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         signal_id = await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
-        assert updated.processing_status == ProcessingStatus.STRUCTURING
+        assert updated.processing_status == ProcessingStatus.FAILED
 
-    async def test_structured_maps_to_entity_extracting_in_progress_status(
+    async def test_skips_dead_letter_when_cas_fails(
         self,
-        dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
     ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURED})
+        async def stage_that_changes_status(signal: Signal) -> None:
+            await signal_repo.update_status(
+                signal.id, ProcessingStatus.STRUCTURED.value
+            )
+            raise RuntimeError("Fail after status change")
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: stage_that_changes_status,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         signal_id = await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
 
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
-        assert updated.processing_status == ProcessingStatus.ENTITY_EXTRACTING
+        assert updated.processing_status == ProcessingStatus.STRUCTURED
 
-    async def test_entities_resolved_maps_to_graph_linking_in_progress_status(
-        self,
-        dispatcher: PipelineDispatcher,
-        signal_repo: InMemorySignalRepository,
-    ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.ENTITIES_RESOLVED})
-        signal_id = await signal_repo.create(signal)
-
-        await dispatcher.dispatch(signal)
-
-        updated = await signal_repo.get_by_id(signal_id)
-        assert updated is not None
-        assert updated.processing_status == ProcessingStatus.GRAPH_LINKING
-
-    async def test_graph_linked_maps_to_implications_enriching_in_progress_status(
-        self,
-        dispatcher: PipelineDispatcher,
-        signal_repo: InMemorySignalRepository,
-    ) -> None:
-        signal = make_signal({"processing_status": ProcessingStatus.GRAPH_LINKED})
-        signal_id = await signal_repo.create(signal)
-
-        await dispatcher.dispatch(signal)
-
-        updated = await signal_repo.get_by_id(signal_id)
-        assert updated is not None
-        assert updated.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHING
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 0
 
 
 class TestDispatcherContextPropagation:
@@ -389,7 +403,7 @@ class TestDispatcherContextPropagation:
             stage_functions={ProcessingStatus.EXTRACTED: context_capturing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -410,7 +424,7 @@ class TestDispatcherContextPropagation:
             stage_functions={ProcessingStatus.EXTRACTED: noop_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -429,7 +443,7 @@ class TestDispatcherContextPropagation:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         await dispatcher.dispatch(signal)
@@ -450,7 +464,7 @@ class TestDispatcherStageTiming:
             stage_functions={ProcessingStatus.EXTRACTED: stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         with structlog.testing.capture_logs() as captured:
@@ -478,7 +492,7 @@ class TestDispatcherStageTiming:
             stage_functions={ProcessingStatus.EXTRACTED: slow_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         with structlog.testing.capture_logs() as captured:
@@ -490,30 +504,32 @@ class TestDispatcherStageTiming:
         assert stage_events[0]["duration_ms"] >= 40
 
     @pytest.mark.parametrize(
-        ("status", "expected_stage_name"),
+        ("in_progress_status", "actionable_key", "expected_stage_name"),
         [
-            (ProcessingStatus.PENDING, "content_fetching"),
-            (ProcessingStatus.EXTRACTED, "structuring"),
-            (ProcessingStatus.STRUCTURED, "entity_extraction"),
-            (ProcessingStatus.ENTITIES_RESOLVED, "graph_linking"),
-            (ProcessingStatus.GRAPH_LINKED, "implications_enrichment"),
+            (ProcessingStatus.EXTRACTING, ProcessingStatus.PENDING, "content_fetching"),
+            (ProcessingStatus.STRUCTURING, ProcessingStatus.EXTRACTED, "structuring"),
+            (ProcessingStatus.ENTITY_EXTRACTING, ProcessingStatus.STRUCTURED, "entity_extraction"),
+            (ProcessingStatus.GRAPH_LINKING, ProcessingStatus.ENTITIES_RESOLVED, "graph_linking"),
+            (ProcessingStatus.IMPLICATIONS_ENRICHING, ProcessingStatus.GRAPH_LINKED, "implications_enrichment"),
+            (ProcessingStatus.IMAGE_GENERATING, ProcessingStatus.IMPLICATIONS_ENRICHED, "image_generation"),
         ],
     )
     async def test_uses_correct_stage_name_for_each_status(
         self,
         signal_repo: InMemorySignalRepository,
         dead_letter_repo: InMemoryDeadLetterRepository,
-        status: ProcessingStatus,
+        in_progress_status: ProcessingStatus,
+        actionable_key: ProcessingStatus,
         expected_stage_name: str,
     ) -> None:
         stage = FakeStageFunction()
         dispatcher = PipelineDispatcher(
             signal_repo=signal_repo,
             dead_letter_repo=dead_letter_repo,
-            stage_functions={status: stage},
+            stage_functions={actionable_key: stage},
         )
 
-        signal = make_signal({"processing_status": status})
+        signal = make_signal({"processing_status": in_progress_status})
         await signal_repo.create(signal)
 
         with structlog.testing.capture_logs() as captured:
@@ -537,7 +553,7 @@ class TestDispatcherStageTiming:
             stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
         )
 
-        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
         await signal_repo.create(signal)
 
         with structlog.testing.capture_logs() as captured:

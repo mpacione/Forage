@@ -30,5 +30,24 @@ class StatusSummaryResponse(BaseModel):
     total: int
 
 
+class SearchResultItem(BaseModel):
+    signal_id: str
+    title: str
+    description: str | None = None
+    topics: list[str] = []
+    processing_status: str
+
+
+class SearchResponse(BaseModel):
+    results: list[SearchResultItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class RelatedSignalsResponse(BaseModel):
+    results: list[SearchResultItem]
+
+
 class HealthResponse(BaseModel):
     status: str

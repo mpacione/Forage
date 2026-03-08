@@ -11,12 +11,14 @@ from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.entity import find_missing_relationship_entity_ids
-from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
+from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.embedding import LiteLLMEmbeddingService
 from src.pipeline.entities.service import EntityExtractionService
 from src.pipeline.graph.critic import RelationshipCritic
 from src.pipeline.graph.service import GraphLinkingService
+from src.pipeline.image_generation.generator import GeminiImageGenerator
+from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
@@ -35,6 +37,7 @@ PIPELINE_STAGES = [
     ProcessingStatus.STRUCTURED,
     ProcessingStatus.ENTITIES_RESOLVED,
     ProcessingStatus.GRAPH_LINKED,
+    ProcessingStatus.IMPLICATIONS_ENRICHED,
 ]
 
 REPROCESS_URLS = [
@@ -143,17 +146,12 @@ async def _process_single_url(
     print(f"  Signal ID: {signal_id}")
 
     for _stage in PIPELINE_STAGES:
-        current = await signal_repo.get_by_id(signal_id)
-        if current is None:
-            print(f"  ERROR: Signal {signal_id} not found")
-            return None
-
-        if current.processing_status not in ACTIONABLE_STATUSES:
-            print(f"  Non-actionable state: {current.processing_status.value}")
+        claimed = await signal_repo.claim_next_actionable("batch-reprocess")
+        if claimed is None:
             break
 
-        print(f"  Stage: {current.processing_status.value} ...", end=" ", flush=True)
-        await dispatcher.dispatch(current)
+        print(f"  Stage: {claimed.processing_status.value} ...", end=" ", flush=True)
+        await dispatcher.dispatch(claimed)
 
         refreshed = await signal_repo.get_by_id(signal_id)
         if refreshed is None:
@@ -169,7 +167,7 @@ async def _process_single_url(
         print(f"-> {refreshed.processing_status.value}")
 
     final = await signal_repo.get_by_id(signal_id)
-    if final and final.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED:
+    if final and final.processing_status == ProcessingStatus.COMPLETED:
         print(f"  Complete! Card: {final.card.title if final.card else 'N/A'}")
     return signal_id
 
@@ -290,6 +288,16 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
             model=e2e_settings.llm.implications_model,
         )
 
+        image_generator = GeminiImageGenerator(
+            api_key=e2e_settings.llm.google_api_key,
+            model=e2e_settings.image_generation.model,
+        )
+        image_generation_service = ImageGenerationService(
+            signal_repo=signal_repo,
+            image_generator=image_generator,
+            output_dir=Path(e2e_settings.image_generation.output_dir),
+        )
+
         dispatcher = create_pipeline_dispatcher(
             signal_repo=signal_repo,
             dead_letter_repo=dead_letter_repo,
@@ -298,6 +306,7 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
             entity_service=entity_service,
             graph_service=graph_service,
             implications_service=implications_service,
+            image_generation_service=image_generation_service,
         )
 
         processed_ids: list[str] = []

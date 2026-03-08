@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import tempfile
 import uuid
+from pathlib import Path
 
 import pytest
 from neo4j import AsyncDriver
 
 from src.llm.entity_extractor import LLMEntityExtractor
 from src.llm.relationship_extractor import LLMRelationshipExtractor
-from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus
+from src.models.signal import ProcessingStatus
 from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.service import EntityExtractionService
 from src.pipeline.graph.service import GraphLinkingService
+from src.pipeline.image_generation.generator import ImageResult
+from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
@@ -24,6 +28,14 @@ from tests.integration.conftest import (
     StagedLLMClient,
     make_pending_signal,
 )
+
+
+class FakeImageGenerator:
+    async def generate(self, prompt: str) -> ImageResult | None:
+        return ImageResult(
+            data=b"\x89PNG\r\n\x1a\n fake image data",
+            mime_type="image/png",
+        )
 
 pytestmark = pytest.mark.integration
 
@@ -57,6 +69,12 @@ def _build_dispatcher(
         llm_client=llm_client, model="test-model"
     )
 
+    image_generation_service = ImageGenerationService(
+        signal_repo=signal_repo,
+        image_generator=FakeImageGenerator(),
+        output_dir=Path(tempfile.mkdtemp()) / "hero-images",
+    )
+
     return create_pipeline_dispatcher(
         signal_repo=signal_repo,
         dead_letter_repo=dead_letter_repo,
@@ -85,11 +103,12 @@ def _build_dispatcher(
             entity_repo=entity_repo,
             relationship_repo=relationship_repo,
         ),
+        image_generation_service=image_generation_service,
     )
 
 
 class TestFullPipelineFlow:
-    async def test_signal_progresses_from_pending_to_implications_enriched(
+    async def test_signal_progresses_from_pending_to_completed(
         self,
         neo4j_driver: AsyncDriver,
         signal_repo: Neo4jSignalRepository,
@@ -111,16 +130,15 @@ class TestFullPipelineFlow:
                 dead_letter_repo, llm_client, content_fetcher,
             )
 
-            for _ in range(5):
-                current = await signal_repo.get_by_id(signal_id)
-                assert current is not None
-                if current.processing_status not in ACTIONABLE_STATUSES:
+            for _ in range(6):
+                claimed = await signal_repo.claim_next_actionable("integration-test")
+                if claimed is None:
                     break
-                await dispatcher.dispatch(current)
+                await dispatcher.dispatch(claimed)
 
             final = await signal_repo.get_by_id(signal_id)
             assert final is not None
-            assert final.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED
+            assert final.processing_status == ProcessingStatus.COMPLETED
             entity_ids = final.entity_ids
 
         finally:
@@ -148,12 +166,11 @@ class TestFullPipelineFlow:
                 dead_letter_repo, llm_client, content_fetcher,
             )
 
-            for _ in range(5):
-                current = await signal_repo.get_by_id(signal_id)
-                assert current is not None
-                if current.processing_status not in ACTIONABLE_STATUSES:
+            for _ in range(6):
+                claimed = await signal_repo.claim_next_actionable("integration-test")
+                if claimed is None:
                     break
-                await dispatcher.dispatch(current)
+                await dispatcher.dispatch(claimed)
 
             final = await signal_repo.get_by_id(signal_id)
             assert final is not None
@@ -195,12 +212,11 @@ class TestFullPipelineFlow:
                 dead_letter_repo, llm_client, content_fetcher,
             )
 
-            for _ in range(5):
-                current = await signal_repo.get_by_id(signal_id)
-                assert current is not None
-                if current.processing_status not in ACTIONABLE_STATUSES:
+            for _ in range(6):
+                claimed = await signal_repo.claim_next_actionable("integration-test")
+                if claimed is None:
                     break
-                await dispatcher.dispatch(current)
+                await dispatcher.dispatch(claimed)
 
             final = await signal_repo.get_by_id(signal_id)
             assert final is not None
@@ -237,12 +253,11 @@ class TestFullPipelineFlow:
                 dead_letter_repo, llm_client, content_fetcher,
             )
 
-            for _ in range(5):
-                current = await signal_repo.get_by_id(signal_id)
-                assert current is not None
-                if current.processing_status not in ACTIONABLE_STATUSES:
+            for _ in range(6):
+                claimed = await signal_repo.claim_next_actionable("integration-test")
+                if claimed is None:
                     break
-                await dispatcher.dispatch(current)
+                await dispatcher.dispatch(claimed)
 
             final = await signal_repo.get_by_id(signal_id)
             assert final is not None
@@ -283,9 +298,9 @@ class TestFullPipelineFlow:
                 dead_letter_repo, llm_client, content_fetcher,
             )
 
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+            claimed = await signal_repo.claim_next_actionable("integration-test")
+            assert claimed is not None
+            await dispatcher.dispatch(claimed)
 
             after_fetch = await signal_repo.get_by_id(signal_id)
             assert after_fetch is not None
@@ -356,9 +371,9 @@ class TestFullPipelineFlow:
                 ),
             )
 
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+            claimed = await signal_repo.claim_next_actionable("integration-test")
+            assert claimed is not None
+            await dispatcher.dispatch(claimed)
 
             failed_signal = await signal_repo.get_by_id(signal_id)
             assert failed_signal is not None
@@ -401,9 +416,9 @@ class TestFullPipelineFlow:
                 dead_letter_repo, llm_client, empty_fetcher,
             )
 
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+            claimed = await signal_repo.claim_next_actionable("integration-test")
+            assert claimed is not None
+            await dispatcher.dispatch(claimed)
 
             failed_signal = await signal_repo.get_by_id(signal_id)
             assert failed_signal is not None
@@ -476,7 +491,7 @@ class TestBatchRepositoryOperations:
     ) -> None:
         signal_ids: list[str] = []
         try:
-            for _ in range(5):
+            for _ in range(6):
                 s = make_pending_signal(url=f"https://integration-test.example.com/batch-{uuid.uuid4()}")
                 sid = await signal_repo.create(s)
                 signal_ids.append(sid)

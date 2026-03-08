@@ -8,7 +8,7 @@ import structlog
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
 from src.models.dead_letter import DeadLetterEntry, ErrorType
-from src.models.signal import ProcessingStatus, Signal
+from src.models.signal import IN_PROGRESS_TO_ACTIONABLE, ProcessingStatus, Signal
 from src.repositories.protocols import DeadLetterRepository, SignalRepository
 
 logger = structlog.get_logger()
@@ -21,6 +21,7 @@ STATUS_TO_IN_PROGRESS: dict[ProcessingStatus, ProcessingStatus] = {
     ProcessingStatus.STRUCTURED: ProcessingStatus.ENTITY_EXTRACTING,
     ProcessingStatus.ENTITIES_RESOLVED: ProcessingStatus.GRAPH_LINKING,
     ProcessingStatus.GRAPH_LINKED: ProcessingStatus.IMPLICATIONS_ENRICHING,
+    ProcessingStatus.IMPLICATIONS_ENRICHED: ProcessingStatus.IMAGE_GENERATING,
 }
 
 STATUS_TO_STAGE_NAME: dict[ProcessingStatus, str] = {
@@ -29,6 +30,7 @@ STATUS_TO_STAGE_NAME: dict[ProcessingStatus, str] = {
     ProcessingStatus.STRUCTURED: "entity_extraction",
     ProcessingStatus.ENTITIES_RESOLVED: "graph_linking",
     ProcessingStatus.GRAPH_LINKED: "implications_enrichment",
+    ProcessingStatus.IMPLICATIONS_ENRICHED: "image_generation",
 }
 
 
@@ -46,44 +48,41 @@ class PipelineDispatcher:
     async def dispatch(self, signal: Signal) -> None:
         status = signal.processing_status
 
-        if status not in self._stage_functions:
+        original_status = IN_PROGRESS_TO_ACTIONABLE.get(status)
+        if original_status is None or original_status not in self._stage_functions:
             return
+
+        stage_fn = self._stage_functions[original_status]
+        stage_name = STATUS_TO_STAGE_NAME[original_status]
 
         bind_contextvars(signal_id=signal.id)
         try:
-            in_progress_status = STATUS_TO_IN_PROGRESS[status]
-            stage_name = STATUS_TO_STAGE_NAME[status]
-            stage_fn = self._stage_functions[status]
-
-            await self._signal_repo.update_status(
-                signal.id, in_progress_status.value
-            )
-
             start = time.monotonic()
             try:
                 await stage_fn(signal)
             except Exception as exc:
                 logger.exception(
                     "pipeline_stage_failed",
-                    stage=in_progress_status.value,
+                    stage=status.value,
                     error=str(exc),
                 )
-                await self._signal_repo.update_status(
-                    signal.id, ProcessingStatus.FAILED.value
+                swapped = await self._signal_repo.compare_and_swap_status(
+                    signal.id, status.value, ProcessingStatus.FAILED.value
                 )
-                await self._signal_repo.set_failure_info(
-                    signal.id,
-                    failure_stage=in_progress_status.value,
-                    failure_message=str(exc),
-                )
-                await self._dead_letter_repo.create(
-                    DeadLetterEntry(
-                        url=signal.url,
-                        stage=in_progress_status.value,
-                        error_type=ErrorType.RETRYABLE,
-                        error_message=str(exc),
+                if swapped:
+                    await self._signal_repo.set_failure_info(
+                        signal.id,
+                        failure_stage=status.value,
+                        failure_message=str(exc),
                     )
-                )
+                    await self._dead_letter_repo.create(
+                        DeadLetterEntry(
+                            url=signal.url,
+                            stage=status.value,
+                            error_type=ErrorType.RETRYABLE,
+                            error_message=str(exc),
+                        )
+                    )
                 return
 
             duration_ms = (time.monotonic() - start) * 1000

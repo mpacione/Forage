@@ -39,7 +39,7 @@ def calculate_batch_progress(counts: dict[str, int]) -> BatchProgress:
             completion_percentage=0.0,
         )
 
-    completed = counts.get(ProcessingStatus.IMPLICATIONS_ENRICHED.value, 0)
+    completed = counts.get(ProcessingStatus.COMPLETED.value, 0)
     failed = counts.get(ProcessingStatus.FAILED.value, 0)
 
     in_progress = sum(

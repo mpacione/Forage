@@ -18,6 +18,8 @@ class ProcessingStatus(StrEnum):
     GRAPH_LINKED = "graph_linked"
     IMPLICATIONS_ENRICHING = "implications_enriching"
     IMPLICATIONS_ENRICHED = "implications_enriched"
+    IMAGE_GENERATING = "image_generating"
+    COMPLETED = "completed"
     FAILED = "failed"
     DEDUPLICATED = "deduplicated"
 
@@ -28,6 +30,7 @@ ACTIONABLE_STATUSES = frozenset({
     ProcessingStatus.STRUCTURED,
     ProcessingStatus.ENTITIES_RESOLVED,
     ProcessingStatus.GRAPH_LINKED,
+    ProcessingStatus.IMPLICATIONS_ENRICHED,
 })
 
 IN_PROGRESS_STATUSES = frozenset({
@@ -36,6 +39,7 @@ IN_PROGRESS_STATUSES = frozenset({
     ProcessingStatus.ENTITY_EXTRACTING,
     ProcessingStatus.GRAPH_LINKING,
     ProcessingStatus.IMPLICATIONS_ENRICHING,
+    ProcessingStatus.IMAGE_GENERATING,
 })
 
 IN_PROGRESS_TO_ACTIONABLE: dict[ProcessingStatus, ProcessingStatus] = {
@@ -44,10 +48,11 @@ IN_PROGRESS_TO_ACTIONABLE: dict[ProcessingStatus, ProcessingStatus] = {
     ProcessingStatus.ENTITY_EXTRACTING: ProcessingStatus.STRUCTURED,
     ProcessingStatus.GRAPH_LINKING: ProcessingStatus.ENTITIES_RESOLVED,
     ProcessingStatus.IMPLICATIONS_ENRICHING: ProcessingStatus.GRAPH_LINKED,
+    ProcessingStatus.IMAGE_GENERATING: ProcessingStatus.IMPLICATIONS_ENRICHED,
 }
 
 TERMINAL_STATUSES = frozenset({
-    ProcessingStatus.IMPLICATIONS_ENRICHED,
+    ProcessingStatus.COMPLETED,
     ProcessingStatus.FAILED,
     ProcessingStatus.DEDUPLICATED,
 })
@@ -95,7 +100,15 @@ STATUS_TRANSITIONS: dict[ProcessingStatus, frozenset[ProcessingStatus]] = {
         ProcessingStatus.IMPLICATIONS_ENRICHED,
         ProcessingStatus.FAILED,
     }),
-    ProcessingStatus.IMPLICATIONS_ENRICHED: frozenset(),
+    ProcessingStatus.IMPLICATIONS_ENRICHED: frozenset({
+        ProcessingStatus.IMAGE_GENERATING,
+        ProcessingStatus.FAILED,
+    }),
+    ProcessingStatus.IMAGE_GENERATING: frozenset({
+        ProcessingStatus.COMPLETED,
+        ProcessingStatus.FAILED,
+    }),
+    ProcessingStatus.COMPLETED: frozenset(),
     ProcessingStatus.FAILED: frozenset(),
     ProcessingStatus.DEDUPLICATED: frozenset(),
 }
@@ -157,6 +170,8 @@ class Signal(BaseModel):
     extracted_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     structured_at: datetime | None = None
     completed_at: datetime | None = None
+    claimed_by: str | None = None
+    claimed_at: datetime | None = None
 
 
 def is_valid_transition(

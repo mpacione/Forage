@@ -2,7 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
-from tests.conftest import FakeLLMClient, InMemorySignalRepository
+from src.models.signal import ProcessingStatus, SignalCard
+from tests.conftest import FakeLLMClient, InMemorySignalRepository, make_signal
 
 
 @pytest.fixture
@@ -192,3 +193,204 @@ class TestGetHealth:
         response = client.get("/health")
         body = response.json()
         assert body["status"] == "healthy"
+
+
+def _seed_signal(
+    signal_repo: InMemorySignalRepository,
+    url: str = "https://example.com/1",
+    card: SignalCard | None = None,
+    entity_ids: list[str] | None = None,
+) -> str:
+    signal = make_signal({
+        "url": url,
+        "processing_status": ProcessingStatus.COMPLETED,
+        "card": card,
+        "entity_ids": entity_ids or [],
+    })
+    import asyncio
+    return asyncio.get_event_loop().run_until_complete(signal_repo.create(signal))
+
+
+class TestSearchSignals:
+    def test_returns_200_with_matching_results(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="Artificial Intelligence Breakthrough",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+                topics=["ai"],
+            ),
+        )
+
+        response = client.get("/signals/search?q=Artificial")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 1
+        assert body["results"][0]["title"] == "Artificial Intelligence Breakthrough"
+
+    def test_returns_200_with_empty_results_when_no_match(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="AI Update",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+            ),
+        )
+
+        response = client.get("/signals/search?q=blockchain")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 0
+
+    def test_returns_422_when_query_missing(
+        self, client: TestClient
+    ) -> None:
+        response = client.get("/signals/search")
+        assert response.status_code == 422
+
+    def test_respects_limit_parameter(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        for i in range(5):
+            _seed_signal(
+                signal_repo,
+                url=f"https://example.com/{i}",
+                card=SignalCard(
+                    title="AI Update",
+                    source_domain="example.com",
+                    source_url=f"https://example.com/{i}",
+                ),
+            )
+
+        response = client.get("/signals/search?q=AI&limit=2")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 2
+        assert body["total"] == 5
+
+    def test_search_result_contains_expected_fields(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="AI in Healthcare",
+                description="Major AI advances",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+                topics=["ai", "healthcare"],
+            ),
+        )
+
+        response = client.get("/signals/search?q=AI")
+        body = response.json()
+        result = body["results"][0]
+        assert "signal_id" in result
+        assert result["title"] == "AI in Healthcare"
+        assert result["description"] == "Major AI advances"
+        assert result["topics"] == ["ai", "healthcare"]
+        assert result["processing_status"] == "completed"
+
+
+class TestRelatedSignals:
+    def test_returns_200_with_related_signals(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        id_a = _seed_signal(
+            signal_repo,
+            url="https://example.com/a",
+            card=SignalCard(title="A", source_domain="a.com", source_url="https://a.com"),
+            entity_ids=["e1", "e2"],
+        )
+        _seed_signal(
+            signal_repo,
+            url="https://example.com/b",
+            card=SignalCard(title="B", source_domain="b.com", source_url="https://b.com"),
+            entity_ids=["e2", "e3"],
+        )
+
+        response = client.get(f"/signals/{id_a}/related")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 1
+
+    def test_returns_200_empty_when_no_related(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        id_a = _seed_signal(
+            signal_repo,
+            url="https://example.com/a",
+            card=SignalCard(title="A", source_domain="a.com", source_url="https://a.com"),
+            entity_ids=["e1"],
+        )
+
+        response = client.get(f"/signals/{id_a}/related")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 0
+
+    def test_returns_404_when_signal_not_found(
+        self, client: TestClient
+    ) -> None:
+        response = client.get("/signals/nonexistent/related")
+        assert response.status_code == 404
+
+
+class TestSignalsByEntity:
+    def test_returns_200_with_signals_mentioning_entity(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        _seed_signal(
+            signal_repo,
+            url="https://example.com/1",
+            card=SignalCard(title="A", source_domain="a.com", source_url="https://a.com"),
+            entity_ids=["e1", "e2"],
+        )
+        _seed_signal(
+            signal_repo,
+            url="https://example.com/2",
+            card=SignalCard(title="B", source_domain="b.com", source_url="https://b.com"),
+            entity_ids=["e3"],
+        )
+
+        response = client.get("/signals/by-entity/e1")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 1
+        assert body["total"] == 1
+
+    def test_returns_200_empty_when_no_signals(
+        self, client: TestClient
+    ) -> None:
+        response = client.get("/signals/by-entity/e99")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 0
+        assert body["total"] == 0
+
+    def test_respects_pagination(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        for i in range(5):
+            _seed_signal(
+                signal_repo,
+                url=f"https://example.com/{i}",
+                card=SignalCard(
+                    title=f"Signal {i}",
+                    source_domain="example.com",
+                    source_url=f"https://example.com/{i}",
+                ),
+                entity_ids=["e1"],
+            )
+
+        response = client.get("/signals/by-entity/e1?limit=2&offset=1")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["results"]) == 2
+        assert body["total"] == 5

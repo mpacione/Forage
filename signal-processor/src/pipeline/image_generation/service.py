@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import structlog
+
+from src.models.signal import ProcessingStatus, Signal
+from src.pipeline.image_generation.generator import ImageGenerator, ImageResult
+from src.prompts.loader import load_prompt
+from src.repositories.protocols import SignalRepository
+
+logger = structlog.get_logger(__name__)
+
+MIME_TO_EXTENSION: dict[str, str] = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+}
+
+POSITIVE_THRESHOLD = 0.3
+NEGATIVE_THRESHOLD = -0.3
+
+
+def _sentiment_descriptor(polarity: float) -> str:
+    if polarity > POSITIVE_THRESHOLD:
+        return "positive, optimistic"
+    if polarity < NEGATIVE_THRESHOLD:
+        return "concerning, cautionary"
+    return "neutral, analytical"
+
+
+def _build_prompt(signal: Signal) -> str:
+    card = signal.card
+    if card is None:
+        return ""
+
+    title = card.title
+    description = card.description or ""
+    topics = ", ".join(card.topics) if card.topics else "general"
+    content_type = card.content_type or "article"
+    maturity = card.maturity or ""
+
+    sentiment = ""
+    if card.sentiment is not None:
+        sentiment = _sentiment_descriptor(card.sentiment.polarity)
+
+    return load_prompt(
+        "image_generation/system.txt",
+        title=title,
+        description=description,
+        topics=topics,
+        content_type=content_type,
+        sentiment=sentiment,
+        maturity=maturity,
+    )
+
+
+def _get_extension(mime_type: str) -> str:
+    return MIME_TO_EXTENSION.get(mime_type, ".png")
+
+
+def _save_image(
+    image_result: ImageResult, output_dir: Path, signal_id: str
+) -> Path:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    extension = _get_extension(image_result.mime_type)
+    file_path = output_dir / f"{signal_id}{extension}"
+    file_path.write_bytes(image_result.data)
+    return file_path
+
+
+def _find_existing_image(output_dir: Path, signal_id: str) -> Path | None:
+    for ext in MIME_TO_EXTENSION.values():
+        candidate = output_dir / f"{signal_id}{ext}"
+        if candidate.exists():
+            return candidate
+    return None
+
+
+class ImageGenerationService:
+    def __init__(
+        self,
+        signal_repo: SignalRepository,
+        image_generator: ImageGenerator,
+        output_dir: Path,
+    ) -> None:
+        self._signal_repo = signal_repo
+        self._image_generator = image_generator
+        self._output_dir = output_dir
+
+    async def process(self, signal: Signal) -> None:
+        signal_id = signal.id
+        if signal_id is None:
+            return
+
+        image_path = await self._try_generate_image(signal_id, signal)
+
+        if image_path is not None and signal.card is not None:
+            signal.card.hero_image = str(image_path)
+
+        signal.processing_status = ProcessingStatus.COMPLETED
+
+        if signal.card is not None:
+            await self._signal_repo.save_card(signal_id, signal.card)
+        await self._signal_repo.update_status(
+            signal_id, ProcessingStatus.COMPLETED.value
+        )
+
+    async def _try_generate_image(
+        self, signal_id: str, signal: Signal
+    ) -> Path | None:
+        if signal.card is None:
+            return None
+
+        if signal.card.hero_image is not None:
+            return None
+
+        existing = _find_existing_image(self._output_dir, signal_id)
+        if existing is not None:
+            return None
+
+        prompt = _build_prompt(signal)
+
+        try:
+            result = await self._image_generator.generate(prompt)
+        except Exception:
+            logger.warning(
+                "image_generation_failed",
+                signal_id=signal_id,
+                exc_info=True,
+            )
+            return None
+
+        if result is None:
+            logger.warning(
+                "image_generation_returned_none",
+                signal_id=signal_id,
+            )
+            return None
+
+        return _save_image(result, self._output_dir, signal_id)

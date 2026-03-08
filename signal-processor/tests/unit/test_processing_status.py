@@ -110,6 +110,32 @@ class TestProcessingStatusTransitions:
             ProcessingStatus.IMPLICATIONS_ENRICHED,
         )
 
+    def test_implications_enriched_can_transition_to_image_generating(
+        self,
+    ) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.IMPLICATIONS_ENRICHED,
+            ProcessingStatus.IMAGE_GENERATING,
+        )
+
+    def test_image_generating_can_transition_to_completed(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.IMAGE_GENERATING,
+            ProcessingStatus.COMPLETED,
+        )
+
+    def test_image_generating_can_transition_to_failed(self) -> None:
+        assert is_valid_transition(
+            ProcessingStatus.IMAGE_GENERATING,
+            ProcessingStatus.FAILED,
+        )
+
+    def test_implications_enriched_cannot_skip_to_completed(self) -> None:
+        assert not is_valid_transition(
+            ProcessingStatus.IMPLICATIONS_ENRICHED,
+            ProcessingStatus.COMPLETED,
+        )
+
     def test_terminal_states_cannot_transition(self) -> None:
         for terminal in TERMINAL_STATUSES:
             for target in ProcessingStatus:
@@ -144,6 +170,7 @@ class TestStatusCategories:
             ProcessingStatus.STRUCTURED,
             ProcessingStatus.ENTITIES_RESOLVED,
             ProcessingStatus.GRAPH_LINKED,
+            ProcessingStatus.IMPLICATIONS_ENRICHED,
         }
         assert ACTIONABLE_STATUSES == expected
 
@@ -154,12 +181,13 @@ class TestStatusCategories:
             ProcessingStatus.ENTITY_EXTRACTING,
             ProcessingStatus.GRAPH_LINKING,
             ProcessingStatus.IMPLICATIONS_ENRICHING,
+            ProcessingStatus.IMAGE_GENERATING,
         }
         assert IN_PROGRESS_STATUSES == expected
 
     def test_terminal_statuses_are_end_states(self) -> None:
         expected = {
-            ProcessingStatus.IMPLICATIONS_ENRICHED,
+            ProcessingStatus.COMPLETED,
             ProcessingStatus.FAILED,
             ProcessingStatus.DEDUPLICATED,
         }
@@ -190,4 +218,4 @@ class TestProcessingStatusValues:
             )
 
     def test_status_count_matches_spec(self) -> None:
-        assert len(ProcessingStatus) == 13
+        assert len(ProcessingStatus) == 15

@@ -31,6 +31,8 @@ class WorkerSettings(BaseSettings):
     max_retries: int = 4
     dlq_sweep_interval_seconds: float = 300.0
     max_concurrent_signals: int = 1
+    stuck_signal_ttl_minutes: int = 30
+    stuck_signal_sweep_interval_seconds: float = 120.0
 
     model_config = {"env_prefix": "WORKER_"}
 
@@ -56,11 +58,19 @@ class PipelineSettings(BaseSettings):
     model_config = {"env_prefix": "PIPELINE_"}
 
 
+class ImageGenerationSettings(BaseSettings):
+    model: str = "gemini-2.5-flash-image"
+    output_dir: str = "data/hero-images"
+
+    model_config = {"env_prefix": "IMAGE_GEN_"}
+
+
 class Settings(BaseSettings):
     neo4j: Neo4jSettings = Neo4jSettings()
     llm: LLMSettings = LLMSettings()
     worker: WorkerSettings = WorkerSettings()
     pipeline: PipelineSettings = PipelineSettings()
+    image_generation: ImageGenerationSettings = ImageGenerationSettings()
 
     brightdata_api_key: str = ""
 

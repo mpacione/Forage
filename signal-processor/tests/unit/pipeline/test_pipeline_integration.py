@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,8 @@ from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, SignalCard
 from src.pipeline.entities.service import EntityExtractionService, ExtractedEntity
 from src.pipeline.graph.service import ExtractedRelationship, GraphLinkingService
+from src.pipeline.image_generation.generator import ImageResult
+from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.protocols import LLMResponse
@@ -90,6 +93,18 @@ class InMemoryRelationshipRepository:
         ]
 
 
+class FakeImageGenerator:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def generate(self, prompt: str) -> ImageResult | None:
+        self.calls.append(prompt)
+        return ImageResult(
+            data=b"\x89PNG\r\n\x1a\n fake image data",
+            mime_type="image/png",
+        )
+
+
 class FakeEntityExtractor:
     def __init__(
         self,
@@ -138,6 +153,7 @@ class SaveCardCall:
 class SaveEntityIdsCall:
     signal_id: str
     entity_ids: list[str]
+    entity_names: list[str] | None = None
 
 
 class SpySignalRepository:
@@ -165,11 +181,23 @@ class SpySignalRepository:
         self.save_card_calls.append(SaveCardCall(signal_id=signal_id, card=card))
         await self._delegate.save_card(signal_id, card)
 
-    async def save_entity_ids(self, signal_id: str, entity_ids: list[str]) -> None:
+    async def save_entity_ids(
+        self, signal_id: str, entity_ids: list[str],
+        entity_names: list[str] | None = None,
+    ) -> None:
         self.save_entity_ids_calls.append(
-            SaveEntityIdsCall(signal_id=signal_id, entity_ids=entity_ids)
+            SaveEntityIdsCall(
+                signal_id=signal_id,
+                entity_ids=entity_ids,
+                entity_names=entity_names,
+            )
         )
-        await self._delegate.save_entity_ids(signal_id, entity_ids)
+        await self._delegate.save_entity_ids(
+            signal_id, entity_ids, entity_names=entity_names
+        )
+
+    async def save_relationship_text(self, signal_id: str, text: str) -> None:
+        await self._delegate.save_relationship_text(signal_id, text)
 
     async def set_failure_info(self, signal_id, failure_stage, failure_message):  # type: ignore[no-untyped-def]
         return await self._delegate.set_failure_info(
@@ -181,6 +209,14 @@ class SpySignalRepository:
 
     async def fetch_next_actionable(self):  # type: ignore[no-untyped-def]
         return await self._delegate.fetch_next_actionable()
+
+    async def claim_next_actionable(self, worker_id):  # type: ignore[no-untyped-def]
+        return await self._delegate.claim_next_actionable(worker_id)
+
+    async def compare_and_swap_status(self, signal_id, expected_status, new_status):  # type: ignore[no-untyped-def]
+        return await self._delegate.compare_and_swap_status(
+            signal_id, expected_status, new_status
+        )
 
 
 STRUCTURING_RESPONSE = json.dumps({
@@ -265,6 +301,7 @@ def dispatcher(
     llm_client: FakeLLMClient,
     entity_extractor: FakeEntityExtractor,
     relationship_extractor: FakeRelationshipExtractor,
+    tmp_path: Path,
 ) -> PipelineDispatcher:
     structuring_service = StructuringService(
         signal_repo=signal_repo,
@@ -287,6 +324,11 @@ def dispatcher(
         entity_repo=entity_repo,
         relationship_repo=relationship_repo,
     )
+    image_generation_service = ImageGenerationService(
+        signal_repo=signal_repo,
+        image_generator=FakeImageGenerator(),
+        output_dir=tmp_path / "hero-images",
+    )
 
     return PipelineDispatcher(
         signal_repo=signal_repo,
@@ -296,12 +338,24 @@ def dispatcher(
             ProcessingStatus.STRUCTURED: entity_service.process,
             ProcessingStatus.ENTITIES_RESOLVED: graph_service.process,
             ProcessingStatus.GRAPH_LINKED: implications_service.process,
+            ProcessingStatus.IMPLICATIONS_ENRICHED: image_generation_service.process,
         },
     )
 
 
+async def _claim_and_dispatch(
+    signal_repo: InMemorySignalRepository,
+    dispatcher: PipelineDispatcher,
+) -> bool:
+    claimed = await signal_repo.claim_next_actionable("test-worker")
+    if claimed is None:
+        return False
+    await dispatcher.dispatch(claimed)
+    return True
+
+
 class TestFullPipelineFlow:
-    async def test_signal_reaches_implications_enriched_after_four_dispatches(
+    async def test_signal_reaches_completed_after_five_dispatches(
         self,
         dispatcher: PipelineDispatcher,
         signal_repo: InMemorySignalRepository,
@@ -309,14 +363,12 @@ class TestFullPipelineFlow:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         signal_id = await signal_repo.create(signal)
 
-        for _ in range(4):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+        for _ in range(5):
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         final = await signal_repo.get_by_id(signal_id)
         assert final is not None
-        assert final.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED
+        assert final.processing_status == ProcessingStatus.COMPLETED
 
     async def test_signal_has_card_after_full_pipeline(
         self,
@@ -326,10 +378,8 @@ class TestFullPipelineFlow:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         signal_id = await signal_repo.create(signal)
 
-        for _ in range(4):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+        for _ in range(5):
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         final = await signal_repo.get_by_id(signal_id)
         assert final is not None
@@ -344,10 +394,8 @@ class TestFullPipelineFlow:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await signal_repo.create(signal)
 
-        for _ in range(4):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+        for _ in range(5):
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         final = await signal_repo.get_by_id(signal_id)
         assert final is not None
@@ -362,15 +410,13 @@ class TestFullPipelineFlow:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         signal_id = await signal_repo.create(signal)
 
-        for i in range(4):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
+        for i in range(5):
             if i == 3:
                 llm_client._default_response = LLMResponse(
                     content=IMPLICATIONS_RESPONSE,
                     model="test-model",
                 )
-            await dispatcher.dispatch(current)
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         final = await signal_repo.get_by_id(signal_id)
         assert final is not None
@@ -388,7 +434,7 @@ class TestPipelinePersistence:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         signal_id = await signal_repo.create(signal)
 
-        await dispatcher.dispatch(signal)
+        await _claim_and_dispatch(signal_repo, dispatcher)
 
         persisted = await signal_repo.get_by_id(signal_id)
         assert persisted is not None
@@ -406,9 +452,7 @@ class TestPipelinePersistence:
         signal_id = await signal_repo.create(signal)
 
         for _ in range(2):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         persisted = await signal_repo.get_by_id(signal_id)
         assert persisted is not None
@@ -424,8 +468,7 @@ class TestPipelinePersistence:
         await signal_repo.create(signal)
 
         for _ in range(2):
-            current_signal = list(signal_repo._signals.values())[0]
-            await dispatcher.dispatch(current_signal)
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         assert len(entity_repo._entities) == 2
         names = {e.name for e in entity_repo._entities.values()}
@@ -439,12 +482,10 @@ class TestPipelinePersistence:
         relationship_repo: InMemoryRelationshipRepository,
     ) -> None:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED, "raw_markdown": SAMPLE_MARKDOWN})
-        signal_id = await signal_repo.create(signal)
+        await signal_repo.create(signal)
 
         for _ in range(3):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-            await dispatcher.dispatch(current)
+            await _claim_and_dispatch(signal_repo, dispatcher)
 
         assert len(relationship_repo._relationships) == 1
         rel = list(relationship_repo._relationships.values())[0]
@@ -483,7 +524,7 @@ class TestPipelineErrorRecovery:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         signal_id = await signal_repo.create(signal)
 
-        await dispatcher.dispatch(signal)
+        await _claim_and_dispatch(signal_repo, dispatcher)
 
         failed = await signal_repo.get_by_id(signal_id)
         assert failed is not None
@@ -516,7 +557,7 @@ class TestPipelineErrorRecovery:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         await signal_repo.create(signal)
 
-        await dispatcher.dispatch(signal)
+        await _claim_and_dispatch(signal_repo, dispatcher)
 
         entries = list(dead_letter_repo._entries.values())
         assert len(entries) == 1
@@ -568,9 +609,13 @@ class TestPipelineErrorRecovery:
         id_a = await signal_repo.create(signal_a)
         id_b = await signal_repo.create(signal_b)
 
-        await bad_dispatcher.dispatch(signal_a)
+        claimed_a = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed_a is not None
+        await bad_dispatcher.dispatch(claimed_a)
 
-        await dispatcher.dispatch(signal_b)
+        claimed_b = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed_b is not None
+        await dispatcher.dispatch(claimed_b)
 
         failed = await signal_repo.get_by_id(id_a)
         assert failed is not None
@@ -716,7 +761,9 @@ class TestPersistenceCallsVerification:
         signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
         signal_id = await spy_repo.create(signal)
 
-        await dispatcher.dispatch(signal)
+        claimed = await spy_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        await dispatcher.dispatch(claimed)
 
         assert len(spy_repo.save_card_calls) == 1
         assert spy_repo.save_card_calls[0].signal_id == signal_id
@@ -748,7 +795,9 @@ class TestPersistenceCallsVerification:
         signal = make_signal({"processing_status": ProcessingStatus.STRUCTURED, "raw_markdown": SAMPLE_MARKDOWN})
         signal_id = await spy_repo.create(signal)
 
-        await dispatcher.dispatch(signal)
+        claimed = await spy_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        await dispatcher.dispatch(claimed)
 
         assert len(spy_repo.save_entity_ids_calls) == 1
         assert spy_repo.save_entity_ids_calls[0].signal_id == signal_id
@@ -796,7 +845,9 @@ class TestPersistenceCallsVerification:
         )
         await spy_repo.create(signal)
 
-        await dispatcher.dispatch(signal)
+        claimed = await spy_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        await dispatcher.dispatch(claimed)
 
         assert len(spy_repo.save_card_calls) == 1
         saved_card = spy_repo.save_card_calls[0].card

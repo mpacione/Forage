@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import signal
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -19,6 +20,8 @@ from src.pipeline.entities.hybrid_extractor import HybridEntityExtractor
 from src.pipeline.entities.service import EntityExtractionService, EntityExtractor
 from src.pipeline.graph.critic import RelationshipCritic
 from src.pipeline.graph.service import GraphLinkingService
+from src.pipeline.image_generation.generator import GeminiImageGenerator
+from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
@@ -133,6 +136,16 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         model=settings.llm.implications_model,
     )
 
+    image_generator = GeminiImageGenerator(
+        api_key=settings.llm.google_api_key,
+        model=settings.image_generation.model,
+    )
+    image_generation_service = ImageGenerationService(
+        signal_repo=signal_repo,
+        image_generator=image_generator,
+        output_dir=Path(settings.image_generation.output_dir),
+    )
+
     dispatcher = create_pipeline_dispatcher(
         signal_repo=signal_repo,
         dead_letter_repo=dead_letter_repo,
@@ -141,6 +154,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         entity_service=entity_service,
         graph_service=graph_service,
         implications_service=implications_service,
+        image_generation_service=image_generation_service,
     )
 
     worker = create_polling_worker(
@@ -170,6 +184,7 @@ def create_pipeline_dispatcher(
     entity_service: Any,
     graph_service: Any,
     implications_service: Any,
+    image_generation_service: Any | None = None,
 ) -> PipelineDispatcher:
     stage_functions = {
         ProcessingStatus.PENDING: content_fetching_service.process,
@@ -178,6 +193,11 @@ def create_pipeline_dispatcher(
         ProcessingStatus.ENTITIES_RESOLVED: graph_service.process,
         ProcessingStatus.GRAPH_LINKED: implications_service.process,
     }
+
+    if image_generation_service is not None:
+        stage_functions[ProcessingStatus.IMPLICATIONS_ENRICHED] = (
+            image_generation_service.process
+        )
 
     return PipelineDispatcher(
         signal_repo=signal_repo,
@@ -199,6 +219,8 @@ def create_polling_worker(
         dead_letter_repo=dead_letter_repo,
         dlq_sweep_interval=worker_settings.dlq_sweep_interval_seconds,
         max_concurrent=worker_settings.max_concurrent_signals,
+        stuck_signal_ttl_minutes=worker_settings.stuck_signal_ttl_minutes,
+        stuck_sweep_interval=worker_settings.stuck_signal_sweep_interval_seconds,
     )
 
 

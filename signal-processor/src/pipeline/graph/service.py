@@ -110,6 +110,7 @@ class GraphLinkingService:
 
         stored_count = 0
         skipped_count = 0
+        relationship_descriptions: list[str] = []
 
         for rel in extracted:
             if rel.strength < MINIMUM_RELATIONSHIP_STRENGTH:
@@ -164,6 +165,14 @@ class GraphLinkingService:
             )
             await self._relationship_repo.create(relationship)
             stored_count += 1
+            relationship_descriptions.append(
+                f"{rel.source_entity_name} {normalized_type} {rel.target_entity_name}"
+            )
+
+        if relationship_descriptions:
+            await self._signal_repo.save_relationship_text(
+                signal_id, ", ".join(relationship_descriptions)
+            )
 
         logger.info(
             "graph_linking_complete",

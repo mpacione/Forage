@@ -18,6 +18,8 @@ SCHEMA_STATEMENTS = [
     "CREATE CONSTRAINT community_id IF NOT EXISTS FOR (c:Community) REQUIRE c.id IS UNIQUE",
     "CREATE INDEX community_level IF NOT EXISTS FOR (c:Community) ON (c.level)",
     "CREATE INDEX entity_community_id IF NOT EXISTS FOR (e:Entity) ON (e.community_id)",
+    "CREATE FULLTEXT INDEX signal_fulltext IF NOT EXISTS FOR (s:Signal) ON EACH [s.card_title, s.card_description, s.card_implications, s.card_topics, s.card_entity_names, s.card_relationships]",
+    "CREATE INDEX signal_claimed_at IF NOT EXISTS FOR (s:Signal) ON (s.claimed_at)",
 ]
 
 

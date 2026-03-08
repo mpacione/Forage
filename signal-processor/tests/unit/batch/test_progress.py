@@ -24,7 +24,7 @@ class TestCalculateBatchProgress:
             "extracted": 20,
             "structuring": 3,
             "structured": 10,
-            "implications_enriched": 50,
+            "completed": 50,
             "failed": 12,
         }
 
@@ -39,7 +39,7 @@ class TestCalculateBatchProgress:
 
     def test_all_terminal_returns_100_percent(self) -> None:
         counts = {
-            "implications_enriched": 90,
+            "completed": 90,
             "failed": 10,
         }
 

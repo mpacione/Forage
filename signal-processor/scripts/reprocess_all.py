@@ -43,6 +43,7 @@ PIPELINE_STAGES = [
     ProcessingStatus.STRUCTURED,
     ProcessingStatus.ENTITIES_RESOLVED,
     ProcessingStatus.GRAPH_LINKED,
+    ProcessingStatus.IMPLICATIONS_ENRICHED,
 ]
 
 
@@ -142,7 +143,7 @@ async def _process_url(
         print(f"-> {refreshed.processing_status.value}")
 
     final = await signal_repo.get_by_id(signal_id)
-    if final and final.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED:
+    if final and final.processing_status == ProcessingStatus.COMPLETED:
         print(f"  Complete! Card title: {final.card.title if final.card else 'N/A'}")
     return signal_id
 

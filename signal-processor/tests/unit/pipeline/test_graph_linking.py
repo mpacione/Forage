@@ -267,6 +267,50 @@ class TestGraphLinkingSuccess:
         entity_names = {e.name for e in extractor.calls[0]["entities"]}
         assert entity_names == {"OpenAI", "GPT-5", "Sam Altman"}
 
+    async def test_saves_relationship_text_for_search(
+        self,
+        service: GraphLinkingService,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2", "ent-3"],
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        text = signal_repo._relationship_text_for_search.get(signal_id, "")
+        assert "OpenAI" in text
+        assert "GPT-5" in text
+        assert "Sam Altman" in text
+        assert "CREATED" in text
+        assert "LEADS" in text
+
+    async def test_does_not_save_relationship_text_when_no_relationships_stored(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        empty_extractor = FakeRelationshipExtractor(results=[])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=empty_extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert signal_id not in signal_repo._relationship_text_for_search
+
 
 class TestGraphLinkingEntityResolution:
     async def test_skips_relationship_when_source_entity_not_found(

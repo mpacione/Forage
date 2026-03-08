@@ -50,3 +50,6 @@ neo4j_data/
 output/
 e2e-output/
 signal-card-preview.html
+
+# Generated images
+data/hero-images/

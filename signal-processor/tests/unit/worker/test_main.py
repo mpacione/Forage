@@ -15,6 +15,7 @@ class TestCreateWorkerComponents:
         with (
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             create_worker_components(settings)
@@ -30,6 +31,7 @@ class TestCreateWorkerComponents:
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient") as mock_llm,
             patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             create_worker_components(settings)
@@ -45,6 +47,7 @@ class TestCreateWorkerComponents:
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
             patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_driver = MagicMock()
             mock_create.return_value = mock_driver
@@ -65,6 +68,7 @@ class TestCreateWorkerComponents:
             patch("src.worker.main.LiteLLMClient"),
             patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
             patch("src.worker.main.LLMEntityExtractor") as mock_extractor,
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             create_worker_components(settings)
@@ -83,6 +87,7 @@ class TestCreateWorkerComponents:
             patch("src.worker.main.LiteLLMClient"),
             patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
             patch("src.worker.main.LLMRelationshipExtractor") as mock_extractor,
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             create_worker_components(settings)
@@ -102,6 +107,7 @@ class TestEntityExtractorSelection:
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
             patch("src.worker.main.load_gliner_model") as mock_load,
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             mock_load.return_value = MagicMock()
@@ -119,6 +125,7 @@ class TestEntityExtractorSelection:
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
             patch("src.worker.main.load_gliner_model") as mock_load,
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             create_worker_components(settings)
@@ -134,6 +141,7 @@ class TestEntityExtractorSelection:
             patch("src.worker.main.create_async_driver") as mock_create,
             patch("src.worker.main.LiteLLMClient"),
             patch("src.worker.main.load_gliner_model") as mock_load,
+            patch("src.worker.main.GeminiImageGenerator"),
         ):
             mock_create.return_value = MagicMock()
             mock_load.side_effect = Exception("Model not found")
@@ -143,7 +151,7 @@ class TestEntityExtractorSelection:
 
 
 class TestCreatePipelineDispatcher:
-    def test_creates_dispatcher_with_five_stages(self) -> None:
+    def test_creates_dispatcher_with_five_stages_without_image_gen(self) -> None:
         from src.worker.main import create_pipeline_dispatcher
 
         signal_repo = MagicMock()
@@ -169,6 +177,27 @@ class TestCreatePipelineDispatcher:
         assert ProcessingStatus.STRUCTURED in dispatcher._stage_functions
         assert ProcessingStatus.ENTITIES_RESOLVED in dispatcher._stage_functions
         assert ProcessingStatus.GRAPH_LINKED in dispatcher._stage_functions
+        assert ProcessingStatus.IMPLICATIONS_ENRICHED not in dispatcher._stage_functions
+
+    def test_creates_dispatcher_with_six_stages_when_image_gen_provided(self) -> None:
+        from src.worker.main import create_pipeline_dispatcher
+
+        image_generation_service = MagicMock()
+
+        dispatcher = create_pipeline_dispatcher(
+            signal_repo=MagicMock(),
+            dead_letter_repo=MagicMock(),
+            content_fetching_service=MagicMock(),
+            structuring_service=MagicMock(),
+            entity_service=MagicMock(),
+            graph_service=MagicMock(),
+            implications_service=MagicMock(),
+            image_generation_service=image_generation_service,
+        )
+
+        assert ProcessingStatus.IMPLICATIONS_ENRICHED in dispatcher._stage_functions
+        stage_fn = dispatcher._stage_functions[ProcessingStatus.IMPLICATIONS_ENRICHED]
+        assert stage_fn == image_generation_service.process
 
     def test_pending_stage_calls_content_fetching_service(self) -> None:
         from src.worker.main import create_pipeline_dispatcher

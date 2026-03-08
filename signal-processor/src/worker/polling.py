@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from typing import TYPE_CHECKING, Protocol
+from uuid import uuid4
 
 import structlog
 
@@ -28,6 +29,9 @@ class PollingWorker:
         dead_letter_repo: DeadLetterRepository | None = None,
         dlq_sweep_interval: float = 300.0,
         max_concurrent: int = 1,
+        worker_id: str | None = None,
+        stuck_signal_ttl_minutes: int = 30,
+        stuck_sweep_interval: float = 120.0,
     ) -> None:
         self._signal_repo = signal_repo
         self._dispatcher = dispatcher
@@ -35,15 +39,19 @@ class PollingWorker:
         self._dead_letter_repo = dead_letter_repo
         self._dlq_sweep_interval = dlq_sweep_interval
         self._max_concurrent = max_concurrent
+        self._worker_id = worker_id or f"worker-{uuid4().hex[:8]}"
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._shutdown_requested = False
         self._last_sweep_time = time.monotonic()
+        self._stuck_signal_ttl_minutes = stuck_signal_ttl_minutes
+        self._stuck_sweep_interval = stuck_sweep_interval
+        self._last_stuck_sweep_time = time.monotonic()
 
     def request_shutdown(self) -> None:
         self._shutdown_requested = True
 
     async def poll_once(self) -> bool:
-        signal = await self._signal_repo.fetch_next_actionable()
+        signal = await self._signal_repo.claim_next_actionable(self._worker_id)
 
         if signal is None:
             return False
@@ -56,8 +64,8 @@ class PollingWorker:
         return True
 
     async def poll_batch(self) -> int:
-        signals = await self._signal_repo.fetch_next_actionable_batch(
-            self._max_concurrent
+        signals = await self._signal_repo.claim_next_actionable_batch(
+            self._worker_id, self._max_concurrent
         )
         if not signals:
             return 0
@@ -143,6 +151,17 @@ class PollingWorker:
                 if swept > 0:
                     logger.info("dlq_sweep_completed", swept_count=swept)
                 self._last_sweep_time = now
+
+            if now - self._last_stuck_sweep_time >= self._stuck_sweep_interval:
+                recovered = await self._signal_repo.recover_stuck_signals(
+                    self._stuck_signal_ttl_minutes
+                )
+                if recovered > 0:
+                    logger.info(
+                        "stuck_signal_recovery_completed",
+                        recovered_count=recovered,
+                    )
+                self._last_stuck_sweep_time = now
 
             if self._max_concurrent > 1:
                 processed_count = await self.poll_batch()

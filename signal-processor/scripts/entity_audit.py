@@ -26,6 +26,8 @@ ENTITY_RESOLVED_STATUSES = [
     "graph_linked",
     "implications_enriching",
     "implications_enriched",
+    "image_generating",
+    "completed",
 ]
 
 

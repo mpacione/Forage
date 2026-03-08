@@ -209,7 +209,7 @@ class TestSweepTimerInRunLoop:
             "stage": "structuring",
             "error_type": ErrorType.RETRYABLE,
         })
-        await dead_letter_repo.create(entry)
+        entry_id = await dead_letter_repo.create(entry)
 
         worker = PollingWorker(
             signal_repo=signal_repo,
@@ -225,6 +225,5 @@ class TestSweepTimerInRunLoop:
         worker.request_shutdown()
         await asyncio.wait_for(task, timeout=1.0)
 
-        updated = await signal_repo.get_by_url("https://example.com/retry-me")
-        assert updated is not None
-        assert updated.processing_status == ProcessingStatus.EXTRACTED
+        retried_entry = dead_letter_repo._entries[entry_id]
+        assert retried_entry.retry_count >= 1

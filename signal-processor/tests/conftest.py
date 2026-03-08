@@ -104,6 +104,8 @@ class InMemoryCommunityRepository:
 class InMemorySignalRepository:
     def __init__(self) -> None:
         self._signals: dict[str, Signal] = {}
+        self._entity_names_for_search: dict[str, str] = {}
+        self._relationship_text_for_search: dict[str, str] = {}
 
     async def create(self, signal: Signal) -> str:
         signal_id = signal.id or str(uuid4())
@@ -164,11 +166,19 @@ class InMemorySignalRepository:
             signal.author = author
 
     async def save_entity_ids(
-        self, signal_id: str, entity_ids: list[str]
+        self, signal_id: str, entity_ids: list[str],
+        entity_names: list[str] | None = None,
     ) -> None:
         signal = self._signals.get(signal_id)
         if signal is not None:
             signal.entity_ids = entity_ids
+        if entity_names is not None:
+            self._entity_names_for_search[signal_id] = " ".join(entity_names)
+
+    async def save_relationship_text(
+        self, signal_id: str, text: str,
+    ) -> None:
+        self._relationship_text_for_search[signal_id] = text
 
     async def reset_for_retry(
         self, signal_id: str, target_status: str
@@ -229,6 +239,87 @@ class InMemorySignalRepository:
         actionable.sort(key=lambda s: s.extracted_at)
         return actionable[0]
 
+    async def claim_next_actionable(
+        self, worker_id: str,
+    ) -> Signal | None:
+        from datetime import UTC, datetime
+
+        from src.models.signal import ACTIONABLE_STATUSES
+        from src.worker.dispatcher import STATUS_TO_IN_PROGRESS
+
+        actionable = [
+            s
+            for s in self._signals.values()
+            if s.processing_status in ACTIONABLE_STATUSES
+        ]
+        if not actionable:
+            return None
+        actionable.sort(key=lambda s: s.extracted_at)
+        signal = actionable[0]
+        in_progress = STATUS_TO_IN_PROGRESS[signal.processing_status]
+        signal.processing_status = in_progress
+        signal.claimed_by = worker_id
+        signal.claimed_at = datetime.now(UTC)
+        return signal
+
+    async def claim_next_actionable_batch(
+        self, worker_id: str, limit: int,
+    ) -> list[Signal]:
+        from datetime import UTC, datetime
+
+        from src.models.signal import ACTIONABLE_STATUSES
+        from src.worker.dispatcher import STATUS_TO_IN_PROGRESS
+
+        actionable = [
+            s
+            for s in self._signals.values()
+            if s.processing_status in ACTIONABLE_STATUSES
+        ]
+        actionable.sort(key=lambda s: s.extracted_at)
+        claimed = []
+        for signal in actionable[:limit]:
+            in_progress = STATUS_TO_IN_PROGRESS[signal.processing_status]
+            signal.processing_status = in_progress
+            signal.claimed_by = worker_id
+            signal.claimed_at = datetime.now(UTC)
+            claimed.append(signal)
+        return claimed
+
+    async def compare_and_swap_status(
+        self, signal_id: str, expected_status: str, new_status: str,
+    ) -> bool:
+        signal = self._signals.get(signal_id)
+        if signal is None:
+            return False
+        if signal.processing_status.value != expected_status:
+            return False
+        signal.processing_status = ProcessingStatus(new_status)
+        return True
+
+    async def recover_stuck_signals(
+        self, ttl_minutes: int,
+    ) -> int:
+        from datetime import UTC, datetime, timedelta
+
+        from src.models.signal import IN_PROGRESS_STATUSES, IN_PROGRESS_TO_ACTIONABLE
+
+        now = datetime.now(UTC)
+        cutoff = now - timedelta(minutes=ttl_minutes)
+        recovered = 0
+        for signal in self._signals.values():
+            if (
+                signal.processing_status in IN_PROGRESS_STATUSES
+                and signal.claimed_at is not None
+                and signal.claimed_at < cutoff
+            ):
+                target = IN_PROGRESS_TO_ACTIONABLE.get(signal.processing_status)
+                if target is not None:
+                    signal.processing_status = target
+                    signal.claimed_by = None
+                    signal.claimed_at = None
+                    recovered += 1
+        return recovered
+
     async def count_by_status(self) -> dict[str, int]:
         counts: dict[str, int] = {}
         for signal in self._signals.values():
@@ -257,6 +348,57 @@ class InMemorySignalRepository:
             signal_id = await self.create(signal)
             ids.append(signal_id)
         return ids
+
+    async def search(
+        self, query: str, limit: int = 20, offset: int = 0
+    ) -> PaginatedResult:
+        query_lower = query.lower()
+        matching = []
+        for signal_id, signal in self._signals.items():
+            if signal.card is None:
+                continue
+            searchable_parts = [
+                signal.card.title,
+                signal.card.description,
+                signal.card.implications,
+                " ".join(signal.card.topics) if signal.card.topics else None,
+                self._entity_names_for_search.get(signal_id),
+                self._relationship_text_for_search.get(signal_id),
+            ]
+            searchable = " ".join(filter(None, searchable_parts)).lower()
+            if query_lower in searchable:
+                matching.append(signal)
+        total = len(matching)
+        page = matching[offset:offset + limit]
+        return PaginatedResult(items=page, total=total, limit=limit, offset=offset)
+
+    async def find_related_signals(
+        self, signal_id: str, limit: int = 10,
+    ) -> list[Signal]:
+        source = self._signals.get(signal_id)
+        if source is None or not source.entity_ids:
+            return []
+        source_entities = set(source.entity_ids)
+        scored = []
+        for sid, signal in self._signals.items():
+            if sid == signal_id:
+                continue
+            shared = source_entities & set(signal.entity_ids)
+            if shared:
+                scored.append((len(shared), signal))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [signal for _, signal in scored[:limit]]
+
+    async def find_signals_by_entity(
+        self, entity_id: str, limit: int = 20, offset: int = 0,
+    ) -> PaginatedResult:
+        matching = [
+            s for s in self._signals.values()
+            if entity_id in s.entity_ids
+        ]
+        total = len(matching)
+        page = matching[offset:offset + limit]
+        return PaginatedResult(items=page, total=total, limit=limit, offset=offset)
 
 
 class InMemoryDeadLetterRepository:

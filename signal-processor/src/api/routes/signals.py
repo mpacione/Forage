@@ -11,6 +11,9 @@ from src.api.schemas.responses import (
     CreateSignalResponse,
     ErrorDetail,
     ErrorResponse,
+    RelatedSignalsResponse,
+    SearchResponse,
+    SearchResultItem,
     SignalDetailResponse,
     StatusSummaryResponse,
 )
@@ -100,6 +103,56 @@ async def get_status_summary(request: Request) -> StatusSummaryResponse:
     return StatusSummaryResponse(counts=counts, total=sum(counts.values()))
 
 
+@router.get("/signals/search")
+async def search_signals(
+    q: str,
+    request: Request,
+    limit: int = 20,
+    offset: int = 0,
+) -> SearchResponse:
+    signal_repo = request.app.state.signal_repo
+    result = await signal_repo.search(query=q, limit=limit, offset=offset)
+    items = [
+        SearchResultItem(
+            signal_id=s.id or "",
+            title=s.card.title if s.card else "",
+            description=s.card.description if s.card else None,
+            topics=s.card.topics if s.card else [],
+            processing_status=s.processing_status.value,
+        )
+        for s in result.items
+    ]
+    return SearchResponse(
+        results=items, total=result.total, limit=result.limit, offset=result.offset
+    )
+
+
+@router.get("/signals/by-entity/{entity_id}")
+async def get_signals_by_entity(
+    entity_id: str,
+    request: Request,
+    limit: int = 20,
+    offset: int = 0,
+) -> SearchResponse:
+    signal_repo = request.app.state.signal_repo
+    result = await signal_repo.find_signals_by_entity(
+        entity_id=entity_id, limit=limit, offset=offset
+    )
+    items = [
+        SearchResultItem(
+            signal_id=s.id or "",
+            title=s.card.title if s.card else "",
+            description=s.card.description if s.card else None,
+            topics=s.card.topics if s.card else [],
+            processing_status=s.processing_status.value,
+        )
+        for s in result.items
+    ]
+    return SearchResponse(
+        results=items, total=result.total, limit=result.limit, offset=result.offset
+    )
+
+
 @router.get("/signals/{signal_id}", response_model=None)
 async def get_signal(
     signal_id: str,
@@ -125,3 +178,37 @@ async def get_signal(
         card=signal.card.model_dump() if signal.card else None,
         entity_ids=signal.entity_ids if signal.entity_ids else None,
     )
+
+
+@router.get("/signals/{signal_id}/related", response_model=None)
+async def get_related_signals(
+    signal_id: str,
+    request: Request,
+    limit: int = 10,
+) -> RelatedSignalsResponse | JSONResponse:
+    signal_repo = request.app.state.signal_repo
+    signal = await signal_repo.get_by_id(signal_id)
+    if signal is None:
+        return JSONResponse(
+            status_code=404,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="SIGNAL_NOT_FOUND",
+                    message=f"No signal found with ID '{signal_id}'",
+                )
+            ).model_dump(),
+        )
+    related = await signal_repo.find_related_signals(
+        signal_id=signal_id, limit=limit
+    )
+    items = [
+        SearchResultItem(
+            signal_id=s.id or "",
+            title=s.card.title if s.card else "",
+            description=s.card.description if s.card else None,
+            topics=s.card.topics if s.card else [],
+            processing_status=s.processing_status.value,
+        )
+        for s in related
+    ]
+    return RelatedSignalsResponse(results=items)

@@ -190,6 +190,54 @@ class TestNeo4jSignalRepositorySaveCard:
         assert parsed["title"] == "Test Title"
 
 
+class TestNeo4jSignalRepositorySaveCardDenormalization:
+    async def test_sets_denormalized_search_fields_alongside_card(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        repo = Neo4jSignalRepository(driver)
+        card = SignalCard(
+            title="AI in Healthcare",
+            description="Artificial intelligence transforms medical diagnostics",
+            implications="Faster diagnosis and reduced costs",
+            source_domain="example.com",
+            source_url="https://example.com",
+            topics=["ai", "healthcare"],
+        )
+        await repo.save_card("signal-123", card)
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "card_title" in query
+        assert "card_description" in query
+        assert "card_implications" in query
+        assert "card_topics" in query
+        assert params["card_title"] == "AI in Healthcare"
+        assert params["card_description"] == "Artificial intelligence transforms medical diagnostics"
+        assert params["card_implications"] == "Faster diagnosis and reduced costs"
+        assert params["card_topics"] == "ai healthcare"
+
+    async def test_sets_denormalized_fields_to_none_when_card_fields_absent(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        repo = Neo4jSignalRepository(driver)
+        card = SignalCard(
+            title="Minimal Card",
+            source_domain="example.com",
+            source_url="https://example.com",
+        )
+        await repo.save_card("signal-123", card)
+
+        call_args = session.run.call_args
+        params = call_args[0][1]
+        assert params["card_title"] == "Minimal Card"
+        assert params["card_description"] is None
+        assert params["card_implications"] is None
+        assert params["card_topics"] == ""
+
+
 class TestNeo4jSignalRepositorySaveEntityIds:
     async def test_executes_set_entity_ids_query(self) -> None:
         driver = make_mock_driver()
@@ -228,6 +276,69 @@ class TestNeo4jSignalRepositorySaveEntityIds:
         params = call_args[0][1]
         parsed = json.loads(params["entity_ids"])
         assert parsed == []
+
+    async def test_sets_denormalized_entity_names_when_provided(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.save_entity_ids(
+            "signal-123", ["ent-1"], entity_names=["OpenAI"]
+        )
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "card_entity_names" in query
+        assert params["card_entity_names"] == "OpenAI"
+
+    async def test_creates_mentions_edges_when_entity_names_provided(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.save_entity_ids(
+            "signal-123",
+            ["ent-1", "ent-2"],
+            entity_names=["OpenAI", "GPT-4"],
+        )
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "MENTIONS" in query
+        assert params["entity_id_list"] == ["ent-1", "ent-2"]
+        assert params["card_entity_names"] == "OpenAI GPT-4"
+
+    async def test_does_not_set_entity_names_when_not_provided(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.save_entity_ids("signal-123", ["ent-1"])
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        assert "card_entity_names" not in query
+
+
+class TestNeo4jSignalRepositorySaveRelationshipText:
+    async def test_sets_card_relationships_field(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.save_relationship_text(
+            "signal-123", "OpenAI CREATED GPT-5, Sam Altman LEADS OpenAI"
+        )
+
+        session.run.assert_called_once()
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "card_relationships" in query
+        assert params["text"] == "OpenAI CREATED GPT-5, Sam Altman LEADS OpenAI"
+        assert params["id"] == "signal-123"
 
 
 class TestCountByStatus:
@@ -300,7 +411,7 @@ class TestFetchNextActionableBatch:
         repo = InMemorySignalRepository()
         await repo.create(make_signal({"processing_status": ProcessingStatus.PENDING, "url": "https://example.com/1"}))
         await repo.create(make_signal({"processing_status": ProcessingStatus.FAILED, "url": "https://example.com/2"}))
-        await repo.create(make_signal({"processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED, "url": "https://example.com/3"}))
+        await repo.create(make_signal({"processing_status": ProcessingStatus.COMPLETED, "url": "https://example.com/3"}))
 
         result = await repo.fetch_next_actionable_batch(10)
 
@@ -397,3 +508,507 @@ class TestNeo4jSignalRepositoryFetchNextActionable:
         result = await repo.fetch_next_actionable()
 
         assert result is None
+
+
+class TestSignalSearch:
+    async def test_search_returns_matching_signals_by_title(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({
+            "url": "https://example.com/1",
+            "card": SignalCard(
+                title="Blockchain Revolution",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+            ),
+        })
+        await repo.create(signal)
+
+        result = await repo.search("Blockchain")
+
+        assert len(result.items) == 1
+        assert result.items[0].card.title == "Blockchain Revolution"
+
+    async def test_search_returns_matching_signals_by_description(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({
+            "url": "https://example.com/1",
+            "card": SignalCard(
+                title="Tech Update",
+                description="Quantum computing advances in 2026",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+            ),
+        })
+        await repo.create(signal)
+
+        result = await repo.search("quantum computing")
+
+        assert len(result.items) == 1
+
+    async def test_search_returns_matching_signals_by_implications(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({
+            "url": "https://example.com/1",
+            "card": SignalCard(
+                title="AI News",
+                implications="Major impact on healthcare diagnostics",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+            ),
+        })
+        await repo.create(signal)
+
+        result = await repo.search("healthcare diagnostics")
+
+        assert len(result.items) == 1
+
+    async def test_search_returns_matching_signals_by_topics(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({
+            "url": "https://example.com/1",
+            "card": SignalCard(
+                title="Update",
+                topics=["artificial-intelligence", "robotics"],
+                source_domain="example.com",
+                source_url="https://example.com/1",
+            ),
+        })
+        await repo.create(signal)
+
+        result = await repo.search("robotics")
+
+        assert len(result.items) == 1
+
+    async def test_search_returns_matching_signals_by_entity_names(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({"url": "https://example.com/1", "card": SignalCard(
+            title="Update",
+            source_domain="example.com",
+            source_url="https://example.com/1",
+        )})
+        signal_id = await repo.create(signal)
+        await repo.save_entity_ids(signal_id, ["ent-1"], entity_names=["OpenAI"])
+
+        result = await repo.search("OpenAI")
+
+        assert len(result.items) == 1
+
+    async def test_search_returns_matching_signals_by_relationship_text(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({"url": "https://example.com/1", "card": SignalCard(
+            title="Update",
+            source_domain="example.com",
+            source_url="https://example.com/1",
+        )})
+        signal_id = await repo.create(signal)
+        await repo.save_relationship_text(signal_id, "OpenAI CREATED GPT-5")
+
+        result = await repo.search("CREATED")
+
+        assert len(result.items) == 1
+
+    async def test_search_returns_empty_when_no_match(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({"url": "https://example.com/1", "card": SignalCard(
+            title="AI Update",
+            source_domain="example.com",
+            source_url="https://example.com/1",
+        )})
+        await repo.create(signal)
+
+        result = await repo.search("blockchain")
+
+        assert len(result.items) == 0
+        assert result.total == 0
+
+    async def test_search_skips_signals_without_cards(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        await repo.create(make_signal({"url": "https://example.com/1"}))
+
+        result = await repo.search("test")
+
+        assert len(result.items) == 0
+
+    async def test_search_respects_pagination_limit(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        for i in range(5):
+            await repo.create(make_signal({
+                "url": f"https://example.com/{i}",
+                "card": SignalCard(
+                    title="AI Update",
+                    source_domain="example.com",
+                    source_url=f"https://example.com/{i}",
+                ),
+            }))
+
+        result = await repo.search("AI", limit=2)
+
+        assert len(result.items) == 2
+        assert result.total == 5
+
+    async def test_search_respects_pagination_offset(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        for i in range(5):
+            await repo.create(make_signal({
+                "url": f"https://example.com/{i}",
+                "card": SignalCard(
+                    title="AI Update",
+                    source_domain="example.com",
+                    source_url=f"https://example.com/{i}",
+                ),
+            }))
+
+        result = await repo.search("AI", limit=2, offset=3)
+
+        assert len(result.items) == 2
+        assert result.total == 5
+
+    async def test_search_is_case_insensitive(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({
+            "url": "https://example.com/1",
+            "card": SignalCard(
+                title="BLOCKCHAIN Revolution",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+            ),
+        })
+        await repo.create(signal)
+
+        result = await repo.search("blockchain")
+
+        assert len(result.items) == 1
+
+
+class TestFindRelatedSignals:
+    async def test_returns_signals_sharing_entities(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_a = make_signal({
+            "url": "https://example.com/a",
+            "entity_ids": ["e1", "e2"],
+            "card": SignalCard(title="A", source_domain="a.com", source_url="https://a.com"),
+        })
+        signal_b = make_signal({
+            "url": "https://example.com/b",
+            "entity_ids": ["e2", "e3"],
+            "card": SignalCard(title="B", source_domain="b.com", source_url="https://b.com"),
+        })
+        id_a = await repo.create(signal_a)
+        await repo.create(signal_b)
+
+        result = await repo.find_related_signals(id_a)
+
+        assert len(result) == 1
+        assert result[0].url == "https://example.com/b"
+
+    async def test_excludes_the_source_signal(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_a = make_signal({
+            "url": "https://example.com/a",
+            "entity_ids": ["e1"],
+            "card": SignalCard(title="A", source_domain="a.com", source_url="https://a.com"),
+        })
+        id_a = await repo.create(signal_a)
+
+        result = await repo.find_related_signals(id_a)
+
+        assert len(result) == 0
+
+    async def test_returns_empty_when_no_shared_entities(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_a = make_signal({
+            "url": "https://example.com/a",
+            "entity_ids": ["e1"],
+        })
+        signal_b = make_signal({
+            "url": "https://example.com/b",
+            "entity_ids": ["e2"],
+        })
+        id_a = await repo.create(signal_a)
+        await repo.create(signal_b)
+
+        result = await repo.find_related_signals(id_a)
+
+        assert len(result) == 0
+
+    async def test_returns_empty_for_nonexistent_signal(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+
+        result = await repo.find_related_signals("nonexistent")
+
+        assert len(result) == 0
+
+    async def test_respects_limit(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_a = make_signal({
+            "url": "https://example.com/a",
+            "entity_ids": ["e1"],
+        })
+        id_a = await repo.create(signal_a)
+        for i in range(5):
+            await repo.create(make_signal({
+                "url": f"https://example.com/{i}",
+                "entity_ids": ["e1"],
+            }))
+
+        result = await repo.find_related_signals(id_a, limit=2)
+
+        assert len(result) == 2
+
+    async def test_orders_by_shared_entity_count(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_a = make_signal({
+            "url": "https://example.com/a",
+            "entity_ids": ["e1", "e2", "e3"],
+        })
+        signal_few = make_signal({
+            "url": "https://example.com/few",
+            "entity_ids": ["e1"],
+        })
+        signal_many = make_signal({
+            "url": "https://example.com/many",
+            "entity_ids": ["e1", "e2", "e3"],
+        })
+        id_a = await repo.create(signal_a)
+        await repo.create(signal_few)
+        await repo.create(signal_many)
+
+        result = await repo.find_related_signals(id_a)
+
+        assert result[0].url == "https://example.com/many"
+        assert result[1].url == "https://example.com/few"
+
+
+class TestFindSignalsByEntity:
+    async def test_returns_signals_containing_entity_id(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal = make_signal({
+            "url": "https://example.com/1",
+            "entity_ids": ["e1", "e2"],
+        })
+        await repo.create(signal)
+        await repo.create(make_signal({
+            "url": "https://example.com/2",
+            "entity_ids": ["e3"],
+        }))
+
+        result = await repo.find_signals_by_entity("e1")
+
+        assert len(result.items) == 1
+        assert result.items[0].url == "https://example.com/1"
+
+    async def test_returns_empty_when_no_signals_mention_entity(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        await repo.create(make_signal({
+            "url": "https://example.com/1",
+            "entity_ids": ["e1"],
+        }))
+
+        result = await repo.find_signals_by_entity("e99")
+
+        assert len(result.items) == 0
+        assert result.total == 0
+
+    async def test_respects_pagination(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        for i in range(5):
+            await repo.create(make_signal({
+                "url": f"https://example.com/{i}",
+                "entity_ids": ["e1"],
+            }))
+
+        result = await repo.find_signals_by_entity("e1", limit=2, offset=1)
+
+        assert len(result.items) == 2
+        assert result.total == 5
+
+    async def test_returns_correct_total(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        for i in range(3):
+            await repo.create(make_signal({
+                "url": f"https://example.com/{i}",
+                "entity_ids": ["e1"],
+            }))
+
+        result = await repo.find_signals_by_entity("e1", limit=1)
+
+        assert result.total == 3
+        assert len(result.items) == 1
+
+
+class TestNeo4jSignalRepositorySearch:
+    async def test_search_uses_fulltext_query(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        count_result = AsyncMock()
+        count_result.single.return_value = {"total": 1}
+        data_result = make_async_result([
+            {"s": make_signal_record(make_signal())["s"], "score": 2.5},
+        ])
+        session.run.side_effect = [count_result, data_result]
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.search("artificial intelligence")
+
+        calls = session.run.call_args_list
+        count_query = calls[0][0][0]
+        data_query = calls[1][0][0]
+        assert "fulltext.queryNodes" in count_query
+        assert "signal_fulltext" in count_query
+        assert "fulltext.queryNodes" in data_query
+        assert result.total == 1
+        assert len(result.items) == 1
+
+    async def test_search_passes_limit_and_offset(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        count_result = AsyncMock()
+        count_result.single.return_value = {"total": 0}
+        data_result = make_async_result([])
+        session.run.side_effect = [count_result, data_result]
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.search("test", limit=5, offset=10)
+
+        data_call_params = session.run.call_args_list[1][0][1]
+        assert data_call_params["limit"] == 5
+        assert data_call_params["offset"] == 10
+
+    async def test_search_returns_paginated_result(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        count_result = AsyncMock()
+        count_result.single.return_value = {"total": 42}
+        data_result = make_async_result([])
+        session.run.side_effect = [count_result, data_result]
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.search("test", limit=10, offset=5)
+
+        assert result.total == 42
+        assert result.limit == 10
+        assert result.offset == 5
+
+
+class TestNeo4jSignalRepositoryFindRelatedSignals:
+    async def test_uses_mentions_edges_for_traversal(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = make_async_result([])
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.find_related_signals("signal-123")
+
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        assert "MENTIONS" in query
+
+    async def test_passes_signal_id_and_limit(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = make_async_result([])
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.find_related_signals("signal-123", limit=5)
+
+        call_args = session.run.call_args
+        params = call_args[0][1]
+        assert params["signal_id"] == "signal-123"
+        assert params["limit"] == 5
+
+    async def test_returns_signal_list(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        signal = make_signal()
+        signal.id = "related-1"
+        record = make_signal_record(signal)
+        session.run.return_value = make_async_result([
+            {"related": record["s"], "shared_count": 2},
+        ])
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.find_related_signals("signal-123")
+
+        assert len(result) == 1
+        assert result[0].id == "related-1"
+
+
+class TestNeo4jSignalRepositoryFindSignalsByEntity:
+    async def test_uses_mentions_edges(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        count_result = AsyncMock()
+        count_result.single.return_value = {"total": 0}
+        data_result = make_async_result([])
+        session.run.side_effect = [count_result, data_result]
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.find_signals_by_entity("ent-1")
+
+        calls = session.run.call_args_list
+        count_query = calls[0][0][0]
+        data_query = calls[1][0][0]
+        assert "MENTIONS" in count_query
+        assert "MENTIONS" in data_query
+        assert calls[0][0][1]["entity_id"] == "ent-1"
+
+    async def test_returns_paginated_result(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        count_result = AsyncMock()
+        count_result.single.return_value = {"total": 15}
+        signal = make_signal()
+        signal.id = "sig-1"
+        record = make_signal_record(signal)
+        data_result = make_async_result([{"s": record["s"]}])
+        session.run.side_effect = [count_result, data_result]
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.find_signals_by_entity("ent-1", limit=10, offset=5)
+
+        assert result.total == 15
+        assert result.limit == 10
+        assert result.offset == 5
+        assert len(result.items) == 1

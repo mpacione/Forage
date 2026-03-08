@@ -12,10 +12,12 @@ from src.fetcher.web_extractor_fetcher import WebExtractorContentFetcher
 from src.llm.client import LiteLLMClient
 from src.llm.relationship_extractor import LLMRelationshipExtractor
 from src.models.entity import find_missing_relationship_entity_ids
-from src.models.signal import ACTIONABLE_STATUSES, ProcessingStatus, Signal
+from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.content_fetching.service import ContentFetchingService
 from src.pipeline.entities.service import EntityExtractionService
 from src.pipeline.graph.service import GraphLinkingService
+from src.pipeline.image_generation.generator import GeminiImageGenerator
+from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
@@ -486,6 +488,16 @@ async def _run_full_pipeline(
             model=settings.llm.implications_model,
         )
 
+        image_generator = GeminiImageGenerator(
+            api_key=settings.llm.google_api_key,
+            model=settings.image_generation.model,
+        )
+        image_generation_service = ImageGenerationService(
+            signal_repo=signal_repo,
+            image_generator=image_generator,
+            output_dir=Path(settings.image_generation.output_dir),
+        )
+
         dispatcher = create_pipeline_dispatcher(
             signal_repo=signal_repo,
             dead_letter_repo=dead_letter_repo,
@@ -494,6 +506,7 @@ async def _run_full_pipeline(
             entity_service=entity_service,
             graph_service=graph_service,
             implications_service=implications_service,
+            image_generation_service=image_generation_service,
         )
 
         stages = [
@@ -502,18 +515,17 @@ async def _run_full_pipeline(
             ProcessingStatus.STRUCTURED,
             ProcessingStatus.ENTITIES_RESOLVED,
             ProcessingStatus.GRAPH_LINKED,
+            ProcessingStatus.IMPLICATIONS_ENRICHED,
         ]
 
         for _stage in stages:
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None, f"Signal {signal_id} not found in DB"
-
-            if current.processing_status not in ACTIONABLE_STATUSES:
-                print(f"--- Signal in non-actionable state: {current.processing_status.value}, stopping ---")
+            claimed = await signal_repo.claim_next_actionable("e2e-test")
+            if claimed is None:
+                print("--- No actionable signal to claim, stopping ---")
                 break
 
-            print(f"--- Dispatching stage: {current.processing_status.value} ---")
-            await dispatcher.dispatch(current)
+            print(f"--- Dispatching stage: {claimed.processing_status.value} ---")
+            await dispatcher.dispatch(claimed)
 
             refreshed = await signal_repo.get_by_id(signal_id)
             assert refreshed is not None
@@ -524,7 +536,7 @@ async def _run_full_pipeline(
 
         final_signal = await signal_repo.get_by_id(signal_id)
         assert final_signal is not None
-        assert final_signal.processing_status == ProcessingStatus.IMPLICATIONS_ENRICHED
+        assert final_signal.processing_status == ProcessingStatus.COMPLETED
         assert final_signal.card is not None
         assert final_signal.card.title
         assert final_signal.card.implications
