@@ -935,3 +935,85 @@ class TestNeo4jSignalRepositoryFindSignalsByEntity:
         assert result.limit == 10
         assert result.offset == 5
         assert len(result.items) == 1
+
+
+class TestClaimById:
+    async def test_claims_actionable_signal_and_transitions_to_in_progress(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_id = await repo.create(make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+        }))
+
+        claimed = await repo.claim_by_id(signal_id, "test-worker")
+
+        assert claimed is not None
+        assert claimed.processing_status == ProcessingStatus.EXTRACTING
+        assert claimed.claimed_by == "test-worker"
+        assert claimed.claimed_at is not None
+
+    async def test_returns_none_for_already_claimed_signal(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_id = await repo.create(make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+        }))
+
+        first = await repo.claim_by_id(signal_id, "worker-1")
+        assert first is not None
+
+        second = await repo.claim_by_id(signal_id, "worker-2")
+        assert second is None
+
+    async def test_returns_none_for_non_actionable_status(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        signal_id = await repo.create(make_signal({
+            "processing_status": ProcessingStatus.FAILED,
+        }))
+
+        result = await repo.claim_by_id(signal_id, "test-worker")
+        assert result is None
+
+    async def test_returns_none_for_nonexistent_signal(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+
+        result = await repo.claim_by_id("nonexistent-id", "test-worker")
+        assert result is None
+
+    async def test_each_actionable_status_transitions_correctly(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+        from src.worker.dispatcher import STATUS_TO_IN_PROGRESS
+
+        for actionable_status, expected_in_progress in STATUS_TO_IN_PROGRESS.items():
+            repo = InMemorySignalRepository()
+            signal_id = await repo.create(make_signal({
+                "processing_status": actionable_status,
+            }))
+
+            claimed = await repo.claim_by_id(signal_id, "test-worker")
+
+            assert claimed is not None, f"Failed to claim {actionable_status.value}"
+            assert claimed.processing_status == expected_in_progress
+
+    async def test_neo4j_claim_by_id_uses_where_guard(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value.single.return_value = None
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.claim_by_id("sig-123", "test-worker")
+
+        assert result is None
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "s.id = $signal_id" in query
+        assert "s.processing_status IN $actionable_statuses" in query
+        assert params["signal_id"] == "sig-123"
+        assert params["worker_id"] == "test-worker"

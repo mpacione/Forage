@@ -249,6 +249,23 @@ class InMemorySignalRepository:
         signal.claimed_at = datetime.now(UTC)
         return signal
 
+    async def claim_by_id(
+        self, signal_id: str, worker_id: str,
+    ) -> Signal | None:
+        from datetime import UTC, datetime
+
+        from src.models.signal import ACTIONABLE_STATUSES
+        from src.worker.dispatcher import STATUS_TO_IN_PROGRESS
+
+        signal = self._signals.get(signal_id)
+        if signal is None or signal.processing_status not in ACTIONABLE_STATUSES:
+            return None
+        in_progress = STATUS_TO_IN_PROGRESS[signal.processing_status]
+        signal.processing_status = in_progress
+        signal.claimed_by = worker_id
+        signal.claimed_at = datetime.now(UTC)
+        return signal
+
     async def claim_next_actionable_batch(
         self, worker_id: str, limit: int,
     ) -> list[Signal]:

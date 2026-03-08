@@ -210,6 +210,9 @@ class SpySignalRepository:
     async def claim_next_actionable(self, worker_id):  # type: ignore[no-untyped-def]
         return await self._delegate.claim_next_actionable(worker_id)
 
+    async def claim_by_id(self, signal_id, worker_id):  # type: ignore[no-untyped-def]
+        return await self._delegate.claim_by_id(signal_id, worker_id)
+
     async def compare_and_swap_status(self, signal_id, expected_status, new_status):  # type: ignore[no-untyped-def]
         return await self._delegate.compare_and_swap_status(
             signal_id, expected_status, new_status

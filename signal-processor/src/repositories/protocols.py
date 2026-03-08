@@ -108,6 +108,10 @@ class SignalRepository(Protocol):
         self, worker_id: str,
     ) -> Signal | None: ...
 
+    async def claim_by_id(
+        self, signal_id: str, worker_id: str,
+    ) -> Signal | None: ...
+
     async def claim_next_actionable_batch(
         self, worker_id: str, limit: int,
     ) -> list[Signal]: ...

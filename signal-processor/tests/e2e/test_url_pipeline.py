@@ -509,20 +509,26 @@ async def _run_full_pipeline(
             image_generation_service=image_generation_service,
         )
 
-        stages = [
-            ProcessingStatus.PENDING,
-            ProcessingStatus.EXTRACTED,
-            ProcessingStatus.STRUCTURED,
-            ProcessingStatus.ENTITIES_RESOLVED,
-            ProcessingStatus.GRAPH_LINKED,
-            ProcessingStatus.IMPLICATIONS_ENRICHED,
-        ]
+        import asyncio
 
-        for _stage in stages:
-            claimed = await signal_repo.claim_next_actionable("e2e-test")
-            if claimed is None:
-                print("--- No actionable signal to claim, stopping ---")
+        max_attempts = 30
+        for attempt in range(max_attempts):
+            current = await signal_repo.get_by_id(signal_id)
+            assert current is not None
+
+            if current.processing_status == ProcessingStatus.COMPLETED:
+                print("--- Signal reached COMPLETED ---")
                 break
+
+            assert current.processing_status != ProcessingStatus.FAILED, (
+                f"Pipeline failed at {current.failure_stage}: {current.failure_message}"
+            )
+
+            claimed = await signal_repo.claim_by_id(signal_id, "e2e-test")
+            if claimed is None:
+                print(f"--- Attempt {attempt + 1}: signal at {current.processing_status.value}, waiting for worker ---")
+                await asyncio.sleep(3)
+                continue
 
             print(f"--- Dispatching stage: {claimed.processing_status.value} ---")
             await dispatcher.dispatch(claimed)
@@ -533,6 +539,9 @@ async def _run_full_pipeline(
                 f"Pipeline failed at {refreshed.failure_stage}: {refreshed.failure_message}"
             )
             print(f"--- Stage complete, now: {refreshed.processing_status.value} ---")
+        else:
+            current = await signal_repo.get_by_id(signal_id)
+            pytest.fail(f"Signal did not reach COMPLETED after {max_attempts} attempts (status: {current.processing_status.value if current else 'unknown'})")
 
         final_signal = await signal_repo.get_by_id(signal_id)
         assert final_signal is not None

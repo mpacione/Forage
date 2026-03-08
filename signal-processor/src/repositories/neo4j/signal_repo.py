@@ -315,6 +315,39 @@ class Neo4jSignalRepository:
                 return None
             return self._record_to_signal(record["s"])
 
+    async def claim_by_id(
+        self, signal_id: str, worker_id: str,
+    ) -> Signal | None:
+        statuses = [s.value for s in ACTIONABLE_STATUSES]
+        query = """
+        MATCH (s:Signal)
+        WHERE s.id = $signal_id
+          AND s.processing_status IN $actionable_statuses
+        SET s.processing_status = CASE s.processing_status
+            WHEN 'pending' THEN 'extracting'
+            WHEN 'extracted' THEN 'structuring'
+            WHEN 'structured' THEN 'entity_extracting'
+            WHEN 'entities_resolved' THEN 'graph_linking'
+            WHEN 'graph_linked' THEN 'implications_enriching'
+            WHEN 'implications_enriched' THEN 'image_generating'
+            END,
+            s.claimed_by = $worker_id,
+            s.claimed_at = datetime()
+        RETURN s
+        """
+        async with self._driver.session() as session:
+            result = await session.run(
+                query, {
+                    "signal_id": signal_id,
+                    "actionable_statuses": statuses,
+                    "worker_id": worker_id,
+                }
+            )
+            record = await result.single()
+            if record is None:
+                return None
+            return self._record_to_signal(record["s"])
+
     async def claim_next_actionable_batch(
         self, worker_id: str, limit: int,
     ) -> list[Signal]:
