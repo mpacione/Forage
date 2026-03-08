@@ -34,41 +34,116 @@ E2E_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output"
 
 SMOKE_TEST_URLS = [
     ("github", "https://github.com/kamranahmedse/developer-roadmap"),
-    ("news_article", "https://www.theguardian.com/technology/2024/jan/08/ai-tools-chatgpt-copyrighted-material-openai"),
+    (
+        "news_article",
+        "https://www.theguardian.com/technology/2024/jan/08/ai-tools-chatgpt-copyrighted-material-openai",
+    ),
     ("youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
     ("blog_post", "https://simonwillison.net/2024/Mar/8/gpt-4-barrier/"),
     ("research_paper", "https://arxiv.org/abs/2401.02954"),
-    ("tech_news", "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad"),
+    (
+        "tech_news",
+        "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad",
+    ),
     ("a16z", "https://a16z.com/ai-copilot-ai-agent-white-collar-roles"),
-    ("airandspaceforces", "https://airandspaceforces.com/space-force-satellites-servicing-arkisys"),
-    ("arstechnica", "https://arstechnica.com/science/2023/02/kombucha-electronics-sure-why-not"),
-    ("medicalxpress", "https://medicalxpress.com/news/2023-11-immunotherapy-potential-healthy-lifespan-humans.html"),
-    ("mit_news", "https://news.mit.edu/2024/new-ai-method-captures-uncertainty-medical-images-0108"),
-    ("ucr_news", "https://news.ucr.edu/articles/2024/04/15/vaccine-breakthrough-means-no-more-chasing-strains"),
-    ("phys_org", "https://phys.org/news/2024-01-nuclear-fusion-energy-gain-breakthrough.html"),
-    ("qazinform", "https://qazinform.com/news/chinese-scientists-discover-genetic-switch-for-organ-regeneration-in-mammals-5b94e9"),
+    (
+        "airandspaceforces",
+        "https://airandspaceforces.com/space-force-satellites-servicing-arkisys",
+    ),
+    (
+        "arstechnica",
+        "https://arstechnica.com/science/2023/02/kombucha-electronics-sure-why-not",
+    ),
+    (
+        "medicalxpress",
+        "https://medicalxpress.com/news/2023-11-immunotherapy-potential-healthy-lifespan-humans.html",
+    ),
+    (
+        "mit_news",
+        "https://news.mit.edu/2024/new-ai-method-captures-uncertainty-medical-images-0108",
+    ),
+    (
+        "ucr_news",
+        "https://news.ucr.edu/articles/2024/04/15/vaccine-breakthrough-means-no-more-chasing-strains",
+    ),
+    (
+        "phys_org",
+        "https://phys.org/news/2024-01-nuclear-fusion-energy-gain-breakthrough.html",
+    ),
+    (
+        "qazinform",
+        "https://qazinform.com/news/chinese-scientists-discover-genetic-switch-for-organ-regeneration-in-mammals-5b94e9",
+    ),
     ("sambanova", "https://sambanova.ai/launch2023"),
     ("ieee_spectrum", "https://spectrum.ieee.org/robotic-beehive-system"),
-    ("techcrunch", "https://techcrunch.com/2025/01/15/openai-launches-operator-an-ai-agent-that-can-do-tasks-for-you/"),
-    ("abc_au", "https://www.abc.net.au/news/2023-04-15/plastic-eating-fungi-discovery-raises-hopes-for-recycling-crisis/102219310"),
-    ("bbc", "https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting"),
-    ("ccpbiothreats", "https://www.ccpbiothreats.com/initiatives/neurostrike-capabilities-and-the-strategic-role-of-infrasound-weapons"),
-    ("israelhayom", "https://www.israelhayom.com/2024/04/20/us-has-deployed-microwave-missiles-that-can-disable-irans-nuclear-facilities"),
-    ("mbtmag", "https://www.mbtmag.com/business-intelligence/news/22863959/study-targets-nuclear-fusion-propulsion-for-interstellar-space-travel"),
+    (
+        "techcrunch",
+        "https://techcrunch.com/2025/01/15/openai-launches-operator-an-ai-agent-that-can-do-tasks-for-you/",
+    ),
+    (
+        "abc_au",
+        "https://www.abc.net.au/news/2023-04-15/plastic-eating-fungi-discovery-raises-hopes-for-recycling-crisis/102219310",
+    ),
+    (
+        "bbc",
+        "https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting",
+    ),
+    (
+        "ccpbiothreats",
+        "https://www.ccpbiothreats.com/initiatives/neurostrike-capabilities-and-the-strategic-role-of-infrasound-weapons",
+    ),
+    (
+        "israelhayom",
+        "https://www.israelhayom.com/2024/04/20/us-has-deployed-microwave-missiles-that-can-disable-irans-nuclear-facilities",
+    ),
+    (
+        "mbtmag",
+        "https://www.mbtmag.com/business-intelligence/news/22863959/study-targets-nuclear-fusion-propulsion-for-interstellar-space-travel",
+    ),
     ("nature", "https://www.nature.com/articles/s41586-023-06600-9"),
     ("physical_intelligence", "https://www.physicalintelligence.company/blog/pi0"),
-    ("quanta", "https://www.quantamagazine.org/a-new-generation-of-ai-powered-robots-is-taking-over-warehouses-20231219/"),
-    ("reuters", "https://www.reuters.com/technology/spacex-launches-first-batch-direct-cell-satellites-2024-01-02/"),
-    ("roadandtrack", "https://www.roadandtrack.com/reviews/a45752401/toyotas-10000-future-pickup-truck-is-basic-transportation-perfection"),
+    (
+        "quanta",
+        "https://www.quantamagazine.org/a-new-generation-of-ai-powered-robots-is-taking-over-warehouses-20231219/",
+    ),
+    (
+        "reuters",
+        "https://www.reuters.com/technology/spacex-launches-first-batch-direct-cell-satellites-2024-01-02/",
+    ),
+    (
+        "roadandtrack",
+        "https://www.roadandtrack.com/reviews/a45752401/toyotas-10000-future-pickup-truck-is-basic-transportation-perfection",
+    ),
     ("sequoia", "https://www.sequoiacap.com/article/llm-stack-perspective"),
-    ("sheffield", "https://www.sheffield.ac.uk/news/field-trials-reveal-crushed-rock-boosts-carbon-removal-and-improves-crop-yields"),
-    ("smithsonian", "https://www.smithsonianmag.com/smart-news/new-high-resolution-image-captures-sun-in-incredible-detail-180983553/"),
+    (
+        "sheffield",
+        "https://www.sheffield.ac.uk/news/field-trials-reveal-crushed-rock-boosts-carbon-removal-and-improves-crop-yields",
+    ),
+    (
+        "smithsonian",
+        "https://www.smithsonianmag.com/smart-news/new-high-resolution-image-captures-sun-in-incredible-detail-180983553/",
+    ),
     ("space_station", "https://www.space.com/airbus-unveils-space-station-concept"),
-    ("space_hypersonic", "https://www.space.com/nasa-hypersonic-magnetohydrodynamic-control"),
-    ("technologyreview", "https://www.technologyreview.com/2024/01/08/1086112/whats-next-for-ai-in-2024/"),
-    ("verge_carplay", "https://www.theverge.com/2023/7/10/23790048/porsche-enhanced-carplay-app-climate-controls"),
-    ("vice", "https://www.vice.com/en/article/how-to-make-your-own-medicine-four-thieves-vinegar-collective"),
-    ("wired", "https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/"),
+    (
+        "space_hypersonic",
+        "https://www.space.com/nasa-hypersonic-magnetohydrodynamic-control",
+    ),
+    (
+        "technologyreview",
+        "https://www.technologyreview.com/2024/01/08/1086112/whats-next-for-ai-in-2024/",
+    ),
+    (
+        "verge_carplay",
+        "https://www.theverge.com/2023/7/10/23790048/porsche-enhanced-carplay-app-climate-controls",
+    ),
+    (
+        "vice",
+        "https://www.vice.com/en/article/how-to-make-your-own-medicine-four-thieves-vinegar-collective",
+    ),
+    (
+        "wired",
+        "https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/",
+    ),
 ]
 
 
@@ -95,6 +170,7 @@ def _generate_card_html(
     entities: list,
     relationships: list,
     entity_id_to_name: dict[str, str] | None = None,
+    hero_image_prefix: str = "..",
 ) -> str:
     card = signal.card
     if card is None:
@@ -103,7 +179,11 @@ def _generate_card_html(
     sentiment_html = ""
     if card.sentiment:
         direction = "&#x25B2;" if card.sentiment.polarity >= 0 else "&#x25BC;"
-        color_class = "sentiment-positive" if card.sentiment.polarity >= 0 else "sentiment-negative"
+        color_class = (
+            "sentiment-positive"
+            if card.sentiment.polarity >= 0
+            else "sentiment-negative"
+        )
         sentiment_html = f"""
     <div class="meta-badge sentiment-indicator">
       Sentiment: {card.sentiment.polarity:+.1f}
@@ -117,7 +197,11 @@ def _generate_card_html(
 
     hero_image_html = ""
     if card.hero_image:
-        hero_src = f"../{card.hero_image}" if not card.hero_image.startswith(("/", "http")) else card.hero_image
+        hero_src = (
+            f"{hero_image_prefix}/{card.hero_image}"
+            if not card.hero_image.startswith(("/", "http"))
+            else card.hero_image
+        )
         hero_image_html = f"""
   <div class="hero-image">
     <img src="{_esc(hero_src)}" alt="{_esc(card.title)}" />
@@ -132,12 +216,12 @@ def _generate_card_html(
         content_type_html = f"""
     <div class="meta-badge">
       <span class="dot dot-blue"></span>
-      Type: {_esc(card.content_type.replace('_', ' ').title())}
+      Type: {_esc(card.content_type.replace("_", " ").title())}
     </div>"""
 
     shared_by_html = ""
     if card.shared_by:
-        shared_by_html = f'<span>Shared by: {_esc(card.shared_by)}</span>'
+        shared_by_html = f"<span>Shared by: {_esc(card.shared_by)}</span>"
 
     related_signals_list = card.related_signals or []
     related_signals_html = ""
@@ -147,7 +231,7 @@ def _generate_card_html(
         <span class="related-title">{_esc(rs.title)}</span>
         <span class="related-rel">{_esc(rs.relationship_type)}</span>
         <span class="related-strength">{rs.strength:.1f}</span>
-        <span class="related-entities">{_esc(', '.join(rs.shared_entities) if rs.shared_entities else '')}</span>
+        <span class="related-entities">{_esc(", ".join(rs.shared_entities) if rs.shared_entities else "")}</span>
       </div>"""
             for rs in related_signals_list
         )
@@ -197,7 +281,7 @@ def _generate_card_html(
 
     entities_html = "\n".join(
         f"""      <div class="entity-chip">
-        <span class="entity-type {entity_type_styles.get(e.type, '')}">{entity_type_labels.get(e.type, e.type)}</span>
+        <span class="entity-type {entity_type_styles.get(e.type, "")}">{entity_type_labels.get(e.type, e.type)}</span>
         {_esc(e.name)}
       </div>"""
         for e in entities
@@ -291,7 +375,7 @@ def _generate_card_html(
       <a href="{_esc(card.source_url)}">{_esc(card.source_domain)}</a>
     </div>
     <h1>{_esc(card.title)}</h1>{subtitle_html}{author_html}
-    {f'<div class="date">{_esc(card.date)}</div>' if card.date else ''}
+    {f'<div class="date">{_esc(card.date)}</div>' if card.date else ""}
   </div>{hero_image_html}
 
   <div class="card-meta">
@@ -317,11 +401,11 @@ def _generate_card_html(
 
   <div class="card-body">
     <div class="section-label">Description</div>
-    <p>{_esc(card.description or 'No description')}</p>
+    <p>{_esc(card.description or "No description")}</p>
 
     <div class="section-label">Implications</div>
     <div class="implications">
-      <p>{_esc(card.implications or 'No implications generated')}</p>
+      <p>{_esc(card.implications or "No implications generated")}</p>
     </div>
   </div>
 
@@ -389,7 +473,9 @@ def _print_card_summary(
         print(f"Horizon:    {card.signal_horizon_type or 'N/A'}")
         print(f"Freshness:  {card.effective_freshness or 'N/A'}")
         if card.sentiment:
-            print(f"Sentiment:  {card.sentiment.polarity:+.2f} ({card.sentiment.confidence:.0%} conf)")
+            print(
+                f"Sentiment:  {card.sentiment.polarity:+.2f} ({card.sentiment.confidence:.0%} conf)"
+            )
         print(f"Topics:     {', '.join(card.topics) if card.topics else 'None'}")
         print("-" * 70)
         print(f"Description:\n  {card.description or 'N/A'}")
@@ -399,8 +485,12 @@ def _print_card_summary(
             print("-" * 70)
             print(f"Related Signals ({len(card.related_signals)}):")
             for rs in card.related_signals:
-                shared = f" [{', '.join(rs.shared_entities)}]" if rs.shared_entities else ""
-                print(f"  {rs.title} --[{rs.relationship_type}]--> {rs.strength:.1f}{shared}")
+                shared = (
+                    f" [{', '.join(rs.shared_entities)}]" if rs.shared_entities else ""
+                )
+                print(
+                    f"  {rs.title} --[{rs.relationship_type}]--> {rs.strength:.1f}{shared}"
+                )
 
     print("-" * 70)
     print(f"Entities ({len(entities)}):")
@@ -551,13 +641,13 @@ async def _run_full_pipeline(
                 msg = current.failure_message or ""
                 if "below minimum" in msg or "empty content" in msg.lower():
                     pytest.skip(f"Signal rejected by quality gate: {msg}")
-                pytest.fail(
-                    f"Pipeline failed at {current.failure_stage}: {msg}"
-                )
+                pytest.fail(f"Pipeline failed at {current.failure_stage}: {msg}")
 
             claimed = await signal_repo.claim_by_id(signal_id, "e2e-test")
             if claimed is None:
-                print(f"--- Attempt {attempt + 1}: signal at {current.processing_status.value}, waiting for worker ---")
+                print(
+                    f"--- Attempt {attempt + 1}: signal at {current.processing_status.value}, waiting for worker ---"
+                )
                 await asyncio.sleep(3)
                 continue
 
@@ -570,16 +660,16 @@ async def _run_full_pipeline(
                 msg = refreshed.failure_message or ""
                 if "below minimum" in msg or "empty content" in msg.lower():
                     pytest.skip(f"Signal rejected by quality gate: {msg}")
-                pytest.fail(
-                    f"Pipeline failed at {refreshed.failure_stage}: {msg}"
-                )
+                pytest.fail(f"Pipeline failed at {refreshed.failure_stage}: {msg}")
             print(f"--- Stage complete, now: {refreshed.processing_status.value} ---")
         else:
             current = await signal_repo.get_by_id(signal_id)
             if current and current.processing_status == ProcessingStatus.COMPLETED:
                 print("--- Signal reached COMPLETED (on final check) ---")
             else:
-                pytest.fail(f"Signal did not reach COMPLETED after {max_attempts} attempts (status: {current.processing_status.value if current else 'unknown'})")
+                pytest.fail(
+                    f"Signal did not reach COMPLETED after {max_attempts} attempts (status: {current.processing_status.value if current else 'unknown'})"
+                )
 
         final_signal = await signal_repo.get_by_id(signal_id)
         assert final_signal is not None
@@ -608,12 +698,16 @@ async def _run_full_pipeline(
                 if e.id:
                     entity_id_to_name[e.id] = e.name
 
-        _print_card_summary(final_signal, entities, all_relationships, entity_id_to_name)
+        _print_card_summary(
+            final_signal, entities, all_relationships, entity_id_to_name
+        )
 
         E2E_OUTPUT_DIR.mkdir(exist_ok=True)
         safe_label = label.replace(" ", "-") if label else "default"
         html_path = E2E_OUTPUT_DIR / f"signal-card-{safe_label}-{signal_id[:8]}.html"
-        html_content = _generate_card_html(final_signal, entities, all_relationships, entity_id_to_name)
+        html_content = _generate_card_html(
+            final_signal, entities, all_relationships, entity_id_to_name
+        )
         html_path.write_text(html_content)
         print(f"--- HTML card written to {html_path} ---")
 

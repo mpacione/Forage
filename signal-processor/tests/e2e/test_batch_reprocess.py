@@ -261,7 +261,13 @@ async def _render_review_cards(
                 if e.id:
                     entity_id_to_name[e.id] = e.name
 
-        html = _generate_card_html(final, entities, relationships, entity_id_to_name)
+        html = _generate_card_html(
+            final,
+            entities,
+            relationships,
+            entity_id_to_name,
+            hero_image_prefix="../..",
+        )
         safe_domain = _extract_domain(final.url).replace(".", "-")
         html_path = REVIEW_OUTPUT_DIR / f"card-{safe_domain}-{signal_id[:8]}.html"
         html_path.write_text(html)
