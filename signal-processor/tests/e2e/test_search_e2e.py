@@ -57,8 +57,17 @@ async def _process_url_for_search(
 ) -> tuple[str, bool]:
     """Process a URL through the pipeline. Returns (signal_id, success).
 
+    If the URL already exists in the DB (e.g., from a prior batch reprocess),
+    reuses the existing signal instead of creating a duplicate.
     Always returns the signal_id so it can be cleaned up, even on failure.
     """
+    existing = await signal_repo.get_by_url(url)
+    if existing and existing.id:
+        print(f"\n  [{label}] Reusing existing signal for: {url}")
+        print(f"    Signal ID: {existing.id} (status: {existing.processing_status.value})")
+        is_complete = existing.processing_status == ProcessingStatus.COMPLETED
+        return existing.id, is_complete
+
     domain = _extract_domain(url)
     fingerprint = _content_fingerprint(url)
 
