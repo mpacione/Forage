@@ -85,14 +85,14 @@ tests/integration/
 **Marker**: `@pytest.mark.e2e`
 **What they test**: Full pipeline from URL submission to COMPLETED status
 
-E2E tests submit real URLs and verify they pass through all 6 pipeline stages. They use `claim_by_id` to process specific signals without competing with the Docker worker.
+E2E tests submit real URLs and verify they pass through all 6 pipeline stages. `test_url_pipeline.py` uses `claim_by_id` to process specific signals without competing with the Docker worker. `test_batch_reprocess.py` mirrors the production `PollingWorker.poll_batch()` pattern — batch claiming + `asyncio.gather` + semaphore — to process 35 URLs in parallel.
 
 ```
 tests/e2e/
 ├── conftest.py                 # E2E infrastructure setup
 ├── test_url_pipeline.py        # Single URL test + 35-URL diverse suite
 ├── test_search_e2e.py          # Search with real data
-└── test_batch_reprocess.py     # 35-URL batch reprocess with HTML review cards
+└── test_batch_reprocess.py     # 35-URL parallel batch reprocess with HTML review cards
 ```
 
 **Special marker**: `@pytest.mark.reprocess` for batch reprocess tests.

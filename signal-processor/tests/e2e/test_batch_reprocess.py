@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from pathlib import Path
 from urllib.parse import urlparse
@@ -30,15 +31,6 @@ from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
 from tests.e2e.test_url_pipeline import _generate_card_html
 
 REVIEW_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output" / "review"
-
-PIPELINE_STAGES = [
-    ProcessingStatus.PENDING,
-    ProcessingStatus.EXTRACTED,
-    ProcessingStatus.STRUCTURED,
-    ProcessingStatus.ENTITIES_RESOLVED,
-    ProcessingStatus.GRAPH_LINKED,
-    ProcessingStatus.IMPLICATIONS_ENRICHED,
-]
 
 REPROCESS_URLS = [
     "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
@@ -120,56 +112,124 @@ async def _wipe_neo4j(session) -> dict[str, int]:
     }
 
 
-async def _process_single_url(
-    url: str,
-    label: str,
+async def _create_all_signals(
+    urls: list[str],
+    signal_repo: Neo4jSignalRepository,
+) -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
+    for i, url in enumerate(urls, 1):
+        domain = _extract_domain(url)
+        fingerprint = _content_fingerprint(url)
+        signal = Signal(
+            url=url,
+            domain=domain,
+            raw_markdown="",
+            raw_word_count=0,
+            raw_token_count=0,
+            content_fingerprint=fingerprint,
+            processing_status=ProcessingStatus.PENDING,
+        )
+        try:
+            signal_id = await signal_repo.create(signal)
+        except Exception as exc:
+            if "ConstraintError" in type(exc).__name__ or "Constraint" in str(exc):
+                print(f"  [{i}/{len(urls)}] Skipping duplicate: {url}")
+                continue
+            raise
+        entries.append((signal_id, url))
+        print(f"  [{i}/{len(urls)}] Created signal {signal_id[:8]} for {domain}")
+    return entries
+
+
+async def _process_signals_parallel(
+    signal_ids: list[str],
     signal_repo: Neo4jSignalRepository,
     dispatcher,
-) -> str | None:
-    domain = _extract_domain(url)
-    fingerprint = _content_fingerprint(url)
+    max_concurrent: int,
+) -> tuple[list[str], list[str]]:
+    total = len(signal_ids)
+    tracked = set(signal_ids)
+    semaphore = asyncio.Semaphore(max_concurrent)
+    max_rounds = 6 * total + 10
+    max_idle_rounds = 5
+    idle_count = 0
+    batch_num = 0
 
-    signal = Signal(
-        url=url,
-        domain=domain,
-        raw_markdown="",
-        raw_word_count=0,
-        raw_token_count=0,
-        content_fingerprint=fingerprint,
-        processing_status=ProcessingStatus.PENDING,
-    )
+    async def _dispatch_one(signal: Signal) -> None:
+        async with semaphore:
+            try:
+                await dispatcher.dispatch(signal)
+            except Exception:
+                print(
+                    f"  dispatch error for {signal.id}: {signal.processing_status.value}"
+                )
 
-    signal_id = await signal_repo.create(signal)
-    signal.id = signal_id
-    print(f"\n{'=' * 70}")
-    print(f"[{label}] Processing: {url}")
-    print(f"  Signal ID: {signal_id}")
+    for _round in range(max_rounds):
+        signals = await signal_repo.claim_next_actionable_batch(
+            "batch-reprocess", max_concurrent
+        )
+        if not signals:
+            all_terminal = True
+            for sid in tracked:
+                current = await signal_repo.get_by_id(sid)
+                if current and current.processing_status not in (
+                    ProcessingStatus.COMPLETED,
+                    ProcessingStatus.FAILED,
+                    ProcessingStatus.DEDUPLICATED,
+                ):
+                    all_terminal = False
+                    break
+            if all_terminal:
+                break
+            idle_count += 1
+            if idle_count >= max_idle_rounds:
+                print(
+                    f"\n  Warning: {max_idle_rounds} idle rounds with non-terminal signals remaining"
+                )
+                break
+            await asyncio.sleep(1)
+            continue
 
-    for _stage in PIPELINE_STAGES:
-        claimed = await signal_repo.claim_next_actionable("batch-reprocess")
-        if claimed is None:
-            break
+        idle_count = 0
+        batch_num += 1
 
-        print(f"  Stage: {claimed.processing_status.value} ...", end=" ", flush=True)
-        await dispatcher.dispatch(claimed)
+        relevant = [s for s in signals if s.id in tracked]
 
-        refreshed = await signal_repo.get_by_id(signal_id)
-        if refreshed is None:
-            print("ERROR: lost signal")
-            return None
+        await asyncio.gather(*[_dispatch_one(s) for s in signals])
 
-        if refreshed.processing_status == ProcessingStatus.FAILED:
-            print(
-                f"FAILED at {refreshed.failure_stage}: {refreshed.failure_message}"
-            )
-            return None
+        completed = 0
+        failed = 0
+        in_progress = 0
+        for sid in tracked:
+            current = await signal_repo.get_by_id(sid)
+            if current is None:
+                continue
+            if current.processing_status == ProcessingStatus.COMPLETED:
+                completed += 1
+            elif current.processing_status in (
+                ProcessingStatus.FAILED,
+                ProcessingStatus.DEDUPLICATED,
+            ):
+                failed += 1
+            else:
+                in_progress += 1
 
-        print(f"-> {refreshed.processing_status.value}")
+        print(
+            f"  Batch {batch_num}: dispatched {len(signals)} signals "
+            f"({len(relevant)} tracked) | "
+            f"{completed}/{total} completed, {failed} failed, {in_progress} in-progress"
+        )
 
-    final = await signal_repo.get_by_id(signal_id)
-    if final and final.processing_status == ProcessingStatus.COMPLETED:
-        print(f"  Complete! Card: {final.card.title if final.card else 'N/A'}")
-    return signal_id
+    completed_ids: list[str] = []
+    failed_ids: list[str] = []
+    for sid in tracked:
+        current = await signal_repo.get_by_id(sid)
+        if current and current.processing_status == ProcessingStatus.COMPLETED:
+            completed_ids.append(sid)
+        else:
+            failed_ids.append(sid)
+
+    return completed_ids, failed_ids
 
 
 async def _render_review_cards(
@@ -249,7 +309,9 @@ async def test_batch_reprocess(e2e_settings: Settings, e2e_wipe_db: bool) -> Non
 
         llm_client = LiteLLMClient(e2e_settings.llm)
         entity_extractor = _build_entity_extractor(e2e_settings, llm_client)
-        print(f"Entity extractor: {type(entity_extractor).__name__} (mode={e2e_settings.pipeline.entity_extraction_mode})")
+        print(
+            f"Entity extractor: {type(entity_extractor).__name__} (mode={e2e_settings.pipeline.entity_extraction_mode})"
+        )
         relationship_extractor = LLMRelationshipExtractor(
             llm_client=llm_client, model=e2e_settings.llm.relationship_model
         )
@@ -312,22 +374,28 @@ async def test_batch_reprocess(e2e_settings: Settings, e2e_wipe_db: bool) -> Non
             image_generation_service=image_generation_service,
         )
 
-        processed_ids: list[str] = []
-        failed_urls: list[str] = []
+        print(f"\nCreating {len(REPROCESS_URLS)} signals...")
+        signal_entries = await _create_all_signals(REPROCESS_URLS, signal_repo)
+        signal_ids = [sid for sid, _ in signal_entries]
+        url_by_id = dict(signal_entries)
+        print(
+            f"  Created {len(signal_entries)} signals (skipped {len(REPROCESS_URLS) - len(signal_entries)} duplicates)"
+        )
 
-        for i, url in enumerate(REPROCESS_URLS, 1):
-            label = f"{i}/{len(REPROCESS_URLS)}"
-            signal_id = await _process_single_url(
-                url, label, signal_repo, dispatcher
-            )
-            if signal_id:
-                processed_ids.append(signal_id)
-            else:
-                failed_urls.append(url)
+        max_concurrent = e2e_settings.worker.max_concurrent_signals
+        print(f"\nProcessing signals in parallel (max_concurrent={max_concurrent})...")
+        processed_ids, failed_ids = await _process_signals_parallel(
+            signal_ids,
+            signal_repo,
+            dispatcher,
+            max_concurrent,
+        )
+
+        failed_urls = [url_by_id[sid] for sid in failed_ids if sid in url_by_id]
 
         print(f"\n{'=' * 70}")
         print(
-            f"Processing complete: {len(processed_ids)}/{len(REPROCESS_URLS)} succeeded"
+            f"Processing complete: {len(processed_ids)}/{len(signal_entries)} succeeded"
         )
 
         if failed_urls:
@@ -343,7 +411,9 @@ async def test_batch_reprocess(e2e_settings: Settings, e2e_wipe_db: bool) -> Non
             print(f"\nRendered {rendered} cards")
             print(f"Open cards: open {REVIEW_OUTPUT_DIR}/*.html")
 
-        assert len(processed_ids) > 0, "Expected at least one URL to process successfully"
+        assert len(processed_ids) > 0, (
+            "Expected at least one URL to process successfully"
+        )
 
     finally:
         await driver.close()

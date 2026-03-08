@@ -56,6 +56,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Targeted signal claiming | `claim_by_id` atomically claims a specific signal by ID, enabling E2E tests to coexist with Docker worker | `signal_repo.py`, `protocols.py` |
 | CASE ELSE race condition fix | All claim query CASE statements include ELSE clause to prevent NULL processing_status from concurrent writes | `signal_repo.py` |
 | Resilient E2E test harness | Duplicate URL recovery, quality gate skips, extended timeout (60 attempts), final-check COMPLETED detection | `test_url_pipeline.py` |
+| Parallel E2E batch reprocess | Batch reprocess test mirrors production `poll_batch` pattern — batch claiming + `asyncio.gather` + semaphore (max_concurrent=10) | `test_batch_reprocess.py` |
 
 ## Roadmap
 
