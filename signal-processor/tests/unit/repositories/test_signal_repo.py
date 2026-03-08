@@ -1017,3 +1017,42 @@ class TestClaimById:
         assert "s.processing_status IN $actionable_statuses" in query
         assert params["signal_id"] == "sig-123"
         assert params["worker_id"] == "test-worker"
+
+    async def test_neo4j_claim_by_id_case_has_else_clause(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value.single.return_value = None
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.claim_by_id("sig-123", "test-worker")
+
+        query = session.run.call_args[0][0]
+        assert "ELSE s.processing_status" in query
+
+    async def test_neo4j_claim_next_actionable_case_has_else_clause(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value.single.return_value = None
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.claim_next_actionable("test-worker")
+
+        query = session.run.call_args[0][0]
+        assert "ELSE s.processing_status" in query
+
+    async def test_neo4j_claim_next_actionable_batch_case_has_else_clause(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        result_mock = session.run.return_value
+
+        async def _empty_aiter() -> AsyncIterator:  # type: ignore[type-arg]
+            return
+            yield  # noqa: RET504
+
+        result_mock.__aiter__ = lambda self: _empty_aiter()
+
+        repo = Neo4jSignalRepository(driver)
+        await repo.claim_next_actionable_batch("test-worker", 5)
+
+        query = session.run.call_args[0][0]
+        assert "ELSE s.processing_status" in query

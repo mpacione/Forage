@@ -301,6 +301,7 @@ class Neo4jSignalRepository:
             WHEN 'entities_resolved' THEN 'graph_linking'
             WHEN 'graph_linked' THEN 'implications_enriching'
             WHEN 'implications_enriched' THEN 'image_generating'
+            ELSE s.processing_status
             END,
             s.claimed_by = $worker_id,
             s.claimed_at = datetime()
@@ -330,6 +331,7 @@ class Neo4jSignalRepository:
             WHEN 'entities_resolved' THEN 'graph_linking'
             WHEN 'graph_linked' THEN 'implications_enriching'
             WHEN 'implications_enriched' THEN 'image_generating'
+            ELSE s.processing_status
             END,
             s.claimed_by = $worker_id,
             s.claimed_at = datetime()
@@ -365,6 +367,7 @@ class Neo4jSignalRepository:
             WHEN 'entities_resolved' THEN 'graph_linking'
             WHEN 'graph_linked' THEN 'implications_enriching'
             WHEN 'implications_enriched' THEN 'image_generating'
+            ELSE s.processing_status
             END,
             s.claimed_by = $worker_id,
             s.claimed_at = datetime()

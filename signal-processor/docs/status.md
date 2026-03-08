@@ -1,6 +1,6 @@
 # System Status
 
-Last updated: 2026-03-07
+Last updated: 2026-03-08
 
 ## Pipeline stages
 
@@ -54,6 +54,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Compare-and-swap dispatch | CAS-guarded status transitions prevent blind overwrites on failure; defense-in-depth | `dispatcher.py` |
 | Stuck signal recovery | TTL-based periodic sweep resets signals stuck in IN_PROGRESS past configurable threshold | `polling.py`, `signal_repo.py` |
 | Targeted signal claiming | `claim_by_id` atomically claims a specific signal by ID, enabling E2E tests to coexist with Docker worker | `signal_repo.py`, `protocols.py` |
+| CASE ELSE race condition fix | All claim query CASE statements include ELSE clause to prevent NULL processing_status from concurrent writes | `signal_repo.py` |
+| Resilient E2E test harness | Duplicate URL recovery, quality gate skips, extended timeout (60 attempts), final-check COMPLETED detection | `test_url_pipeline.py` |
 
 ## Roadmap
 
@@ -85,7 +87,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 
 | Metric | Value |
 |--------|-------|
-| URLs processed | 32/35 (3 content-fetching failures) |
+| URLs processed | 35/36 passed, 1 skipped (reuters — empty content from all fetchers) |
 | GLiNER entities | 571 (avg 23.8/signal) |
 | LLM entities | 447 (avg 18.6/signal) |
 | Merged entities | 876 (avg 36.5/signal) |

@@ -119,6 +119,7 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Worker ID generated at startup | Each worker gets a unique ID (e.g., `worker-a1b2c3d4`) for `claimed_by` tracking and operational log correlation. |
 | `claim_by_id` for targeted claiming | `claim_next_actionable` grabs any actionable signal, causing races when multiple consumers (e.g., Docker worker and E2E tests) compete. `claim_by_id` atomically claims a specific signal by ID, enabling targeted processing without contention. |
 | Deprecated `fetch_next_actionable` removed | Non-atomic read-then-write methods removed from protocol, repos, and tests after all callers migrated to atomic claiming. |
+| CASE ELSE clause on all claim queries | Without ELSE, a concurrent write between WHERE evaluation and SET execution could cause the CASE to return NULL, corrupting `processing_status`. `ELSE s.processing_status` makes it a no-op if the status changed mid-query. |
 
 ## Operations & Tooling
 
