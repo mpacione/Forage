@@ -106,6 +106,20 @@ tests/e2e/
 
 By default, e2e tests **preserve all data** in Neo4j so you can inspect results, run searches, and review the graph after tests complete.
 
+### HTML Review Cards
+
+E2E tests that process URLs generate HTML review cards in `e2e-output/`. Each card shows the full pipeline output for a signal: title, description, implications, entities, relationships, topics, and hero image.
+
+```bash
+# Open all generated cards in the browser
+open e2e-output/*.html
+
+# Open cards from a specific test run
+open e2e-output/review/*.html    # batch reprocess cards
+```
+
+Hero images are stored at `data/hero-images/{signal_id}.{ext}` in the project root. The HTML cards use relative paths (`../data/hero-images/...`) so they resolve correctly when opened from the `e2e-output/` directory.
+
 ## Test Fixtures
 
 All test fixtures live in `tests/conftest.py`.

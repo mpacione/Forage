@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import html as html_mod
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -83,6 +84,12 @@ def _extract_domain(url: str) -> str:
     return netloc
 
 
+def _esc(text: str | None) -> str:
+    if text is None:
+        return ""
+    return html_mod.escape(str(text))
+
+
 def _generate_card_html(
     signal: Signal,
     entities: list,
@@ -106,40 +113,41 @@ def _generate_card_html(
 
     subtitle_html = ""
     if card.subtitle:
-        subtitle_html = f'\n    <h2 class="subtitle">{card.subtitle}</h2>'
+        subtitle_html = f'\n    <h2 class="subtitle">{_esc(card.subtitle)}</h2>'
 
     hero_image_html = ""
     if card.hero_image:
+        hero_src = f"../{card.hero_image}" if not card.hero_image.startswith(("/", "http")) else card.hero_image
         hero_image_html = f"""
   <div class="hero-image">
-    <img src="{card.hero_image}" alt="{card.title}" />
+    <img src="{_esc(hero_src)}" alt="{_esc(card.title)}" />
   </div>"""
 
     author_html = ""
     if card.author:
-        author_html = f'\n    <div class="date">By {card.author}</div>'
+        author_html = f'\n    <div class="date">By {_esc(card.author)}</div>'
 
     content_type_html = ""
     if card.content_type:
         content_type_html = f"""
     <div class="meta-badge">
       <span class="dot dot-blue"></span>
-      Type: {card.content_type.replace('_', ' ').title()}
+      Type: {_esc(card.content_type.replace('_', ' ').title())}
     </div>"""
 
     shared_by_html = ""
     if card.shared_by:
-        shared_by_html = f'<span>Shared by: {card.shared_by}</span>'
+        shared_by_html = f'<span>Shared by: {_esc(card.shared_by)}</span>'
 
     related_signals_list = card.related_signals or []
     related_signals_html = ""
     if related_signals_list:
         items = "\n".join(
             f"""      <div class="related-signal">
-        <span class="related-title">{rs.title}</span>
-        <span class="related-rel">{rs.relationship_type}</span>
+        <span class="related-title">{_esc(rs.title)}</span>
+        <span class="related-rel">{_esc(rs.relationship_type)}</span>
         <span class="related-strength">{rs.strength:.1f}</span>
-        <span class="related-entities">{', '.join(rs.shared_entities) if rs.shared_entities else ''}</span>
+        <span class="related-entities">{_esc(', '.join(rs.shared_entities) if rs.shared_entities else '')}</span>
       </div>"""
             for rs in related_signals_list
         )
@@ -157,7 +165,7 @@ def _generate_card_html(
     freshness = card.effective_freshness or 0
 
     topics_html = "\n".join(
-        f'    <span class="topic-tag">{t}</span>' for t in (card.topics or [])
+        f'    <span class="topic-tag">{_esc(t)}</span>' for t in (card.topics or [])
     )
 
     entity_type_styles = {
@@ -183,14 +191,14 @@ def _generate_card_html(
         "CONCEPT": "CONCEPT",
         "EVENT": "EVENT",
         "PUBLICATION": "PUB",
-        "ORGANISM": "ORG",
+        "ORGANISM": "BIO",
         "DISEASE": "DISEASE",
     }
 
     entities_html = "\n".join(
         f"""      <div class="entity-chip">
         <span class="entity-type {entity_type_styles.get(e.type, '')}">{entity_type_labels.get(e.type, e.type)}</span>
-        {e.name}
+        {_esc(e.name)}
       </div>"""
         for e in entities
     )
@@ -198,10 +206,10 @@ def _generate_card_html(
     names = entity_id_to_name or {}
     relationships_html = "\n".join(
         f"""      <div class="rel-row">
-        {names.get(r.source_entity_id, r.source_entity_id)}
+        {_esc(names.get(r.source_entity_id, r.source_entity_id))}
         <span class="rel-arrow">&rarr;</span>
-        <span class="rel-type">{r.relationship_type}</span>
-        {names.get(r.target_entity_id, r.target_entity_id)}
+        <span class="rel-type">{_esc(r.relationship_type)}</span>
+        {_esc(names.get(r.target_entity_id, r.target_entity_id))}
         <span class="rel-strength">{r.strength:.1f}</span>
       </div>"""
         for r in relationships
@@ -212,7 +220,7 @@ def _generate_card_html(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>E2E Signal Card - {card.title}</title>
+<title>E2E Signal Card - {_esc(card.title)}</title>
 <style>
   * {{ margin: 0; padding: 0; box-sizing: border-box; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f1117; color: #e1e4e8; padding: 2rem; min-height: 100vh; }}
@@ -280,10 +288,10 @@ def _generate_card_html(
 <div class="card">
   <div class="card-header">
     <div class="source">
-      <a href="{card.source_url}">{card.source_domain}</a>
+      <a href="{_esc(card.source_url)}">{_esc(card.source_domain)}</a>
     </div>
-    <h1>{card.title}</h1>{subtitle_html}{author_html}
-    <div class="date">{card.date or ''}</div>
+    <h1>{_esc(card.title)}</h1>{subtitle_html}{author_html}
+    {f'<div class="date">{_esc(card.date)}</div>' if card.date else ''}
   </div>{hero_image_html}
 
   <div class="card-meta">
@@ -295,11 +303,11 @@ def _generate_card_html(
     </div>
     <div class="meta-badge">
       <span class="dot dot-blue"></span>
-      Maturity: {maturity}
+      Maturity: {_esc(maturity)}
     </div>
     <div class="meta-badge">
       <span class="dot dot-yellow"></span>
-      Horizon: {horizon}
+      Horizon: {_esc(horizon)}
     </div>
     <div class="meta-badge">
       <span class="dot dot-purple"></span>
@@ -309,11 +317,11 @@ def _generate_card_html(
 
   <div class="card-body">
     <div class="section-label">Description</div>
-    <p>{card.description or 'No description'}</p>
+    <p>{_esc(card.description or 'No description')}</p>
 
     <div class="section-label">Implications</div>
     <div class="implications">
-      <p>{card.implications or 'No implications generated'}</p>
+      <p>{_esc(card.implications or 'No implications generated')}</p>
     </div>
   </div>
 
