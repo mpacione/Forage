@@ -272,22 +272,6 @@ class Neo4jSignalRepository:
                 offset=filters.offset,
             )
 
-    async def fetch_next_actionable(self) -> Signal | None:
-        statuses = [s.value for s in ACTIONABLE_STATUSES]
-        query = """
-        MATCH (s:Signal)
-        WHERE s.processing_status IN $statuses
-        RETURN s
-        ORDER BY s.extracted_at ASC
-        LIMIT 1
-        """
-        async with self._driver.session() as session:
-            result = await session.run(query, {"statuses": statuses})
-            record = await result.single()
-            if record is None:
-                return None
-            return self._record_to_signal(record["s"])
-
     async def count_by_status(self) -> dict[str, int]:
         query = """
         MATCH (s:Signal)
@@ -299,26 +283,6 @@ class Neo4jSignalRepository:
             async for record in result:
                 counts[record["status"]] = record["count"]
             return counts
-
-    async def fetch_next_actionable_batch(
-        self, limit: int
-    ) -> list[Signal]:
-        statuses = [s.value for s in ACTIONABLE_STATUSES]
-        query = """
-        MATCH (s:Signal)
-        WHERE s.processing_status IN $statuses
-        RETURN s
-        ORDER BY s.extracted_at ASC
-        LIMIT $limit
-        """
-        async with self._driver.session() as session:
-            result = await session.run(
-                query, {"statuses": statuses, "limit": limit}
-            )
-            signals = []
-            async for record in result:
-                signals.append(self._record_to_signal(record["s"]))
-            return signals
 
     async def claim_next_actionable(
         self, worker_id: str,

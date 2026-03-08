@@ -439,27 +439,6 @@ class TestFullPipelineFlow:
                     "MATCH (d:DeadLetter) WHERE d.url = $url DELETE d", {"url": test_url}
                 )
 
-    async def test_fetch_next_actionable_returns_pending_signal(
-        self,
-        neo4j_driver: AsyncDriver,
-        signal_repo: Neo4jSignalRepository,
-    ) -> None:
-        test_url = f"https://integration-test.example.com/{uuid.uuid4()}"
-        signal = make_pending_signal(url=test_url)
-        signal_id = await signal_repo.create(signal)
-
-        try:
-            actionable = await signal_repo.fetch_next_actionable()
-            assert actionable is not None
-            assert actionable.id == signal_id
-            assert actionable.processing_status == ProcessingStatus.PENDING
-
-        finally:
-            async with neo4j_driver.session() as session:
-                await session.run(
-                    "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": signal_id}
-                )
-
 
 class TestBatchRepositoryOperations:
     async def test_count_by_status_returns_correct_counts(
@@ -476,35 +455,6 @@ class TestBatchRepositoryOperations:
 
             counts = await signal_repo.count_by_status()
             assert counts.get("pending", 0) >= 3
-
-        finally:
-            async with neo4j_driver.session() as session:
-                for sid in signal_ids:
-                    await session.run(
-                        "MATCH (s:Signal {id: $id}) DETACH DELETE s", {"id": sid}
-                    )
-
-    async def test_fetch_next_actionable_batch_returns_limited_results(
-        self,
-        neo4j_driver: AsyncDriver,
-        signal_repo: Neo4jSignalRepository,
-    ) -> None:
-        signal_ids: list[str] = []
-        try:
-            for _ in range(6):
-                s = make_pending_signal(url=f"https://integration-test.example.com/batch-{uuid.uuid4()}")
-                sid = await signal_repo.create(s)
-                signal_ids.append(sid)
-
-            batch = await signal_repo.fetch_next_actionable_batch(3)
-            assert len(batch) >= 3
-
-            batch_ids = {s.id for s in batch}
-            for sid in signal_ids[:3]:
-                if sid in batch_ids:
-                    break
-            else:
-                pass
 
         finally:
             async with neo4j_driver.session() as session:

@@ -104,8 +104,6 @@ class SignalRepository(Protocol):
         self, signal_id: str, target_status: str
     ) -> None: ...
 
-    async def fetch_next_actionable(self) -> Signal | None: ...
-
     async def claim_next_actionable(
         self, worker_id: str,
     ) -> Signal | None: ...
@@ -123,10 +121,6 @@ class SignalRepository(Protocol):
     ) -> int: ...
 
     async def count_by_status(self) -> dict[str, int]: ...
-
-    async def fetch_next_actionable_batch(
-        self, limit: int
-    ) -> list[Signal]: ...
 
     async def create_batch(
         self, signals: list[Signal]

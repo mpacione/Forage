@@ -226,19 +226,6 @@ class InMemorySignalRepository:
             offset=filters.offset,
         )
 
-    async def fetch_next_actionable(self) -> Signal | None:
-        from src.models.signal import ACTIONABLE_STATUSES
-
-        actionable = [
-            s
-            for s in self._signals.values()
-            if s.processing_status in ACTIONABLE_STATUSES
-        ]
-        if not actionable:
-            return None
-        actionable.sort(key=lambda s: s.extracted_at)
-        return actionable[0]
-
     async def claim_next_actionable(
         self, worker_id: str,
     ) -> Signal | None:
@@ -326,19 +313,6 @@ class InMemorySignalRepository:
             status = signal.processing_status.value
             counts[status] = counts.get(status, 0) + 1
         return counts
-
-    async def fetch_next_actionable_batch(
-        self, limit: int
-    ) -> list[Signal]:
-        from src.models.signal import ACTIONABLE_STATUSES
-
-        actionable = [
-            s
-            for s in self._signals.values()
-            if s.processing_status in ACTIONABLE_STATUSES
-        ]
-        actionable.sort(key=lambda s: s.extracted_at)
-        return actionable[:limit]
 
     async def create_batch(
         self, signals: list[Signal]

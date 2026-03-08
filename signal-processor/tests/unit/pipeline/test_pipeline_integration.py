@@ -207,9 +207,6 @@ class SpySignalRepository:
     async def list_signals(self, filters):  # type: ignore[no-untyped-def]
         return await self._delegate.list_signals(filters)
 
-    async def fetch_next_actionable(self):  # type: ignore[no-untyped-def]
-        return await self._delegate.fetch_next_actionable()
-
     async def claim_next_actionable(self, worker_id):  # type: ignore[no-untyped-def]
         return await self._delegate.claim_next_actionable(worker_id)
 

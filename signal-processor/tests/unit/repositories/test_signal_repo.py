@@ -380,59 +380,6 @@ class TestCountByStatus:
         assert "processing_status" in query
 
 
-class TestFetchNextActionableBatch:
-    async def test_empty_repo_returns_empty_list(self) -> None:
-        from tests.conftest import InMemorySignalRepository
-
-        repo = InMemorySignalRepository()
-        result = await repo.fetch_next_actionable_batch(5)
-
-        assert result == []
-
-    async def test_returns_up_to_limit_actionable_signals(self) -> None:
-        from tests.conftest import InMemorySignalRepository
-
-        repo = InMemorySignalRepository()
-        for i in range(5):
-            await repo.create(make_signal({
-                "processing_status": ProcessingStatus.PENDING,
-                "url": f"https://example.com/{i}",
-            }))
-
-        result = await repo.fetch_next_actionable_batch(3)
-
-        assert len(result) == 3
-        for s in result:
-            assert s.processing_status == ProcessingStatus.PENDING
-
-    async def test_excludes_non_actionable_signals(self) -> None:
-        from tests.conftest import InMemorySignalRepository
-
-        repo = InMemorySignalRepository()
-        await repo.create(make_signal({"processing_status": ProcessingStatus.PENDING, "url": "https://example.com/1"}))
-        await repo.create(make_signal({"processing_status": ProcessingStatus.FAILED, "url": "https://example.com/2"}))
-        await repo.create(make_signal({"processing_status": ProcessingStatus.COMPLETED, "url": "https://example.com/3"}))
-
-        result = await repo.fetch_next_actionable_batch(10)
-
-        assert len(result) == 1
-        assert result[0].processing_status == ProcessingStatus.PENDING
-
-    async def test_neo4j_passes_limit_param(self) -> None:
-        driver = make_mock_driver()
-        session = get_session(driver)
-        session.run.return_value = make_async_result([])
-
-        repo = Neo4jSignalRepository(driver)
-        await repo.fetch_next_actionable_batch(7)
-
-        call_args = session.run.call_args
-        query = call_args[0][0]
-        params = call_args[0][1]
-        assert "LIMIT" in query
-        assert params["limit"] == 7
-
-
 class TestCreateBatch:
     async def test_creates_multiple_signals_returns_ids(self) -> None:
         from tests.conftest import InMemorySignalRepository
@@ -484,30 +431,6 @@ class TestCreateBatch:
         query = call_args[0][0]
         assert "UNWIND" in query
         assert "CREATE" in query
-
-
-class TestNeo4jSignalRepositoryFetchNextActionable:
-    async def test_queries_with_order_by(self) -> None:
-        driver = make_mock_driver()
-        session = get_session(driver)
-        session.run.return_value.single.return_value = None
-
-        repo = Neo4jSignalRepository(driver)
-        await repo.fetch_next_actionable()
-
-        call_args = session.run.call_args
-        query = call_args[0][0]
-        assert "ORDER BY" in query
-
-    async def test_returns_none_when_no_actionable_signals(self) -> None:
-        driver = make_mock_driver()
-        session = get_session(driver)
-        session.run.return_value.single.return_value = None
-
-        repo = Neo4jSignalRepository(driver)
-        result = await repo.fetch_next_actionable()
-
-        assert result is None
 
 
 class TestSignalSearch:
