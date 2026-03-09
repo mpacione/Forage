@@ -1518,6 +1518,56 @@ Made `_try_generate_image()` resilient to file save failures:
 
 ---
 
+## OG Image Extraction Fallback (2026-03-08)
+
+### Problem: Hero Images Not Showing in E2E Output
+
+During investigation of e2e-output HTML cards, hero images were missing on virtually all signals. Two independent root causes:
+
+1. **OG images never extracted**: `WebExtractorContentFetcher` relied on `result.metadata.social_media_preview.og_image` from the web-content-extractor package, but the trafilatura extraction path never populates `social_media_preview` — it's always `None`. However, trafilatura's `bare_extraction(with_metadata=True)` *does* extract OG images via the `.image` attribute on the returned `Document`.
+
+2. **Gemini generation mostly fails**: Without OG images, every signal fell through to Gemini image generation, which failed for most signals due to rate limits and content filtering (only 2 of ~35 signals produced Gemini images).
+
+### Fix
+
+Added `_extract_og_image_fallback()` in `web_extractor_fetcher.py`:
+
+1. Makes a direct HTTP request to the URL via httpx (15-second timeout, follows redirects)
+2. Runs `trafilatura.bare_extraction(response.text, url=url, with_metadata=True)`
+3. Returns `doc.image` if present, `None` otherwise
+4. All exceptions caught silently — OG image extraction never blocks the pipeline
+
+Integrated into `WebExtractorContentFetcher.fetch()`: when `hero_image_url` is `None` after the primary extraction, the fallback fires. This largely resolves the Gemini issue too — with OG images now available, Stage 6 skips Gemini generation when `card.hero_image` is already set.
+
+### TDD
+
+- **RED**: 10 new tests across two classes
+  - `TestOgImageFallback` (5 tests): Integration with `fetch()` — uses fallback when no OG from extractor, skips when extractor provides OG, returns None on failure, skips when extraction returns None, skips when status is failed
+  - `TestExtractOgImageFallback` (5 tests): Direct tests of `_extract_og_image_fallback()` — extracts image, returns None when no image, returns None when trafilatura returns None, returns None when HTTP fails, handles empty string image
+- **GREEN**: Implemented `_extract_og_image_fallback()` and integrated into `fetch()`
+- **REFACTOR**: Updated 4 existing tests to mock the fallback (preventing real HTTP calls)
+
+### Verification
+
+Tested with real URLs:
+- Ars Technica → `https://cdn.arstechnica.net/wp-content/uploads/...` ✅
+- The Verge → `https://platform.theverge.com/wp-content/uploads/...` ✅
+
+### Files modified
+
+| File | Change |
+|------|--------|
+| `src/fetcher/web_extractor_fetcher.py` | Added `_extract_og_image_fallback()` async function + integration in `fetch()` when `hero_image_url` is None |
+| `tests/unit/fetcher/test_web_extractor_fetcher.py` | Added 10 new tests (`TestOgImageFallback`, `TestExtractOgImageFallback`), updated 4 existing tests to mock fallback |
+
+### Test results
+
+- 1068 unit tests pass (10 new, 4 updated)
+- 36 integration tests pass
+- 0 new lint issues
+
+---
+
 ## Roadmap
 
 Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.

@@ -60,7 +60,18 @@ Before accepting extracted content, several checks run:
 | `raw_word_count` | Word count of extracted text |
 | `raw_token_count` | Approximate token count |
 | `author` | Article author (if detected from metadata) |
-| `hero_image_url` | OG image URL (if found in metadata) |
+| `hero_image_url` | OG image URL (two-tier extraction — see below) |
+
+### OG Image Extraction
+
+The content fetcher uses a two-tier approach to extract OG images:
+
+1. **Primary**: The web-content-extractor library's `social_media_preview.og_image` metadata
+2. **Fallback**: Direct HTTP fetch + `trafilatura.bare_extraction(with_metadata=True)` → `.image` attribute
+
+The fallback exists because the web-content-extractor's trafilatura extraction path does not populate `social_media_preview` metadata. The fallback makes a lightweight HTTP request to the URL and uses trafilatura's built-in OG tag parsing to extract the image URL. Failures are caught silently — a missing OG image never blocks the pipeline.
+
+When an OG image URL is found, it is stored as `hero_image_url` on the Signal node. During structuring, this URL is copied to `card.hero_image`. In Stage 6, image generation is skipped entirely when `card.hero_image` is already set, avoiding unnecessary Gemini API calls.
 
 ### Failure Modes
 

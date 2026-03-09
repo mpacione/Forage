@@ -40,6 +40,7 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | 3-step entity resolution cascade | Exact match → embedding similarity (type-filtered, threshold 0.85) → create new. |
 | Self-referential relationship filter | Skips relationships where source_id == target_id. |
 | `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata; `extract()` discards metadata. |
+| OG image fallback via direct trafilatura | The web-content-extractor's trafilatura path never populates `social_media_preview` metadata. Added a fallback in `WebExtractorContentFetcher.fetch()` that makes a direct HTTP request + `trafilatura.bare_extraction()` to extract the OG image. Failures caught silently — hero image is nice-to-have. When an OG image URL is found, Gemini image generation is skipped entirely. |
 
 ## Image Generation
 

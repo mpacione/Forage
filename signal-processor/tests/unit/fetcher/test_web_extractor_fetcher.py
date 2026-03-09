@@ -90,7 +90,12 @@ class TestWebExtractorContentFetcher:
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
 
-        result = await fetcher.fetch("https://example.com")
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+            return_value=None,
+        ):
+            result = await fetcher.fetch("https://example.com")
 
         assert result.markdown == "This is test content with several words."
         assert result.word_count == 7
@@ -141,7 +146,12 @@ class TestWebExtractorContentFetcher:
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
 
-        result = await fetcher.fetch("https://example.com")
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+            return_value=None,
+        ):
+            result = await fetcher.fetch("https://example.com")
 
         assert result.hero_image_url is None
         assert result.author is None
@@ -161,7 +171,12 @@ class TestFetchDiagnostics:
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
 
-        result = await fetcher.fetch("https://example.com")
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+            return_value=None,
+        ):
+            result = await fetcher.fetch("https://example.com")
 
         assert result.extraction_method == "trafilatura"
 
@@ -181,7 +196,12 @@ class TestFetchDiagnostics:
         import tiktoken
         fetcher._encoding = tiktoken.get_encoding("cl100k_base")
 
-        result = await fetcher.fetch("https://example.com")
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+            return_value=None,
+        ):
+            result = await fetcher.fetch("https://example.com")
 
         assert result.methods_tried == ["readability", "trafilatura"]
 
@@ -226,6 +246,215 @@ class TestFetchDiagnostics:
         assert result.word_count == 0
         assert result.extraction_method == "brightdata"
         assert result.methods_tried == ["readability", "brightdata"]
+
+
+class TestOgImageFallback:
+    async def test_uses_fallback_when_web_extractor_returns_no_og_image(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        extraction = _FakeExtractionResult(
+            _make_extraction_result(content="Some content here.", word_count=4)
+        )
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(extraction, {})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+            return_value="https://example.com/og-fallback.jpg",
+        ):
+            result = await fetcher.fetch("https://example.com/article")
+
+        assert result.hero_image_url == "https://example.com/og-fallback.jpg"
+
+    async def test_skips_fallback_when_web_extractor_provides_og_image(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        extraction = _FakeExtractionResult(
+            _make_extraction_result(
+                content="Some content here.",
+                word_count=4,
+                og_image="https://example.com/from-extractor.jpg",
+            )
+        )
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(extraction, {})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+        ) as mock_fallback:
+            result = await fetcher.fetch("https://example.com/article")
+
+        mock_fallback.assert_not_called()
+        assert result.hero_image_url == "https://example.com/from-extractor.jpg"
+
+    async def test_returns_none_when_fallback_also_fails(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        extraction = _FakeExtractionResult(
+            _make_extraction_result(content="Some content here.", word_count=4)
+        )
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(extraction, {})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+            return_value=None,
+        ):
+            result = await fetcher.fetch("https://example.com/article")
+
+        assert result.hero_image_url is None
+
+    async def test_skips_fallback_when_extraction_returns_none(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(None, {})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+        ) as mock_fallback:
+            result = await fetcher.fetch("https://example.com/article")
+
+        mock_fallback.assert_not_called()
+        assert result.hero_image_url is None
+
+    async def test_skips_fallback_when_extraction_status_is_failed(self) -> None:
+        fetcher = WebExtractorContentFetcher.__new__(WebExtractorContentFetcher)
+        fetcher._service = AsyncMock()
+        failed = _FakeExtractionResult(
+            _make_extraction_result(content="", word_count=0, status="failed")
+        )
+        fetcher._service.extract_with_metadata = AsyncMock(
+            return_value=(failed, {})
+        )
+        fetcher._settings = None
+        import tiktoken
+        fetcher._encoding = tiktoken.get_encoding("cl100k_base")
+
+        with patch(
+            "src.fetcher.web_extractor_fetcher._extract_og_image_fallback",
+            new_callable=AsyncMock,
+        ) as mock_fallback:
+            result = await fetcher.fetch("https://example.com/article")
+
+        mock_fallback.assert_not_called()
+        assert result.hero_image_url is None
+
+
+class TestExtractOgImageFallback:
+    async def test_extracts_image_from_trafilatura_document(self) -> None:
+        from src.fetcher.web_extractor_fetcher import _extract_og_image_fallback
+
+        mock_doc = MagicMock()
+        mock_doc.image = "https://cdn.example.com/hero.jpg"
+
+        mock_response = MagicMock()
+        mock_response.text = "<html><head></head><body></body></html>"
+        mock_response.raise_for_status = MagicMock()
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(return_value=mock_response)
+
+        with patch("src.fetcher.web_extractor_fetcher.httpx.AsyncClient", return_value=mock_client), \
+             patch("src.fetcher.web_extractor_fetcher.trafilatura.bare_extraction", return_value=mock_doc):
+            result = await _extract_og_image_fallback("https://example.com/article")
+
+        assert result == "https://cdn.example.com/hero.jpg"
+
+    async def test_returns_none_when_trafilatura_returns_no_image(self) -> None:
+        from src.fetcher.web_extractor_fetcher import _extract_og_image_fallback
+
+        mock_doc = MagicMock()
+        mock_doc.image = None
+
+        mock_response = MagicMock()
+        mock_response.text = "<html><head></head><body></body></html>"
+        mock_response.raise_for_status = MagicMock()
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(return_value=mock_response)
+
+        with patch("src.fetcher.web_extractor_fetcher.httpx.AsyncClient", return_value=mock_client), \
+             patch("src.fetcher.web_extractor_fetcher.trafilatura.bare_extraction", return_value=mock_doc):
+            result = await _extract_og_image_fallback("https://example.com/article")
+
+        assert result is None
+
+    async def test_returns_none_when_trafilatura_returns_none(self) -> None:
+        from src.fetcher.web_extractor_fetcher import _extract_og_image_fallback
+
+        mock_response = MagicMock()
+        mock_response.text = ""
+        mock_response.raise_for_status = MagicMock()
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(return_value=mock_response)
+
+        with patch("src.fetcher.web_extractor_fetcher.httpx.AsyncClient", return_value=mock_client), \
+             patch("src.fetcher.web_extractor_fetcher.trafilatura.bare_extraction", return_value=None):
+            result = await _extract_og_image_fallback("https://example.com/article")
+
+        assert result is None
+
+    async def test_returns_none_when_http_request_fails(self) -> None:
+        from src.fetcher.web_extractor_fetcher import _extract_og_image_fallback
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(side_effect=Exception("Connection failed"))
+
+        with patch("src.fetcher.web_extractor_fetcher.httpx.AsyncClient", return_value=mock_client):
+            result = await _extract_og_image_fallback("https://example.com/article")
+
+        assert result is None
+
+    async def test_returns_none_when_image_is_empty_string(self) -> None:
+        from src.fetcher.web_extractor_fetcher import _extract_og_image_fallback
+
+        mock_doc = MagicMock()
+        mock_doc.image = ""
+
+        mock_response = MagicMock()
+        mock_response.text = "<html></html>"
+        mock_response.raise_for_status = MagicMock()
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(return_value=mock_response)
+
+        with patch("src.fetcher.web_extractor_fetcher.httpx.AsyncClient", return_value=mock_client), \
+             patch("src.fetcher.web_extractor_fetcher.trafilatura.bare_extraction", return_value=mock_doc):
+            result = await _extract_og_image_fallback("https://example.com/article")
+
+        assert result is None
 
 
 class TestBrightDataKeyPropagation:

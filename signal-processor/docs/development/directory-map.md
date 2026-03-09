@@ -96,7 +96,7 @@ src/llm/
 ```
 src/fetcher/
 ├── httpx_fetcher.py        # Direct HTTP fetching via httpx + trafilatura
-├── web_extractor_fetcher.py # Wrapper around web-extractor library
+├── web_extractor_fetcher.py # Wrapper around web-extractor library + OG image fallback via trafilatura
 └── url_normalizer.py       # URL validation and normalization
 ```
 

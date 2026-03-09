@@ -3,11 +3,38 @@ from __future__ import annotations
 import os
 from typing import Any
 
+import httpx
+import structlog
 import tiktoken
+import trafilatura
 
 from src.repositories.protocols import FetchedContent
 
+logger = structlog.get_logger(__name__)
+
 _FAILED_STATUS = "failed"
+_OG_FALLBACK_TIMEOUT = 15.0
+
+
+async def _extract_og_image_fallback(url: str) -> str | None:
+    try:
+        async with httpx.AsyncClient(
+            follow_redirects=True, timeout=_OG_FALLBACK_TIMEOUT
+        ) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+
+        doc = trafilatura.bare_extraction(
+            response.text, url=url, with_metadata=True
+        )
+        if doc is None:
+            return None
+
+        image = getattr(doc, "image", None)
+        return image or None
+    except Exception:
+        logger.debug("og_image_fallback_failed", url=url, exc_info=True)
+        return None
 
 
 class WebExtractorContentFetcher:
@@ -53,6 +80,9 @@ class WebExtractorContentFetcher:
         if result.metadata.social_media_preview is not None:
             hero_image_url = result.metadata.social_media_preview.og_image
             author = result.metadata.social_media_preview.article_author
+
+        if hero_image_url is None:
+            hero_image_url = await _extract_og_image_fallback(url)
 
         return FetchedContent(
             markdown=text,

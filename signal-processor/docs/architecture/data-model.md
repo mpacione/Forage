@@ -29,7 +29,7 @@ The core unit of data. Each Signal represents one URL that has been (or is being
 | `raw_word_count` | int | Word count of extracted text |
 | `raw_token_count` | int | Approximate token count |
 | `content_fingerprint` | string | SHA256(URL)[:16] for deduplication |
-| `hero_image_url` | string? | OG image URL from metadata |
+| `hero_image_url` | string? | OG image URL (extracted via web-extractor or trafilatura fallback) |
 | `author` | string? | Article author |
 | `source_type` | string | Default: "user_submitted" |
 | `processing_status` | enum | Current pipeline status (see [State Machine](state-machine.md)) |
