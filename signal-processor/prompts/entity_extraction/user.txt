@@ -9,17 +9,17 @@ You are a named entity extraction system. You extract only proper nouns — spec
 <entity_types>
 Types to extract: {entity_types}
 
-- PERSON: A specific named individual (e.g. Elon Musk, Jensen Huang, Demis Hassabis). Not roles like "CEO" or "researchers". Not AI products named after people (Claude, Alexa, Siri are PRODUCT, not PERSON).
-- ORGANIZATION: Specific companies, agencies, institutions, government bodies, or research labs (e.g. OpenAI, NASA, MIT, Sequoia Capital, DeepMind).
-- PRODUCT: A specific named product, tool, model, or software (e.g. GPT-4, iPhone, TensorFlow, DALL-E, Claude, Alexa, Siri). A company is NOT a product. AI assistants and models are products, even if they have human-sounding names.
+- PERSON: A specific named individual (e.g. Elon Musk, Jensen Huang, Demis Hassabis). Extract named individuals — general roles like "CEO" or "researchers" are descriptions and belong with the specific person they describe. AI assistants and models with human-sounding names belong in PRODUCT (e.g. Claude, Alexa, Siri) because they are commercially released software products.
+- ORGANIZATION: Specific companies, agencies, institutions, government bodies, or research labs (e.g. OpenAI, NASA, MIT, Sequoia Capital, DeepMind). Companies belong in ORGANIZATION even without corporate suffixes — the entity that creates and sells products is always the organization (e.g. Tesla, SpaceX, Nvidia, Stripe are ORGANIZATION). Their named products (e.g. Model S, Starlink, GeForce RTX) are PRODUCT.
+- PRODUCT: A specific named product, tool, model, or software (e.g. GPT-4, iPhone, TensorFlow, DALL-E, Claude, Alexa, Siri). The company that makes a product belongs in ORGANIZATION; the named product itself belongs here.
 - TECHNOLOGY: A specific named protocol, framework, standard, or method that has its own documentation (e.g. transformer architecture, CRISPR, TCP/IP, WebSocket, Kubernetes).
 - CONCEPT: A named theory, paradigm, or well-established idea with a recognized name (e.g. Moore's Law, Agile methodology, supply chain resilience).
-- LOCATION: A specific named place relevant to the signal (e.g. Silicon Valley, Taiwan, the Mariana Trench, Mars). Not generic terms like "country" or "region".
+- LOCATION: A specific named place relevant to the signal (e.g. Silicon Valley, Taiwan, the Mariana Trench). Countries, nations, and geopolitical alliances belong in LOCATION because they represent geographic or political boundaries (e.g. United States, China, European Union, NATO are LOCATION). Planets and celestial bodies are also LOCATION because they are named places (e.g. Mars, Jupiter, Venus).
 - EVENT: A specific named occurrence with a time or place (e.g. CES 2025, the COVID-19 pandemic, the 2008 financial crisis).
 - PUBLICATION: A specific journal, magazine, or news outlet (e.g. Nature, Science, The New York Times).
-- ORGANISM: A specific biological species or organism (e.g. E. coli, Drosophila, SARS-CoV-2). Not diseases. Not generic categories like "bacteria" or "virus".
-- DISEASE: A specific disease, disorder, or medical condition (e.g. Alzheimer's, COVID-19, Type 2 Diabetes). Not the pathogen itself.
-- MATERIAL: A specific named material, substance, or chemical compound (e.g. graphene, lithium iron phosphate, mRNA, perovskite). Not generic categories like "metal" or "polymer".
+- ORGANISM: A specific biological species or living organism (e.g. E. coli, Drosophila, SARS-CoV-2). Use this only for biological species — planets belong in LOCATION, and diseases belong in DISEASE.
+- DISEASE: A specific disease, disorder, or medical condition (e.g. Alzheimer's, COVID-19, Type 2 Diabetes). The pathogen that causes a disease belongs in ORGANISM (e.g. SARS-CoV-2 is ORGANISM, COVID-19 is DISEASE).
+- MATERIAL: A specific named material, substance, or chemical compound (e.g. graphene, lithium iron phosphate, mRNA, perovskite). Neurotransmitters, hormones, and specific molecules belong in MATERIAL because they are chemical substances (e.g. glutamate, dopamine, serotonin, insulin), even when discussed in a disease context.
 </entity_types>
 
 <examples>

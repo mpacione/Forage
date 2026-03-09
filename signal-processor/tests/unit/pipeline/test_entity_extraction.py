@@ -10,6 +10,7 @@ from src.models.signal import ProcessingStatus, SignalCard
 from src.pipeline.entities.service import (
     ENTITY_TYPES,
     MINIMUM_SIGNAL_STRENGTH,
+    DegradedContentError,
     EntityExtractionService,
     ExtractedEntity,
     LowStrengthSignalError,
@@ -231,7 +232,7 @@ class TestEntityExtractionSuccess:
 
 
 class TestLowStrengthSignalTermination:
-    async def test_raises_when_signal_strength_is_zero(
+    async def test_raises_degraded_content_error_when_signal_strength_is_zero(
         self,
         signal_repo: InMemorySignalRepository,
         entity_repo: InMemoryEntityRepository,
@@ -254,7 +255,7 @@ class TestLowStrengthSignalTermination:
         })
         await signal_repo.create(signal)
 
-        with pytest.raises(LowStrengthSignalError):
+        with pytest.raises(DegradedContentError):
             await service.process(signal)
 
         assert len(extractor.calls) == 0
@@ -287,7 +288,7 @@ class TestLowStrengthSignalTermination:
 
         assert len(extractor.calls) == 0
 
-    async def test_error_message_includes_url_and_strength(
+    async def test_degraded_content_error_message_includes_url(
         self,
         signal_repo: InMemorySignalRepository,
         entity_repo: InMemoryEntityRepository,
@@ -311,7 +312,7 @@ class TestLowStrengthSignalTermination:
         })
         await signal_repo.create(signal)
 
-        with pytest.raises(LowStrengthSignalError, match="example.com/404"):
+        with pytest.raises(DegradedContentError, match=r"example\.com/404"):
             await service.process(signal)
 
     async def test_proceeds_when_signal_strength_at_minimum(
@@ -341,7 +342,7 @@ class TestLowStrengthSignalTermination:
 
         assert len(extractor.calls) == 1
 
-    async def test_skips_extraction_when_signal_strength_is_none(
+    async def test_raises_degraded_content_when_strength_none_and_no_description(
         self,
         signal_repo: InMemorySignalRepository,
         entity_repo: InMemoryEntityRepository,
@@ -360,9 +361,68 @@ class TestLowStrengthSignalTermination:
                 source_domain="example.com",
                 source_url="https://example.com/404",
                 signal_strength=None,
+                description=None,
             ),
         })
-        signal_id = await signal_repo.create(signal)
+        await signal_repo.create(signal)
+
+        with pytest.raises(DegradedContentError):
+            await service.process(signal)
+
+        assert len(extractor.calls) == 0
+
+    async def test_raises_degraded_content_when_strength_none_and_empty_description(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Not Found",
+                source_domain="example.com",
+                source_url="https://example.com/404",
+                signal_strength=None,
+                description="",
+            ),
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(DegradedContentError):
+            await service.process(signal)
+
+        assert len(extractor.calls) == 0
+
+    async def test_advances_when_strength_none_but_has_description(
+        self,
+        signal_repo: InMemorySignalRepository,
+        entity_repo: InMemoryEntityRepository,
+        extractor: FakeEntityExtractor,
+    ) -> None:
+        service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=extractor,
+        )
+        signal = make_signal({
+            "processing_status": ProcessingStatus.ENTITY_EXTRACTING,
+            "raw_markdown": SAMPLE_MARKDOWN,
+            "card": SignalCard(
+                title="Unusual Article",
+                source_domain="example.com",
+                source_url="https://example.com/article",
+                signal_strength=None,
+                description="A real article with content but no strength rating.",
+            ),
+        })
+        await signal_repo.create(signal)
 
         await service.process(signal)
 
@@ -1600,6 +1660,7 @@ class TestEntityExtractionSummaryMetrics:
                 source_domain="example.com",
                 source_url="https://example.com/test",
                 signal_strength=None,
+                description="Has content so it advances with empty entities.",
             ),
         })
         await signal_repo.create(signal)

@@ -125,6 +125,67 @@ class TestImageGenerationSkips:
         assert updated.card is not None
         assert updated.card.hero_image == "https://example.com/existing.jpg"
 
+    async def test_skips_when_signal_strength_is_none(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card({"signal_strength": None})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 0
+        assert len(generator.calls) == 0
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.COMPLETED
+
+    async def test_skips_when_signal_strength_below_threshold(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card({"signal_strength": 0.2})
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 0
+        assert len(generator.calls) == 0
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.COMPLETED
+
+    async def test_proceeds_when_signal_strength_above_threshold(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card({"signal_strength": 0.5})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(generator.calls) == 1
+
     async def test_skips_when_image_file_already_on_disk(
         self, tmp_path: Path
     ) -> None:

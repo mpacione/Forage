@@ -118,7 +118,15 @@ Sends the raw markdown to an LLM and gets back a structured **SignalCard** — a
 
 ### Quality Gate
 
-After structuring, if `signal_strength < 0.3`, the signal is terminated with `LowStrengthSignalError`. This prevents 404 pages and boilerplate from producing hallucinated downstream analysis.
+After structuring, signal strength is checked with a three-tier gate:
+
+1. **Zero strength** (`signal_strength == 0.0`): Raises `DegradedContentError` — indicates garbage, 404, or paywall content
+2. **Low strength** (`signal_strength < 0.3`): Raises `LowStrengthSignalError` — real but low-value content
+3. **No strength** (`signal_strength is None`): Multi-indicator check:
+   - No description → `DegradedContentError` (structuring likely failed)
+   - Has description → advances with empty entities (content exists but LLM couldn't rate it)
+
+Both error types bubble to the dispatcher and result in a `FAILED` status with the error details recorded.
 
 ### Foresight Metrics (Additive)
 
@@ -171,6 +179,10 @@ graph TD
 | DISEASE | Alzheimer's, Type 2 Diabetes |
 | MATERIAL | Graphene, Lithium Iron Phosphate |
 
+### Quality Gates
+
+The entity extraction service applies a three-tier signal strength gate identical to structuring (see Stage 2), preventing low-quality signals from consuming extraction resources.
+
 ### Quality Filters
 
 1. **Blocklist**: ~130 generic terms across 12 categories (biology, medical, materials, energy, business, etc.)
@@ -178,6 +190,7 @@ graph TD
 3. **Determiner filter**: Phrases starting with "a ", "an ", "the ", etc.
 4. **Author/publication filter**: Removes entities matching the article's author or publication domain
 5. **Product/person disambiguation**: AI products with human names (Claude, Alexa, Siri) corrected from PERSON to PRODUCT
+6. **Prompt-based type guidance**: Positive-framed type definitions with motivation (e.g., "Countries belong in LOCATION because they represent geographic boundaries") reduce misclassification at extraction time
 
 ### Entity Resolution (3-Step Cascade)
 
@@ -274,13 +287,20 @@ A 2-4 sentence strategic analysis covering:
 ## Stage 6: Image Generation
 
 **Service**: `ImageGenerationService` (`src/pipeline/image_generation/service.py`)
-**Model**: Gemini 2.5 Flash Image (via `google-genai` SDK)
-**Prompts**: `prompts/image_generation/system.txt`
+**Model**: Haiku 4.5 (prompt engineering) + Gemini 2.5 Flash Image (rendering)
+**Prompts**: `prompts/image_generation/prompt_engineer.txt` + `prompts/image_generation/user.txt`
 **Status transition**: `implications_enriched → image_generating → completed`
 
 ### What it does
 
-Generates a context-aware hero image for the signal card. The prompt is crafted using the card's title, description, topics, and sentiment to create a visually appropriate editorial image.
+Generates a context-aware hero image for the signal card using a two-stage process: Haiku generates a detailed photorealistic scene description from the card metadata, then Gemini renders the image.
+
+### Quality Gate
+
+Before any LLM or image generation calls, signal strength is checked:
+- `signal_strength is None` or `signal_strength < 0.3` → image generation is skipped entirely
+- The signal still advances to COMPLETED (image generation is optional)
+- This prevents wasted API calls on low-quality signals
 
 ### Sentiment-Aware Prompting
 
@@ -311,6 +331,7 @@ Three layers of resilience protect the pipeline:
 
 | Event | Level | When |
 |-------|-------|------|
+| `image_generation_skipped_low_quality` | info | Signal strength below threshold or None |
 | `image_data_received` | debug | Bytes received from Gemini (size, MIME type) |
 | `hero_image_set` | info | Path successfully set on card |
 | `image_generation_failed` | warning | API call exception |

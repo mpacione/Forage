@@ -15,7 +15,8 @@ All prompts are stored as text files in the `prompts/` directory and loaded at r
 | Graph Linking | `graph_linking/user.txt` | Sonnet 4.6 | `LLMRelationshipExtractor` |
 | Graph Critic | `graph_critic/user.txt` | Haiku 4.5 | `RelationshipCritic` |
 | Implications | `implications/system.txt` + `implications/user.txt` | Sonnet 4.6 | `ImplicationsEnrichmentService` |
-| Image Generation | `image_generation/system.txt` | Gemini 2.5 Flash Image | `ImageGenerationService` |
+| Image Generation (prompt) | `image_generation/prompt_engineer.txt` + `image_generation/user.txt` | Haiku 4.5 | `ImageGenerationService` |
+| Image Generation (render) | (generated prompt text) | Gemini 2.5 Flash Image | `GeminiImageGenerator` |
 
 ## Model Routing Strategy
 
@@ -55,9 +56,19 @@ All prompts are stored as text files in the `prompts/` directory and loaded at r
 - Short/medium text → Haiku 4.5
 - Long text (exceeds Haiku context) → Gemini 2.5 Flash
 
+**Prompt Structure** (XML-structured with examples):
+- `<role>` — signal analyst role definition
+- `<schema>` — JSON output schema
+- `<field_guidance>` — per-field calibration tables for maturity, signal_horizon_type, signal_strength, and sentiment
+- `<topic_assignment>` — canonical topic list with selection guidance and anti-examples
+- `<examples>` — 3 worked examples (nascent/weak_signal, growth/trend, mature/established) with reasoning
+- `<grounding>` — null-if-unknown instruction
+
 **Calibration Notes**:
 - Horizon type prompt includes guidance to distinguish `weak_signal` (single data point) from `emerging_pattern` (2+ data points)
 - Sentiment calibration directs scoring based on article framing, not technology nature (for military/defense content)
+- Signal strength calibration table maps ranges to content quality levels (0.0-0.1 for 404/paywall, 0.9-1.0 for breakthrough)
+- Topic assignment guidance prevents off-topic tagging (e.g., only assign `autonomous_vehicles` when self-driving is central focus)
 
 ---
 
@@ -85,6 +96,7 @@ All prompts are stored as text files in the `prompts/` directory and loaded at r
 
 **Key Design Choices**:
 - **Positive-framed prompt**: Says "Extract ONLY proper nouns with Wikipedia articles" instead of "Do NOT extract generic terms" (avoids Pink Elephant Problem)
+- **Positive-framed type definitions**: Each type includes motivation explaining *why* entities belong there (e.g., "Countries belong in LOCATION because they represent geographic or political boundaries") — reduces misclassification
 - **Contrastive few-shot examples**: Two examples showing include/exclude decisions with reasoning
 - **XML structure with article-first ordering**: Article text placed first, rules last (leverages recency bias in transformer attention)
 - **Max 25 entities** with minimum confidence 0.7
@@ -170,13 +182,17 @@ All prompts are stored as text files in the `prompts/` directory and loaded at r
 
 ---
 
-### 6. Image Generation
+### 6. Image Generation (Two-Stage)
 
-**File**: `prompts/image_generation/system.txt`
+**Files**: `prompts/image_generation/prompt_engineer.txt` (system) + `prompts/image_generation/user.txt` (user template)
 
-**Purpose**: Generate a hero image for the signal card.
+**Purpose**: Generate a photorealistic editorial hero image via a two-stage pipeline — Haiku writes a detailed scene description, then Gemini renders it.
 
-**Input Variables**:
+**Quality Gate**: Image generation is skipped entirely when `signal_strength is None` or `signal_strength < 0.3`. The signal still advances to COMPLETED.
+
+**Stage 1 — Prompt Engineering (Haiku 4.5)**:
+
+Input Variables (user template):
 | Variable | Source |
 |----------|--------|
 | `{title}` | Signal card title |
@@ -185,6 +201,15 @@ All prompts are stored as text files in the `prompts/` directory and loaded at r
 | `{content_type}` | Article type classification |
 | `{sentiment}` | Mood descriptor (see below) |
 | `{maturity}` | Maturity level |
+| `{signal_horizon_type}` | Horizon classification |
+
+**Prompt Structure** (XML-structured with examples):
+- `<role>` — photographic art director role definition
+- `<guidelines>` — positive-framed requirements (ground in physical reality, use real objects/materials)
+- `<tone_to_lighting>` — sentiment-to-lighting mapping table
+- `<maturity_to_setting>` — lifecycle stage-to-visual setting mapping table
+- `<examples>` — 3 worked examples spanning different sentiment/maturity combinations
+- `<output_format>` — output only the prompt text, no preamble
 
 **Sentiment Mapping**:
 | Polarity Range | Descriptor |
@@ -193,7 +218,9 @@ All prompts are stored as text files in the `prompts/` directory and loaded at r
 | < -0.3 | "concerning, cautionary" |
 | else | "neutral, analytical" |
 
-**Image Guidelines**: Abstract/conceptual, modern editorial aesthetic, dark-themed, no text or logos. Uses `google-genai` SDK directly (LiteLLM doesn't support image generation).
+**Stage 2 — Image Rendering (Gemini 2.5 Flash Image)**:
+
+The generated prompt text is passed directly to Gemini's image generation API via the `google-genai` SDK (LiteLLM doesn't support image generation). The prompt is stored on `SignalCard.hero_image_prompt` before rendering, so it persists even if image generation fails.
 
 ## Key Code Locations
 

@@ -20,6 +20,7 @@ MIME_TO_EXTENSION: dict[str, str] = {
 
 POSITIVE_THRESHOLD = 0.3
 NEGATIVE_THRESHOLD = -0.3
+MINIMUM_IMAGE_GEN_STRENGTH = 0.3
 
 
 def _sentiment_descriptor(polarity: float) -> str:
@@ -136,6 +137,15 @@ class ImageGenerationService:
 
         existing = _find_existing_image(self._output_dir, signal_id)
         if existing is not None:
+            return None
+
+        signal_strength = signal.card.signal_strength
+        if signal_strength is None or signal_strength < MINIMUM_IMAGE_GEN_STRENGTH:
+            logger.info(
+                "image_generation_skipped_low_quality",
+                signal_id=signal_id,
+                signal_strength=signal_strength,
+            )
             return None
 
         prompt = await self._generate_image_prompt(signal)

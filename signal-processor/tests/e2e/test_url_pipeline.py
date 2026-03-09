@@ -210,6 +210,14 @@ def _generate_card_html(
     <img src="{_esc(hero_src)}" alt="{_esc(card.title)}" />
   </div>"""
 
+    prompt_html = ""
+    if card.hero_image_prompt:
+        prompt_html = f"""
+  <details class="image-prompt">
+    <summary>Image Prompt</summary>
+    <p>{_esc(card.hero_image_prompt)}</p>
+  </details>"""
+
     author_html = ""
     if card.author:
         author_html = f'\n    <div class="date">By {_esc(card.author)}</div>'
@@ -368,6 +376,9 @@ def _generate_card_html(
   .related-rel {{ font-size: 0.65rem; text-transform: uppercase; color: #8b949e; background: #21262d; padding: 0.1rem 0.4rem; border-radius: 3px; }}
   .related-strength {{ font-size: 0.7rem; color: #484f58; }}
   .related-entities {{ font-size: 0.7rem; color: #58a6ff; }}
+  .image-prompt {{ margin: 0.75rem 1.5rem; }}
+  .image-prompt summary {{ font-size: 0.75rem; color: #8b949e; cursor: pointer; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }}
+  .image-prompt p {{ font-size: 0.8rem; color: #b1bac4; line-height: 1.5; margin-top: 0.5rem; background: #0d1117; padding: 0.75rem; border-radius: 6px; border: 1px solid #30363d; }}
 </style>
 </head>
 <body>
@@ -379,7 +390,7 @@ def _generate_card_html(
     </div>
     <h1>{_esc(card.title)}</h1>{subtitle_html}{author_html}
     {f'<div class="date">{_esc(card.date)}</div>' if card.date else ""}
-  </div>{hero_image_html}
+  </div>{hero_image_html}{prompt_html}
 
   <div class="card-meta">
     <div class="meta-badge">
@@ -469,6 +480,8 @@ def _print_card_summary(
             print(f"Type:       {card.content_type}")
         if card.hero_image:
             print(f"Hero Image: {card.hero_image}")
+        if card.hero_image_prompt:
+            print(f"Image Prompt: {card.hero_image_prompt[:120]}...")
         if card.shared_by:
             print(f"Shared By:  {card.shared_by}")
         print(f"Strength:   {card.signal_strength or 'N/A'}")
@@ -618,7 +631,7 @@ async def _run_full_pipeline(
 
                 if current.processing_status == ProcessingStatus.FAILED:
                     msg = current.failure_message or ""
-                    if "below minimum" in msg or "empty content" in msg.lower():
+                    if "below minimum" in msg or "empty content" in msg.lower() or "zero strength" in msg or "no strength rating" in msg:
                         pytest.skip(f"Signal rejected by quality gate: {msg}")
                     pytest.fail(f"Pipeline failed at {current.failure_stage}: {msg}")
 
@@ -637,7 +650,7 @@ async def _run_full_pipeline(
                 assert refreshed is not None
                 if refreshed.processing_status == ProcessingStatus.FAILED:
                     msg = refreshed.failure_message or ""
-                    if "below minimum" in msg or "empty content" in msg.lower():
+                    if "below minimum" in msg or "empty content" in msg.lower() or "zero strength" in msg or "no strength rating" in msg:
                         pytest.skip(f"Signal rejected by quality gate: {msg}")
                     pytest.fail(f"Pipeline failed at {refreshed.failure_stage}: {msg}")
                 print(f"--- Stage complete, now: {refreshed.processing_status.value} ---")

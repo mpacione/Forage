@@ -1677,6 +1677,69 @@ Replaced sparse 16-line prompt with structured XML prompt including:
 
 ---
 
+## Signal Quality Hardening + Prompt Upgrades
+
+Comprehensive quality hardening across the pipeline: better error classification for degraded content, quality gates to prevent wasted API calls, and full prompt rewrites following researched best practices (XML structure, positive-only language, worked examples with reasoning).
+
+### Changes
+
+**1. Entity extraction prompt — type disambiguation guidance**
+
+Enhanced entity type definitions in `prompts/entity_extraction/user.txt` with positive-framed motivation explaining *why* entities belong in each type. For example: "Countries belong in LOCATION because they represent geographic or political boundaries" rather than "Countries are not ORGANIZATION". This approach follows the KAIST inverse scaling finding that negative prompts degrade with larger models.
+
+**2. DegradedContentError + entity extraction quality gates**
+
+Added `DegradedContentError` exception class to `src/pipeline/entities/service.py`, distinct from `LowStrengthSignalError`. Three-tier signal strength gate:
+- `signal_strength == 0.0` → `DegradedContentError` (garbage/404 content)
+- `signal_strength < 0.3` → `LowStrengthSignalError` (real but low-value content)
+- `signal_strength is None` → multi-indicator check: no description = `DegradedContentError`, has description = advance with empty entities
+
+**3. Image generation quality gate**
+
+Added `MINIMUM_IMAGE_GEN_STRENGTH = 0.3` guard in `src/pipeline/image_generation/service.py`. When `signal_strength` is None or below threshold, both Haiku prompt engineering and Gemini rendering are skipped entirely. Signal still advances to COMPLETED.
+
+**4. Structuring prompt rewrite**
+
+Rewrote `prompts/structuring/system.txt` with full XML structure:
+- `<role>`, `<schema>`, `<field_guidance>` with per-field calibration tables
+- `<topic_assignment>` with canonical list and selection anti-examples
+- `<examples>` — 3 worked examples (nascent/weak_signal, growth/trend, mature/established) with explicit `<reasoning>`
+- `<grounding>` — null-if-unknown instruction
+- Signal strength calibration table mapping ranges to content quality levels
+
+**5. Image generation prompt rewrite**
+
+Rewrote `prompts/image_generation/prompt_engineer.txt` with full XML structure:
+- `<role>`, `<guidelines>` (positive-framed — "ground in physical reality" instead of AVOID list)
+- `<tone_to_lighting>` and `<maturity_to_setting>` mapping tables
+- `<examples>` — 3 worked examples spanning different sentiment/maturity combinations
+- `<output_format>` directive
+
+**6. HTML card prompt display**
+
+Added collapsible `<details>` section showing `hero_image_prompt` on E2E HTML signal cards. Also updated console summary to display first 120 chars of generated prompt, and extended E2E failure detection to catch `DegradedContentError` messages.
+
+### Files changed
+
+| File | Change |
+|------|--------|
+| `prompts/entity_extraction/user.txt` | Enhanced type definitions with positive framing and motivation |
+| `src/pipeline/entities/service.py` | Added `DegradedContentError`, three-tier signal strength gate, multi-indicator None detection |
+| `src/pipeline/image_generation/service.py` | Added `MINIMUM_IMAGE_GEN_STRENGTH = 0.3` quality gate |
+| `prompts/structuring/system.txt` | Full XML rewrite with calibration tables, 3 examples, topic guidance |
+| `prompts/image_generation/prompt_engineer.txt` | Full XML rewrite with positive framing, 3 examples |
+| `tests/unit/pipeline/test_entity_extraction.py` | 5 new/updated tests for DegradedContentError and multi-indicator detection |
+| `tests/unit/pipeline/test_image_generation.py` | 3 new tests for signal strength quality gate |
+| `tests/e2e/test_url_pipeline.py` | Collapsible prompt display, console prompt output, DegradedContentError failure detection |
+
+### Test results
+
+- 1085 unit tests pass
+- 36 integration tests pass
+- Lint clean on all modified files
+
+---
+
 ## Roadmap
 
 Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.

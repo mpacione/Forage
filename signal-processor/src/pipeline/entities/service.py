@@ -25,6 +25,10 @@ class LowStrengthSignalError(Exception):
     pass
 
 
+class DegradedContentError(Exception):
+    pass
+
+
 ENTITY_TYPES = [
     "PERSON",
     "ORGANIZATION",
@@ -227,6 +231,11 @@ class EntityExtractionService:
             signal.card.signal_strength if signal.card is not None else None
         )
 
+        if signal_strength is not None and signal_strength == 0.0:
+            raise DegradedContentError(
+                f"Signal has zero strength (degraded/404 content) for {signal.url}"
+            )
+
         if signal_strength is not None and signal_strength < MINIMUM_SIGNAL_STRENGTH:
             raise LowStrengthSignalError(
                 f"Signal strength {signal_strength} below minimum "
@@ -234,6 +243,12 @@ class EntityExtractionService:
             )
 
         if signal.card is not None and signal_strength is None:
+            has_content = bool(signal.card.description)
+            if not has_content:
+                raise DegradedContentError(
+                    f"Signal has no strength rating and no description "
+                    f"for {signal.url}"
+                )
             signal.entity_ids = []
             signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
             await self._signal_repo.save_entity_ids(signal.id, [])

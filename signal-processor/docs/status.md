@@ -27,13 +27,14 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Implications enrichment | Grounded strategic analysis with entity names (not IDs) and relationship context; rules enforce specific entity references over generic claims | `implications/service.py`, `prompts/implications/system.txt` |
 | Entity grounding | Entities verified against source text, hallucinations rejected | `entities/service.py` |
 | Entity blocklist | Generic/noise entities filtered — pronouns, determiner-prefixed phrases, ~130 generic terms across 12 categories | `entities/blocklist.py` |
-| Entity extraction prompt | Positive-framed prompt with XML structure, contrastive few-shot examples, Wikipedia test heuristic | `prompts/entity_extraction/user.txt` |
+| Entity extraction prompt | Positive-framed prompt with XML structure, contrastive few-shot examples, Wikipedia test heuristic, type disambiguation with motivation (countries→LOCATION, molecules→MATERIAL, companies→ORGANIZATION) | `prompts/entity_extraction/user.txt` |
 | Alias deduplication | Embedding-based entity resolution (exact match → cosine similarity → create new) | `entities/embedding.py` |
 | Relationship critic | Haiku-based validation pass corrects relationship types and directions | `graph/critic.py` |
 | Foresight metrics | Corpus-relative signal strength, maturity, novelty with persistence | `structuring/service.py` |
 | Community detection | Neo4j GDS Leiden clustering — batch job grouping entities into thematic communities | `scripts/detect_communities.py` |
 | Dead letter queue | Failed signals retried with exponential backoff, periodic DLQ sweep | `worker/polling.py` |
-| Content quality gates | Low-strength termination, legal page detection, sidebar detection, 404 detection | `content_fetching/service.py` |
+| Content quality gates | Three-tier signal strength gating (`DegradedContentError` for 0.0 and None+no-description, `LowStrengthSignalError` for <0.3, multi-indicator for None+description), legal page detection, sidebar detection, 404 detection | `entities/service.py`, `content_fetching/service.py` |
+| Image generation quality gate | Skips Haiku prompt engineering and Gemini rendering when `signal_strength` is None or below 0.3, saving API costs on low-quality signals | `image_generation/service.py` |
 | Extraction pipeline V2 | Simplified 4-tool smart router replacing 14 extractors | web-extractor |
 | Centralized logging | structlog with JSON/console renderers, structured events across all services | `logging_setup.py` |
 | Context propagation | `signal_id` auto-attached to all log events during dispatch via structlog contextvars | `worker/dispatcher.py` |
@@ -45,6 +46,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Product/person disambiguation | AI products with human names (Claude, Alexa, Siri, etc.) corrected from PERSON to PRODUCT | `entities/service.py` |
 | IS_A abbreviation filtering | Critic prompt rejects abbreviation expansions masquerading as IS_A type hierarchies | `prompts/graph_critic/user.txt` |
 | Horizon calibration | Structuring prompt calibration reduces over-concentration on "emerging_pattern" | `prompts/structuring/system.txt` |
+| Structuring prompt (XML rewrite) | Full XML-structured rewrite with `<role>`, `<schema>`, `<field_guidance>` calibration tables, `<topic_assignment>` with anti-examples, 3 worked `<examples>` with reasoning, `<grounding>` rules | `prompts/structuring/system.txt` |
+| Image generation prompt (XML rewrite) | Full XML-structured rewrite with `<role>`, `<guidelines>` (positive-framed), `<tone_to_lighting>` and `<maturity_to_setting>` tables, 3 worked `<examples>` | `prompts/image_generation/prompt_engineer.txt` |
 | Batch reprocess E2E test | 35-URL full pipeline test with HTML review card generation | `tests/e2e/test_batch_reprocess.py` |
 | OG image extraction fallback | Two-tier OG image extraction: web-extractor metadata → direct trafilatura fallback. When OG image found, Gemini generation skipped | `fetcher/web_extractor_fetcher.py` |
 | Image generation | Two-stage: LLM art director (Haiku) generates photorealistic scene description → Gemini 2.5 Flash renders. Prompt stored on `SignalCard.hero_image_prompt`. MIME-based file extensions, crash recovery, three-layer file save resilience, diagnostic logging | `image_generation/service.py`, `prompts/image_generation/` |
@@ -61,6 +64,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Docker hero-image volume mount | Bind mount `data/hero-images` between Docker worker and host so generated images are accessible locally | `docker-compose.yml` |
 | Self-contained HTML signal cards | Hero images embedded as base64 data URIs — cards are portable and work when opened directly from disk | `test_url_pipeline.py` |
 | Prompt quality upgrade | Two-stage image generation, implications entity ID bug fix + grounded prompt, graph linking XML-structured prompt with direction rules and examples | `prompts/`, `image_generation/service.py`, `implications/service.py` |
+| Signal quality hardening | `DegradedContentError` for 404/garbage content (distinct from `LowStrengthSignalError`), multi-indicator None-strength detection, image gen quality gate, structuring prompt rewrite with XML/examples/calibration tables, image gen prompt rewrite with XML/examples, entity type disambiguation guidance, HTML card prompt display | `entities/service.py`, `image_generation/service.py`, `prompts/structuring/`, `prompts/image_generation/`, `prompts/entity_extraction/` |
 
 ## Roadmap
 
