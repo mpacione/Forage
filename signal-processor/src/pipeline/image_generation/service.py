@@ -97,6 +97,11 @@ class ImageGenerationService:
 
         if image_path is not None and signal.card is not None:
             signal.card.hero_image = str(image_path)
+            logger.info(
+                "hero_image_set",
+                signal_id=signal_id,
+                path=str(image_path),
+            )
 
         signal.processing_status = ProcessingStatus.COMPLETED
 
@@ -138,4 +143,29 @@ class ImageGenerationService:
             )
             return None
 
-        return _save_image(result, self._output_dir, signal_id)
+        logger.debug(
+            "image_data_received",
+            signal_id=signal_id,
+            size_bytes=len(result.data),
+            mime_type=result.mime_type,
+        )
+
+        try:
+            file_path = _save_image(result, self._output_dir, signal_id)
+        except Exception:
+            logger.warning(
+                "image_save_failed",
+                signal_id=signal_id,
+                exc_info=True,
+            )
+            return None
+
+        if not file_path.exists():
+            logger.error(
+                "image_file_missing_after_save",
+                signal_id=signal_id,
+                path=str(file_path),
+            )
+            return None
+
+        return file_path

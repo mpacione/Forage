@@ -425,6 +425,50 @@ class TestImageGenerationFailureRecovery:
         assert len(image_files) == 0
 
 
+class TestImageSaveResilience:
+    async def test_signal_completes_when_image_save_fails(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        blocked_dir = tmp_path / "blocked"
+        blocked_dir.write_text("not a directory")
+        service = _make_service(signal_repo, generator, blocked_dir)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.COMPLETED
+        assert updated.card is not None
+        assert updated.card.hero_image is None
+
+    async def test_no_file_left_behind_when_save_fails(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        blocked_dir = tmp_path / "blocked"
+        blocked_dir.write_text("not a directory")
+        service = _make_service(signal_repo, generator, blocked_dir)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert not any(tmp_path.glob("*.png"))
+
+
 class TestImageFileSaving:
     async def test_creates_output_directory_if_not_exists(
         self, tmp_path: Path
