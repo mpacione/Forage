@@ -11,9 +11,9 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Content Fetching | `ContentFetchingService` | Extracts content via web-extractor (5-tier fallback: Trafilatura → Jina → Wayback → Playwright → BrightData) |
 | Structuring | `StructuringService` | LLM structures raw content into a SignalCard (title, description, topics, sentiment, strength, maturity) |
 | Entity Extraction | `EntityExtractionService` | Hybrid NER: GLiNER for concrete types + LLM for abstract types, merged and deduplicated by embedding similarity |
-| Graph Linking | `GraphLinkingService` | LLM extracts relationships between entities, validated by a Haiku critic pass |
-| Implications | `ImplicationsEnrichmentService` | LLM generates strategic analysis enriched with entity/relationship context |
-| Image Generation | `ImageGenerationService` | Generates context-aware hero images via Gemini 2.5 Flash Image; graceful fallback on failure |
+| Graph Linking | `GraphLinkingService` | LLM extracts relationships between entities with XML-structured prompt, direction rules, and contrastive examples; validated by a Haiku critic pass |
+| Implications | `ImplicationsEnrichmentService` | LLM generates grounded strategic analysis with entity names and relationship context (entity ID bug fixed) |
+| Image Generation | `ImageGenerationService` | Two-stage: LLM art director (Haiku) generates photorealistic scene description → Gemini renders image; prompt stored on SignalCard; graceful fallback on failure |
 
 ## Completed capabilities
 
@@ -23,8 +23,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Structuring | LLM-powered signal card generation with content type detection | `structuring/service.py` |
 | Entity extraction | Hybrid GLiNER + LLM with overlapping chunk windowing, embedding dedup (cosine ≥0.85) | `entities/service.py` |
 | GLiNER text chunking | 300-word overlapping chunks for long documents — 3x GLiNER entity yield | `entities/gliner_extractor.py` |
-| Graph linking | ~37 canonical relationship types, confidence-filtered (≥0.6), direction-validated, critic-reviewed | `graph/service.py` |
-| Implications enrichment | Strategic analysis with entity/relationship context | `implications/service.py` |
+| Graph linking | ~37 canonical relationship types, confidence-filtered (≥0.6), direction-validated, critic-reviewed; XML-structured prompt with direction rules and contrastive few-shot example | `graph/service.py`, `prompts/graph_linking/user.txt` |
+| Implications enrichment | Grounded strategic analysis with entity names (not IDs) and relationship context; rules enforce specific entity references over generic claims | `implications/service.py`, `prompts/implications/system.txt` |
 | Entity grounding | Entities verified against source text, hallucinations rejected | `entities/service.py` |
 | Entity blocklist | Generic/noise entities filtered — pronouns, determiner-prefixed phrases, ~130 generic terms across 12 categories | `entities/blocklist.py` |
 | Entity extraction prompt | Positive-framed prompt with XML structure, contrastive few-shot examples, Wikipedia test heuristic | `prompts/entity_extraction/user.txt` |
@@ -47,7 +47,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Horizon calibration | Structuring prompt calibration reduces over-concentration on "emerging_pattern" | `prompts/structuring/system.txt` |
 | Batch reprocess E2E test | 35-URL full pipeline test with HTML review card generation | `tests/e2e/test_batch_reprocess.py` |
 | OG image extraction fallback | Two-tier OG image extraction: web-extractor metadata → direct trafilatura fallback. When OG image found, Gemini generation skipped | `fetcher/web_extractor_fetcher.py` |
-| Image generation | Gemini 2.5 Flash Image hero images with sentiment-aware prompting, MIME-based file extensions, crash recovery, three-layer file save resilience (API failure, write failure, post-write verification), diagnostic logging | `image_generation/service.py` |
+| Image generation | Two-stage: LLM art director (Haiku) generates photorealistic scene description → Gemini 2.5 Flash renders. Prompt stored on `SignalCard.hero_image_prompt`. MIME-based file extensions, crash recovery, three-layer file save resilience, diagnostic logging | `image_generation/service.py`, `prompts/image_generation/` |
 | Full-text search | Lucene-backed full-text index on 6 denormalized Signal fields (title, description, implications, topics, entity names, relationships) | `signal_repo.py`, `schema.py` |
 | Graph traversal | MENTIONS edges between Signal→Entity nodes; related signals via shared entities, signals by entity | `signal_repo.py` |
 | Search & traversal API | `GET /signals/search`, `GET /signals/by-entity/{entity_id}`, `GET /signals/{id}/related` | `routes/signals.py` |
@@ -60,6 +60,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Parallel E2E batch reprocess | Batch reprocess test mirrors production `poll_batch` pattern — batch claiming + `asyncio.gather` + semaphore (max_concurrent=10) | `test_batch_reprocess.py` |
 | Docker hero-image volume mount | Bind mount `data/hero-images` between Docker worker and host so generated images are accessible locally | `docker-compose.yml` |
 | Self-contained HTML signal cards | Hero images embedded as base64 data URIs — cards are portable and work when opened directly from disk | `test_url_pipeline.py` |
+| Prompt quality upgrade | Two-stage image generation, implications entity ID bug fix + grounded prompt, graph linking XML-structured prompt with direction rules and examples | `prompts/`, `image_generation/service.py`, `implications/service.py` |
 
 ## Roadmap
 

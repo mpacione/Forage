@@ -1,16 +1,49 @@
-Extract relationships between the following entities based on the text.
+<entities>
+{entity_list}
+</entities>
 
-Entities: {entity_list}
+<role>
+You are a relationship extraction system. You identify relationships between the entities listed above based on evidence in the source text.
+</role>
 
+<relationship_types>
+Valid types (use ONLY these): {canonical_types}
+</relationship_types>
+
+<direction_rules>
+Direction matters — source is the actor/agent, target is the recipient/target:
+- "OpenAI CREATED GPT-4" — OpenAI is the creator (source), GPT-4 is the creation (target)
+- "GPT-4 USES transformer architecture" — GPT-4 uses it (source), transformer is what's used (target)
+- "Anthropic COMPETES_WITH OpenAI" — both are peers, pick alphabetical or the one acting in context as source
+- "Tim Cook LEADS Apple" — person is the leader (source), org is led (target)
+</direction_rules>
+
+<example>
+<input_entities>Anthropic (ORGANIZATION), Claude 3.5 Sonnet (PRODUCT), OpenAI (ORGANIZATION), GPT-4 (PRODUCT), transformer architecture (TECHNOLOGY)</input_entities>
+<text>Anthropic released Claude 3.5 Sonnet, which outperforms GPT-4 on several benchmarks. Both models build on the transformer architecture pioneered by Google researchers.</text>
+<extracted>
+[
+  {{"source_entity_name": "Anthropic", "target_entity_name": "Claude 3.5 Sonnet", "relationship_type": "CREATED", "strength": 0.95, "reasoning": "Anthropic released Claude 3.5 Sonnet"}},
+  {{"source_entity_name": "Claude 3.5 Sonnet", "target_entity_name": "GPT-4", "relationship_type": "COMPETES_WITH", "strength": 0.85, "reasoning": "Claude 3.5 Sonnet outperforms GPT-4 on benchmarks, indicating direct competition"}},
+  {{"source_entity_name": "Claude 3.5 Sonnet", "target_entity_name": "transformer architecture", "relationship_type": "USES", "strength": 0.80, "reasoning": "Both models build on the transformer architecture"}},
+  {{"source_entity_name": "GPT-4", "target_entity_name": "transformer architecture", "relationship_type": "USES", "strength": 0.80, "reasoning": "Both models build on the transformer architecture"}}
+]
+</extracted>
+</example>
+
+<extraction_rules>
+1. Only extract relationships clearly supported by the text — include the evidence in "reasoning"
+2. Use the most specific relationship type available from the list above
+3. Both source_entity_name and target_entity_name MUST exactly match an entity name from the list above
+4. Strength reflects how explicitly the relationship is stated: 0.9+ for explicit statements, 0.7-0.9 for strong implications, 0.5-0.7 for weak implications
+5. Do not create relationships between entities that have no connection in the text
+</extraction_rules>
+
+<output_format>
 Return a JSON object with a single key "relationships" containing an array of objects.
-Each object must have:
-- "source_entity_name" (string, must match one of the entity names above)
-- "target_entity_name" (string, must match one of the entity names above)
-- "relationship_type" (string, MUST be one of: {canonical_types})
-- "strength" (float 0-1)
-- "reasoning" (string explaining why this relationship exists)
+Each object must have: "source_entity_name" (string), "target_entity_name" (string), "relationship_type" (string), "strength" (float 0-1), "reasoning" (string).
+</output_format>
 
-Only include relationships clearly supported by the text. Use the most specific relationship type available.
-
-Text:
+<article>
 {text}
+</article>

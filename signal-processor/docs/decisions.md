@@ -37,6 +37,9 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Minimum relationship strength 0.6 | Eliminates ~30% of spurious relationships before storing. |
 | Haiku critic pass on relationships | Post-extraction LLM review at ~$0.002/card. Fail-safe: returns originals on parse failure. |
 | Schema-constrained graph linking prompt | Dynamic `{canonical_types}` enumeration injected into prompt replaces static example-based type list. |
+| XML-structured graph linking prompt with direction rules and contrastive example | Sparse 16-line plain-text prompt produced weak relationship yield and incorrect directions. Rewrite mirrors entity extraction prompt design: XML sections (`<role>`, `<relationship_types>`, `<direction_rules>`, `<example>`, `<extraction_rules>`, `<output_format>`), 4 direction rule examples, and a contrastive few-shot example (Anthropic/OpenAI/Claude/GPT-4 scenario with 4 extracted relationships). |
+| Implications entity name resolution (not UUIDs) | `_format_relationships()` was passing raw entity UUIDs (`ent_abc --[CREATED]--> ent_def`) to the LLM. Fixed by building an `entity_id_to_name` map from already-fetched entities and resolving names before prompt construction. Falls back to UUID when entity name is unavailable. |
+| Grounded implications system prompt | Generic prompt ("competitive dynamics and market shifts") replaced with rules requiring specific entity references, distinguishing facts from inferences, and focusing on second-order effects. GROUNDING CONSTRAINT ensures analysis is traceable to provided context. |
 | 3-step entity resolution cascade | Exact match → embedding similarity (type-filtered, threshold 0.85) → create new. |
 | Self-referential relationship filter | Skips relationships where source_id == target_id. |
 | `bare_extraction` over `extract` | trafilatura's `bare_extraction(with_metadata=True)` returns both text and OG metadata; `extract()` discards metadata. |
@@ -50,6 +53,7 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Gemini 2.5 Flash Image via `google-genai` SDK | Native image generation model; `google-genai` SDK used directly instead of LiteLLM (which lacks image generation support). |
 | `part.inline_data.data` over `part.as_image()` | Avoids Pillow dependency; raw bytes are sufficient for file storage. |
 | Graceful failure (no dead-letter) | Image generation failures are caught internally; signal always advances to `COMPLETED`. Hero image is nice-to-have, not critical to analytical value. |
+| Two-stage image generation (LLM art director → Gemini render) | Single-stage prompt produced generic "AI slop" — identical glowing-brain imagery across all cards. Two-stage: Haiku 4.5 acts as photographic art director generating a detailed photorealistic scene description (camera specs, lighting, composition, visual metaphors grounded in article metadata) → Gemini 2.5 Flash renders the scene. Generated prompt stored on `SignalCard.hero_image_prompt` for diagnostics. Prompt persisted before Gemini call so it survives image generation failures. |
 | Sentiment-aware prompt | Card polarity mapped to mood descriptors (positive/optimistic, concerning/cautionary, neutral/analytical) for contextual image tone. |
 | Local filesystem storage | `data/hero-images/{signal_id}.{ext}` — simple, no cloud dependency. ~150-300KB per image. |
 | MIME-based file extensions | Extension derived from Gemini's `inline_data.mime_type` (png/jpg/webp); unknown types default to `.png`. |

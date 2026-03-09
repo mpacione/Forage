@@ -7,7 +7,8 @@ import pytest
 from src.llm.exceptions import LLMAuthError
 from src.models.signal import ProcessingStatus, SignalCard
 from src.pipeline.image_generation.generator import ImageResult
-from tests.conftest import InMemorySignalRepository, make_signal
+from src.repositories.protocols import LLMResponse
+from tests.conftest import FakeLLMClient, InMemorySignalRepository, make_signal
 
 
 class FakeImageGenerator:
@@ -32,6 +33,14 @@ DEFAULT_IMAGE_RESULT = ImageResult(
     mime_type="image/png",
 )
 
+FAKE_IMAGE_PROMPT = (
+    "A photorealistic editorial photograph of a researcher's hands "
+    "examining a 3D protein structure model in a modern laboratory. "
+    "Shot on a Canon EOS R5, 85mm f/1.8 lens. Warm natural light "
+    "from a nearby window. 16:9 format. No text, no watermarks, "
+    "no logos, no UI elements."
+)
+
 
 def _make_card(overrides: dict | None = None) -> SignalCard:
     defaults: dict = {
@@ -49,10 +58,19 @@ def _make_card(overrides: dict | None = None) -> SignalCard:
     return SignalCard(**defaults)
 
 
+def _make_llm_client(prompt_response: str = FAKE_IMAGE_PROMPT) -> FakeLLMClient:
+    client = FakeLLMClient()
+    client._default_response = LLMResponse(
+        content=prompt_response, model="anthropic/claude-haiku-4-5-20251001"
+    )
+    return client
+
+
 def _make_service(
     signal_repo: InMemorySignalRepository,
     generator: FakeImageGenerator,
     output_dir: Path,
+    llm_client: FakeLLMClient | None = None,
 ):
     from src.pipeline.image_generation.service import ImageGenerationService
 
@@ -60,6 +78,7 @@ def _make_service(
         signal_repo=signal_repo,
         image_generator=generator,
         output_dir=output_dir,
+        llm_client=llm_client or _make_llm_client(),
     )
 
 
@@ -131,7 +150,7 @@ class TestImageGenerationSkips:
 
 
 class TestImageGenerationSuccess:
-    async def test_calls_generator_with_prompt_containing_card_fields(
+    async def test_passes_llm_generated_prompt_to_image_generator(
         self, tmp_path: Path
     ) -> None:
         signal_repo = InMemorySignalRepository()
@@ -147,10 +166,7 @@ class TestImageGenerationSuccess:
         await service.process(signal)
 
         assert len(generator.calls) == 1
-        prompt = generator.calls[0]
-        assert "AI Breakthrough in Protein Folding" in prompt
-        assert "protein structure prediction" in prompt
-        assert "artificial-intelligence" in prompt
+        assert generator.calls[0] == FAKE_IMAGE_PROMPT
 
     async def test_saves_image_file_to_output_dir(
         self, tmp_path: Path
@@ -234,14 +250,15 @@ class TestImageGenerationSuccess:
 
 
 class TestImageGenerationPrompt:
-    async def test_positive_sentiment_in_prompt(
+    async def test_positive_sentiment_in_llm_user_prompt(
         self, tmp_path: Path
     ) -> None:
-        signal_repo = InMemorySignalRepository()
-        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
-        service = _make_service(signal_repo, generator, tmp_path)
-
         from src.models.signal import Sentiment
+
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
 
         signal = make_signal({
             "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
@@ -253,16 +270,18 @@ class TestImageGenerationPrompt:
 
         await service.process(signal)
 
-        assert "positive, optimistic" in generator.calls[0]
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "positive, optimistic" in user_msg
 
-    async def test_negative_sentiment_in_prompt(
+    async def test_negative_sentiment_in_llm_user_prompt(
         self, tmp_path: Path
     ) -> None:
-        signal_repo = InMemorySignalRepository()
-        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
-        service = _make_service(signal_repo, generator, tmp_path)
-
         from src.models.signal import Sentiment
+
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
 
         signal = make_signal({
             "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
@@ -274,16 +293,18 @@ class TestImageGenerationPrompt:
 
         await service.process(signal)
 
-        assert "concerning, cautionary" in generator.calls[0]
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "concerning, cautionary" in user_msg
 
-    async def test_neutral_sentiment_in_prompt(
+    async def test_neutral_sentiment_in_llm_user_prompt(
         self, tmp_path: Path
     ) -> None:
-        signal_repo = InMemorySignalRepository()
-        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
-        service = _make_service(signal_repo, generator, tmp_path)
-
         from src.models.signal import Sentiment
+
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
 
         signal = make_signal({
             "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
@@ -295,14 +316,16 @@ class TestImageGenerationPrompt:
 
         await service.process(signal)
 
-        assert "neutral, analytical" in generator.calls[0]
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "neutral, analytical" in user_msg
 
     async def test_none_description_uses_empty_string(
         self, tmp_path: Path
     ) -> None:
         signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
         generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
-        service = _make_service(signal_repo, generator, tmp_path)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
 
         signal = make_signal({
             "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
@@ -312,15 +335,16 @@ class TestImageGenerationPrompt:
 
         await service.process(signal)
 
-        prompt = generator.calls[0]
-        assert "Description:" in prompt
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "Description:" in user_msg
 
     async def test_empty_topics_uses_general(
         self, tmp_path: Path
     ) -> None:
         signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
         generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
-        service = _make_service(signal_repo, generator, tmp_path)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
 
         signal = make_signal({
             "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
@@ -330,14 +354,16 @@ class TestImageGenerationPrompt:
 
         await service.process(signal)
 
-        assert "general" in generator.calls[0]
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "general" in user_msg
 
     async def test_none_content_type_uses_article(
         self, tmp_path: Path
     ) -> None:
         signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
         generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
-        service = _make_service(signal_repo, generator, tmp_path)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
 
         signal = make_signal({
             "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
@@ -347,7 +373,177 @@ class TestImageGenerationPrompt:
 
         await service.process(signal)
 
-        assert "article" in generator.calls[0].lower()
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "article" in user_msg.lower()
+
+
+class TestTwoStagePromptGeneration:
+    async def test_llm_generates_image_prompt_from_card_metadata(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        call = llm_client.calls[0]
+        messages = call["messages"]
+        assert len(messages) == 2
+        assert messages[0]["role"] == "system"
+        assert "photographic art director" in messages[0]["content"]
+        assert messages[1]["role"] == "user"
+        assert "AI Breakthrough in Protein Folding" in messages[1]["content"]
+
+    async def test_generated_prompt_passed_to_image_generator(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client(FAKE_IMAGE_PROMPT)
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(generator.calls) == 1
+        assert generator.calls[0] == FAKE_IMAGE_PROMPT
+
+    async def test_stores_generated_prompt_on_signal_card(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client(FAKE_IMAGE_PROMPT)
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.hero_image_prompt == FAKE_IMAGE_PROMPT
+
+    async def test_prompt_persisted_even_when_image_generation_fails(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client(FAKE_IMAGE_PROMPT)
+        generator = FakeImageGenerator(error=RuntimeError("Gemini down"))
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.card is not None
+        assert updated.card.hero_image_prompt == FAKE_IMAGE_PROMPT
+        assert updated.card.hero_image is None
+
+    async def test_skips_prompt_generation_when_card_is_none(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = None
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 0
+        assert len(generator.calls) == 0
+
+    async def test_skips_prompt_generation_when_hero_image_already_set(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card({"hero_image": "https://example.com/og.jpg"})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 0
+        assert len(generator.calls) == 0
+
+    async def test_user_prompt_includes_sentiment_descriptor(
+        self, tmp_path: Path
+    ) -> None:
+        from src.models.signal import Sentiment
+
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card({
+            "sentiment": Sentiment(polarity=0.6, confidence=0.9),
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "positive, optimistic" in user_msg
+
+    async def test_user_prompt_includes_signal_horizon_type(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+        service = _make_service(signal_repo, generator, tmp_path, llm_client)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card({"signal_horizon_type": "weak_signal"})
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        user_msg = llm_client.calls[0]["messages"][1]["content"]
+        assert "weak_signal" in user_msg
 
 
 class TestImageGenerationFailureRecovery:

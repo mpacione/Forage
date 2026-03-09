@@ -134,6 +134,7 @@ class SignalCard(BaseModel):
     source_url: str
     date: str | None = None
     hero_image: str | None = None
+    hero_image_prompt: str | None = None
     topics: list[str] = Field(default_factory=list)
     sentiment: Sentiment | None = None
     signal_strength: float | None = None

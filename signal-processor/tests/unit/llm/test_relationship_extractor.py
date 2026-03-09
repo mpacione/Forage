@@ -118,11 +118,31 @@ class TestRelationshipExtractorSchemaConstraint:
         assert "COLLABORATED_WITH" in user_message
         assert "TESTIFIED_BEFORE" in user_message
 
-    async def test_prompt_contains_must_be_constraint(
+    async def test_prompt_contains_relationship_type_constraint(
         self, llm_client: FakeLLMClient, extractor: LLMRelationshipExtractor
     ) -> None:
         entities = [make_entity("OpenAI")]
         await extractor.extract("OpenAI news.", entities)
 
         user_message = llm_client.calls[0]["messages"][-1]["content"]
-        assert "MUST be one of" in user_message
+        assert "ONLY these" in user_message
+
+    async def test_prompt_includes_direction_guidance(
+        self, llm_client: FakeLLMClient, extractor: LLMRelationshipExtractor
+    ) -> None:
+        entities = [make_entity("OpenAI"), make_entity("GPT-5", "TECHNOLOGY")]
+        await extractor.extract("OpenAI created GPT-5.", entities)
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "source" in user_message.lower()
+        assert "target" in user_message.lower()
+        assert "direction" in user_message.lower()
+
+    async def test_prompt_includes_example(
+        self, llm_client: FakeLLMClient, extractor: LLMRelationshipExtractor
+    ) -> None:
+        entities = [make_entity("OpenAI")]
+        await extractor.extract("OpenAI news.", entities)
+
+        user_message = llm_client.calls[0]["messages"][-1]["content"]
+        assert "example" in user_message.lower()

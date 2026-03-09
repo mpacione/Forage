@@ -334,6 +334,7 @@ def dispatcher(
         signal_repo=signal_repo,
         image_generator=FakeImageGenerator(),
         output_dir=tmp_path / "hero-images",
+        llm_client=llm_client,
     )
 
     return PipelineDispatcher(
@@ -1103,6 +1104,7 @@ class TestImageGenerationResilience:
             signal_repo=signal_repo,
             image_generator=FailingImageGenerator(),
             output_dir=tmp_path / "hero-images",
+            llm_client=llm_client,
         )
 
         dispatcher = PipelineDispatcher(
@@ -1163,6 +1165,7 @@ class TestImageGenerationResilience:
             signal_repo=signal_repo,
             image_generator=FailingImageGenerator(),
             output_dir=tmp_path / "hero-images",
+            llm_client=llm_client,
         )
 
         dispatcher = PipelineDispatcher(

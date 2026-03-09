@@ -591,6 +591,7 @@ async def _run_full_pipeline(
                 signal_repo=signal_repo,
                 image_generator=image_generator,
                 output_dir=Path(settings.image_generation.output_dir),
+                llm_client=llm_client,
             )
 
             dispatcher = create_pipeline_dispatcher(

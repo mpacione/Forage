@@ -1,0 +1,7 @@
+Title: {title}
+Description: {description}
+Topics: {topics}
+Content Type: {content_type}
+Sentiment: {sentiment}
+Maturity: {maturity}
+Signal Horizon: {signal_horizon_type}

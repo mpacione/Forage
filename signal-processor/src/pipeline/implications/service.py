@@ -24,15 +24,20 @@ def _format_entities(entities: list[Entity]) -> str:
     return "\n".join(lines)
 
 
-def _format_relationships(relationships: list[EntityRelationship]) -> str:
+def _format_relationships(
+    relationships: list[EntityRelationship],
+    entity_id_to_name: dict[str, str],
+) -> str:
     if not relationships:
         return "No relationships identified."
 
     lines = []
     for rel in relationships:
+        source_name = entity_id_to_name.get(rel.source_entity_id, rel.source_entity_id)
+        target_name = entity_id_to_name.get(rel.target_entity_id, rel.target_entity_id)
         lines.append(
-            f"- {rel.source_entity_id} --[{rel.relationship_type}]--> "
-            f"{rel.target_entity_id} (strength: {rel.strength})"
+            f"- {source_name} --[{rel.relationship_type}]--> "
+            f"{target_name} (strength: {rel.strength})"
         )
     return "\n".join(lines)
 
@@ -41,6 +46,7 @@ def _build_user_prompt(
     signal: Signal,
     entities: list[Entity],
     relationships: list[EntityRelationship],
+    entity_id_to_name: dict[str, str],
 ) -> str:
     card_context = ""
     if signal.card is not None:
@@ -54,7 +60,7 @@ def _build_user_prompt(
         "implications/user.txt",
         card_context=card_context,
         entities=_format_entities(entities),
-        relationships=_format_relationships(relationships),
+        relationships=_format_relationships(relationships, entity_id_to_name),
         url=signal.url,
         domain=signal.domain,
     )
@@ -77,13 +83,14 @@ class ImplicationsEnrichmentService:
 
     async def process(self, signal: Signal) -> None:
         entities = await self._entity_repo.get_by_ids(signal.entity_ids)
+        entity_id_to_name = {e.id: e.name for e in entities if e.id}
 
         relationships = await self._relationship_repo.find_by_signal(signal.id)
 
         messages = [
             {"role": "system", "content": load_prompt("implications/system.txt")},
             {"role": "user", "content": _build_user_prompt(
-                signal, entities, relationships
+                signal, entities, relationships, entity_id_to_name
             )},
         ]
 

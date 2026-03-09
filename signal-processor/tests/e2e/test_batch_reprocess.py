@@ -303,6 +303,7 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
             signal_repo=signal_repo,
             image_generator=image_generator,
             output_dir=Path(e2e_settings.image_generation.output_dir),
+            llm_client=llm_client,
         )
 
         dispatcher = create_pipeline_dispatcher(

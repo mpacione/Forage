@@ -296,6 +296,46 @@ class TestImplicationsLLMInteraction:
         assert "GPT-5" in user_message["content"]
         assert "created" in user_message["content"]
 
+    async def test_relationship_formatting_uses_entity_names_not_ids(
+        self,
+        service: ImplicationsEnrichmentService,
+        signal_repo: InMemorySignalRepository,
+        llm_client: DefaultImplicationsLLMClient,
+    ) -> None:
+        signal = make_signal(_make_structured_signal())
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        messages = llm_client.calls[0]["messages"]
+        user_message = next(m for m in messages if m["role"] == "user")
+        assert "OpenAI --[created]--> GPT-5" in user_message["content"]
+        assert "ent-1" not in user_message["content"]
+        assert "ent-2" not in user_message["content"]
+
+    async def test_relationship_formatting_falls_back_to_id_when_name_missing(
+        self,
+        signal_repo: InMemorySignalRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        empty_entity_repo = InMemoryEntityRepository()
+        llm_client = DefaultImplicationsLLMClient()
+        service = ImplicationsEnrichmentService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            entity_repo=empty_entity_repo,
+            relationship_repo=relationship_repo,
+        )
+
+        signal = make_signal(_make_structured_signal())
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        messages = llm_client.calls[0]["messages"]
+        user_message = next(m for m in messages if m["role"] == "user")
+        assert "ent-1 --[created]--> ent-2" in user_message["content"]
+
     async def test_includes_system_prompt(
         self,
         service: ImplicationsEnrichmentService,

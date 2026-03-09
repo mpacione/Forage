@@ -8,7 +8,7 @@ from src.llm.exceptions import LLMAuthError
 from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.image_generation.generator import ImageGenerator, ImageResult
 from src.prompts.loader import load_prompt
-from src.repositories.protocols import SignalRepository
+from src.repositories.protocols import LLMClient, SignalRepository
 
 logger = structlog.get_logger(__name__)
 
@@ -30,30 +30,7 @@ def _sentiment_descriptor(polarity: float) -> str:
     return "neutral, analytical"
 
 
-def _build_prompt(signal: Signal) -> str:
-    card = signal.card
-    if card is None:
-        return ""
-
-    title = card.title
-    description = card.description or ""
-    topics = ", ".join(card.topics) if card.topics else "general"
-    content_type = card.content_type or "article"
-    maturity = card.maturity or ""
-
-    sentiment = ""
-    if card.sentiment is not None:
-        sentiment = _sentiment_descriptor(card.sentiment.polarity)
-
-    return load_prompt(
-        "image_generation/system.txt",
-        title=title,
-        description=description,
-        topics=topics,
-        content_type=content_type,
-        sentiment=sentiment,
-        maturity=maturity,
-    )
+DEFAULT_PROMPT_MODEL = "anthropic/claude-haiku-4-5-20251001"
 
 
 def _get_extension(mime_type: str) -> str:
@@ -84,10 +61,14 @@ class ImageGenerationService:
         signal_repo: SignalRepository,
         image_generator: ImageGenerator,
         output_dir: Path,
+        llm_client: LLMClient,
+        prompt_model: str = DEFAULT_PROMPT_MODEL,
     ) -> None:
         self._signal_repo = signal_repo
         self._image_generator = image_generator
         self._output_dir = output_dir
+        self._llm_client = llm_client
+        self._prompt_model = prompt_model
 
     async def process(self, signal: Signal) -> None:
         signal_id = signal.id
@@ -112,6 +93,38 @@ class ImageGenerationService:
             signal_id, ProcessingStatus.COMPLETED.value
         )
 
+    async def _generate_image_prompt(self, signal: Signal) -> str:
+        card = signal.card
+        if card is None:
+            return ""
+
+        sentiment = ""
+        if card.sentiment is not None:
+            sentiment = _sentiment_descriptor(card.sentiment.polarity)
+
+        system_prompt = load_prompt("image_generation/prompt_engineer.txt")
+        user_prompt = load_prompt(
+            "image_generation/user.txt",
+            title=card.title,
+            description=card.description or "",
+            topics=", ".join(card.topics) if card.topics else "general",
+            content_type=card.content_type or "article",
+            sentiment=sentiment,
+            maturity=card.maturity or "",
+            signal_horizon_type=card.signal_horizon_type or "",
+        )
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
+        response = await self._llm_client.complete(
+            model=self._prompt_model,
+            messages=messages,
+        )
+        return response.content
+
     async def _try_generate_image(
         self, signal_id: str, signal: Signal
     ) -> Path | None:
@@ -125,7 +138,11 @@ class ImageGenerationService:
         if existing is not None:
             return None
 
-        prompt = _build_prompt(signal)
+        prompt = await self._generate_image_prompt(signal)
+
+        if signal.card is not None:
+            signal.card.hero_image_prompt = prompt
+            await self._signal_repo.save_card(signal_id, signal.card)
 
         try:
             result = await self._image_generator.generate(prompt)

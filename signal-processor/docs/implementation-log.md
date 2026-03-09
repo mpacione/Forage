@@ -1610,6 +1610,73 @@ Cards are now self-contained and portable — they work when opened directly fro
 
 ---
 
+## Prompt Quality Upgrade: Image Generation, Implications, Graph Linking (2026-03-09)
+
+Three prompts were identified as weak relative to the entity extraction prompt (which had already been refined with contrastive few-shot examples, XML structure, and Wikipedia test heuristic). Research phase used subagents to review prior prompt work, search for Gemini image prompt strategies, and evaluate LLM prompt engineering patterns.
+
+### Two-Stage Image Generation
+
+**Problem**: The image generation prompt was 8 lines of generic instructions that produced identical "AI slop" across all cards — glowing brains, floating circuit boards, over-saturated neon colors.
+
+**Solution**: Two-stage approach where an LLM (Haiku 4.5) acts as a "photographic art director" generating a detailed photorealistic scene description, which is then passed to Gemini for rendering.
+
+- **Stage 1**: LLM receives article metadata (title, description, topics, content type, sentiment, maturity, horizon) and generates a specific photorealistic scene description with camera specs, lighting conditions, composition details, and visual metaphors
+- **Stage 2**: Gemini renders the LLM-generated prompt into an image
+
+The generated prompt is stored on `SignalCard.hero_image_prompt` for diagnostics. The prompt is persisted before image generation so it survives even if Gemini fails.
+
+New prompts:
+- `prompts/image_generation/prompt_engineer.txt` — system prompt with tone-to-lighting map, maturity-to-setting map, and anti-AI-slop guidance
+- `prompts/image_generation/user.txt` — article metadata template
+
+Old `prompts/image_generation/system.txt` deleted.
+
+### Implications Entity ID Bug Fix
+
+**Problem**: `_format_relationships()` used raw entity UUIDs (`ent-1 --[created]--> ent-2`) instead of entity names (`OpenAI --[created]--> GPT-5`). The LLM saw gibberish IDs instead of meaningful names.
+
+**Fix**: `_format_relationships()` now accepts an `entity_id_to_name` map built from the already-fetched entities. Falls back to the UUID when the name is not in the map.
+
+### Implications System Prompt Upgrade
+
+Replaced generic prompt ("competitive dynamics and market shifts") with grounded analysis rules:
+1. Every claim must reference specific entities from context
+2. No generic phrases — name the specific entities/sectors affected
+3. Distinguish facts from inferences
+4. Focus on second-order effects
+5. Grounding constraint: analysis must be traceable to provided context
+
+### Graph Linking Prompt Rewrite
+
+Replaced sparse 16-line prompt with structured XML prompt including:
+- Direction rules with 4 concrete examples (CREATED, USES, COMPETES_WITH, LEADS)
+- Full contrastive few-shot example (Anthropic/Claude/OpenAI/GPT-4 scenario with 4 extracted relationships)
+- Explicit extraction rules (strength calibration: 0.9+ explicit, 0.7-0.9 strong implication, 0.5-0.7 weak)
+- Structured output format specification
+
+### Files modified
+
+| File | Change |
+|------|--------|
+| `src/models/signal.py` | Added `hero_image_prompt: str \| None = None` to SignalCard |
+| `src/pipeline/image_generation/service.py` | Added `llm_client` param, replaced `_build_prompt()` with async `_generate_image_prompt()`, stores prompt on card before image generation |
+| `src/pipeline/implications/service.py` | Fixed `_format_relationships()` to use entity names via ID-to-name map |
+| `src/worker/main.py` | Pass `llm_client` to `ImageGenerationService` |
+| `prompts/image_generation/prompt_engineer.txt` | **NEW** — LLM art director system prompt |
+| `prompts/image_generation/user.txt` | **NEW** — Article metadata template |
+| `prompts/image_generation/system.txt` | **DELETED** — replaced by two-stage prompts |
+| `prompts/implications/system.txt` | Upgraded with grounded analysis rules |
+| `prompts/graph_linking/user.txt` | Rewritten with XML structure, direction rules, contrastive example |
+| `tests/unit/pipeline/test_image_generation.py` | 8 new tests for two-stage prompt generation |
+| `tests/unit/pipeline/test_implications_enrichment.py` | 2 new tests for entity name formatting |
+| `tests/unit/llm/test_relationship_extractor.py` | 3 new tests for prompt structure |
+| `tests/unit/pipeline/test_pipeline_integration.py` | Updated `ImageGenerationService` constructors |
+| `tests/e2e/test_batch_reprocess.py` | Updated `ImageGenerationService` constructor |
+| `tests/e2e/test_search_e2e.py` | Updated `ImageGenerationService` constructor |
+| `tests/e2e/test_url_pipeline.py` | Updated `ImageGenerationService` constructor |
+
+---
+
 ## Roadmap
 
 Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.
