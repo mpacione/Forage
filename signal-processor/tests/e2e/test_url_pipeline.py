@@ -327,8 +327,8 @@ def _generate_card_html(
   .card-header h1 {{ font-size: 1.35rem; font-weight: 600; line-height: 1.35; color: #f0f6fc; }}
   .card-header .subtitle {{ font-size: 0.95rem; font-weight: 400; color: #8b949e; margin-top: 0.3rem; }}
   .card-header .date {{ font-size: 0.8rem; color: #8b949e; margin-top: 0.4rem; }}
-  .hero-image {{ width: 100%; max-height: 320px; overflow: hidden; border-bottom: 1px solid #30363d; }}
-  .hero-image img {{ width: 100%; height: auto; object-fit: cover; display: block; }}
+  .hero-image {{ width: 100%; max-height: 400px; overflow: hidden; border-bottom: 1px solid #30363d; display: flex; align-items: center; }}
+  .hero-image img {{ min-width: 100%; height: auto; object-fit: cover; display: block; }}
   .card-meta {{ display: flex; gap: 1rem; padding: 0.75rem 1.5rem; border-bottom: 1px solid #30363d; flex-wrap: wrap; }}
   .meta-badge {{ display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: #8b949e; }}
   .meta-badge .dot {{ width: 8px; height: 8px; border-radius: 50%; }}
