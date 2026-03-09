@@ -290,6 +290,23 @@ Generates a context-aware hero image for the signal card. The prompt is crafted 
 
 Image generation is **nice-to-have** — if it fails, the signal still advances to `COMPLETED`. The failure is logged but does not create a dead letter entry or block the pipeline.
 
+Three layers of resilience protect the pipeline:
+
+1. **API failure**: If `image_generator.generate()` raises or returns `None`, caught internally — signal completes without image
+2. **File save failure**: If `_save_image()` raises (disk full, permissions, path conflict), caught internally — signal completes without image
+3. **Post-write verification**: After file write, verifies the file exists on disk before setting `hero_image` — catches silent write failures
+
+### Diagnostic Logging
+
+| Event | Level | When |
+|-------|-------|------|
+| `image_data_received` | debug | Bytes received from Gemini (size, MIME type) |
+| `hero_image_set` | info | Path successfully set on card |
+| `image_generation_failed` | warning | API call exception |
+| `image_generation_returned_none` | warning | API returned no image data |
+| `image_save_failed` | warning | File write exception |
+| `image_file_missing_after_save` | error | Post-write verification failure |
+
 ---
 
 ## Stage Dependencies

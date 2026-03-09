@@ -53,6 +53,9 @@ Consolidated from the [Technical Design](technical-design.md) decision log, per-
 | Local filesystem storage | `data/hero-images/{signal_id}.{ext}` — simple, no cloud dependency. ~150-300KB per image. |
 | MIME-based file extensions | Extension derived from Gemini's `inline_data.mime_type` (png/jpg/webp); unknown types default to `.png`. |
 | Crash recovery via on-disk check | Before generating, checks if image file already exists on disk; prevents redundant API calls on worker restart. |
+| Three-layer file save resilience | API failure, file write failure, and post-write verification all caught internally. Signal always advances to COMPLETED — hero image is nice-to-have. Discovered via incident where 23 of 32 hero image files were missing from disk despite DB having local paths. |
+| Post-write file verification | After `_save_image()` returns a path, `file_path.exists()` verifies the file is on disk before setting `hero_image`. Catches silent write failures that would otherwise produce orphaned database references. |
+| Diagnostic logging for image pipeline | Four structured log events (`image_data_received`, `hero_image_set`, `image_save_failed`, `image_file_missing_after_save`) provide end-to-end observability for the image generation flow. Added after a production incident where root cause couldn't be determined due to insufficient logging. |
 | `COMPLETED` as new terminal status | `IMPLICATIONS_ENRICHED` moved from terminal to actionable; `COMPLETED` added as the final pipeline state. |
 
 ## Pipeline Reliability

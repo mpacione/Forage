@@ -105,6 +105,11 @@ class FakeImageGenerator:
         )
 
 
+class FailingImageGenerator:
+    async def generate(self, prompt: str) -> ImageResult | None:
+        raise RuntimeError("Gemini API unavailable")
+
+
 class FakeEntityExtractor:
     def __init__(
         self,
@@ -853,3 +858,124 @@ class TestPersistenceCallsVerification:
         saved_card = spy_repo.save_card_calls[0].card
         assert saved_card.implications is not None
         assert "AI landscape" in saved_card.implications
+
+
+class TestImageGenerationResilience:
+    async def test_signal_reaches_completed_when_image_generator_fails(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+        entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+        llm_client: FakeLLMClient,
+        entity_extractor: FakeEntityExtractor,
+        relationship_extractor: FakeRelationshipExtractor,
+        tmp_path: Path,
+    ) -> None:
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+        entity_service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=entity_extractor,
+        )
+        graph_service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=relationship_extractor,
+        )
+        implications_service = ImplicationsEnrichmentService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+        )
+        image_generation_service = ImageGenerationService(
+            signal_repo=signal_repo,
+            image_generator=FailingImageGenerator(),
+            output_dir=tmp_path / "hero-images",
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+                ProcessingStatus.STRUCTURED: entity_service.process,
+                ProcessingStatus.ENTITIES_RESOLVED: graph_service.process,
+                ProcessingStatus.GRAPH_LINKED: implications_service.process,
+                ProcessingStatus.IMPLICATIONS_ENRICHED: image_generation_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal_id = await signal_repo.create(signal)
+
+        for _ in range(5):
+            await _claim_and_dispatch(signal_repo, dispatcher)
+
+        final = await signal_repo.get_by_id(signal_id)
+        assert final is not None
+        assert final.processing_status == ProcessingStatus.COMPLETED
+
+    async def test_no_dead_letter_when_image_generator_fails(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+        entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+        llm_client: FakeLLMClient,
+        entity_extractor: FakeEntityExtractor,
+        relationship_extractor: FakeRelationshipExtractor,
+        tmp_path: Path,
+    ) -> None:
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+        )
+        entity_service = EntityExtractionService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            entity_extractor=entity_extractor,
+        )
+        graph_service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=relationship_extractor,
+        )
+        implications_service = ImplicationsEnrichmentService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+        )
+        image_generation_service = ImageGenerationService(
+            signal_repo=signal_repo,
+            image_generator=FailingImageGenerator(),
+            output_dir=tmp_path / "hero-images",
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+                ProcessingStatus.STRUCTURED: entity_service.process,
+                ProcessingStatus.ENTITIES_RESOLVED: graph_service.process,
+                ProcessingStatus.GRAPH_LINKED: implications_service.process,
+                ProcessingStatus.IMPLICATIONS_ENRICHED: image_generation_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        for _ in range(5):
+            await _claim_and_dispatch(signal_repo, dispatcher)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 0

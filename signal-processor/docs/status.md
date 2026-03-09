@@ -46,7 +46,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | IS_A abbreviation filtering | Critic prompt rejects abbreviation expansions masquerading as IS_A type hierarchies | `prompts/graph_critic/user.txt` |
 | Horizon calibration | Structuring prompt calibration reduces over-concentration on "emerging_pattern" | `prompts/structuring/system.txt` |
 | Batch reprocess E2E test | 35-URL full pipeline test with HTML review card generation | `tests/e2e/test_batch_reprocess.py` |
-| Image generation | Gemini 2.5 Flash Image hero images with sentiment-aware prompting, MIME-based file extensions, crash recovery | `image_generation/service.py` |
+| Image generation | Gemini 2.5 Flash Image hero images with sentiment-aware prompting, MIME-based file extensions, crash recovery, three-layer file save resilience (API failure, write failure, post-write verification), diagnostic logging | `image_generation/service.py` |
 | Full-text search | Lucene-backed full-text index on 6 denormalized Signal fields (title, description, implications, topics, entity names, relationships) | `signal_repo.py`, `schema.py` |
 | Graph traversal | MENTIONS edges between Signal→Entity nodes; related signals via shared entities, signals by entity | `signal_repo.py` |
 | Search & traversal API | `GET /signals/search`, `GET /signals/by-entity/{entity_id}`, `GET /signals/{id}/related` | `routes/signals.py` |
