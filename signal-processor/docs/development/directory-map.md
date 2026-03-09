@@ -10,7 +10,7 @@ signal-processor/
 ├── tests/                  # All tests (unit, integration, e2e)
 ├── prompts/                # LLM prompt templates (loaded at runtime)
 ├── data/                   # Runtime data (hero images)
-├── scripts/                # Utility scripts (community detection, backfill)
+├── scripts/                # Utility scripts (community detection, backfill, DB wipe)
 ├── docs/                   # Documentation (you are here)
 ├── e2e-output/             # E2E test output artifacts
 ├── pyproject.toml          # Project config, dependencies, pytest settings
@@ -85,6 +85,7 @@ src/pipeline/
 ```
 src/llm/
 ├── client.py               # LiteLLMClient — multi-provider wrapper (Anthropic, OpenAI, Google)
+├── exceptions.py           # LLM exception hierarchy (LLMAuthError, LLMRateLimitError, etc.)
 ├── entity_extractor.py     # LLMEntityExtractor — entity extraction via LLM
 ├── relationship_extractor.py # LLMRelationshipExtractor — relationship extraction via LLM
 └── json_utils.py           # Safe JSON parsing from LLM outputs
@@ -191,6 +192,7 @@ tests/
 │   └── test_community_detection_gds.py
 └── e2e/                    # Full infrastructure (Neo4j + LLM keys + Docker worker)
     ├── conftest.py         # E2E infrastructure setup
+    ├── helpers.py          # Shared E2E helpers (ensure_signal_for_url, backfill_signal_search_fields)
     ├── test_url_pipeline.py        # Single URL + 35-URL diverse suite
     ├── test_search_e2e.py          # Search functionality
     └── test_batch_reprocess.py     # Batch reprocessing

@@ -17,8 +17,9 @@ class FakeDispatcher:
     def __init__(self) -> None:
         self.dispatched: list = []
 
-    async def dispatch(self, signal: object) -> None:
+    async def dispatch(self, signal: object) -> bool:
         self.dispatched.append(signal)
+        return False
 
 
 def _make_worker(
@@ -166,6 +167,32 @@ class TestSweepOnce:
         count = await worker.sweep_once()
 
         assert count == 0
+
+    async def test_skips_non_retryable_entries(self) -> None:
+        signal_repo = InMemorySignalRepository()
+        dead_letter_repo = InMemoryDeadLetterRepository()
+
+        signal = make_signal({
+            "url": "https://example.com/auth-fail",
+            "processing_status": ProcessingStatus.FAILED,
+        })
+        await signal_repo.create(signal)
+
+        entry = make_dead_letter_entry({
+            "url": "https://example.com/auth-fail",
+            "stage": "structuring",
+            "error_type": ErrorType.NON_RETRYABLE,
+        })
+        await dead_letter_repo.create(entry)
+
+        worker = _make_worker(signal_repo, dead_letter_repo)
+        count = await worker.sweep_once()
+
+        assert count == 0
+
+        updated = await signal_repo.get_by_url("https://example.com/auth-fail")
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.FAILED
 
     async def test_handles_multiple_entries(self) -> None:
         signal_repo = InMemorySignalRepository()

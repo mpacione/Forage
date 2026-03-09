@@ -26,9 +26,7 @@ from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
 from tests.e2e.helpers import (
     backfill_signal_search_fields,
-    content_fingerprint,
     ensure_signal_for_url,
-    extract_domain,
 )
 
 DEFAULT_TEST_URL = "https://theconversation.com/personalized-cancer-treatments-based-on-testing-drugs-quickly-leads-to-faster-treatment-better-outcomes-221469"
@@ -149,10 +147,6 @@ SMOKE_TEST_URLS = [
         "https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/",
     ),
 ]
-
-
-_content_fingerprint = content_fingerprint
-_extract_domain = extract_domain
 
 
 def _esc(text: str | None) -> str:

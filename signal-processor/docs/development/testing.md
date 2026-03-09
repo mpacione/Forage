@@ -29,8 +29,11 @@ uv run pytest tests/e2e/test_url_pipeline.py::test_diverse_url_types -m e2e
 # Run e2e tests and delete created data afterward
 uv run pytest tests/e2e/ -m e2e --e2e-cleanup
 
-# Run batch reprocess with a full DB wipe before starting
-uv run pytest tests/e2e/ -m reprocess --e2e-wipe-db
+# Run batch reprocess (creates/resumes signals, no DB wipe)
+uv run pytest tests/e2e/ -m reprocess
+
+# Standalone DB wipe (interactive confirmation required)
+uv run python -m scripts.wipe_database
 
 # Lint
 uv run ruff check src/ tests/
@@ -102,9 +105,10 @@ tests/e2e/
 | Flag | Default | Effect |
 |------|---------|--------|
 | `--e2e-cleanup` | off | Delete created signals and entities after each test |
-| `--e2e-wipe-db` | off | Wipe all Neo4j data before batch reprocess tests |
 
 By default, e2e tests **preserve all data** in Neo4j so you can inspect results, run searches, and review the graph after tests complete.
+
+To wipe the entire database, use the standalone script: `uv run python -m scripts.wipe_database` (requires interactive confirmation).
 
 ### HTML Review Cards
 

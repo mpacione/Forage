@@ -422,9 +422,12 @@ class InMemoryDeadLetterRepository:
 
 class FakeLLMClient:
     def __init__(
-        self, responses: dict[str, LLMResponse] | None = None
+        self,
+        responses: dict[str, LLMResponse] | None = None,
+        error: Exception | None = None,
     ) -> None:
         self._responses = responses or {}
+        self._error = error
         if not hasattr(self, "_default_response"):
             self._default_response: LLMResponse | None = None
         self.calls: list[dict] = []
@@ -436,6 +439,8 @@ class FakeLLMClient:
         response_format: type | None = None,
     ) -> LLMResponse:
         self.calls.append({"model": model, "messages": messages})
+        if self._error is not None:
+            raise self._error
         key = messages[-1].get("content", "")[:100]
         if key in self._responses:
             return self._responses[key]

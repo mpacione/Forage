@@ -127,7 +127,11 @@ async def _process_url(
             break
 
         print(f"  Stage: {current.processing_status.value} ...", end=" ", flush=True)
-        await dispatcher.dispatch(current)
+        should_halt = await dispatcher.dispatch(current)
+
+        if should_halt:
+            print("AUTH ERROR — halting reprocess")
+            return None
 
         refreshed = await signal_repo.get_by_id(signal_id)
         if refreshed is None:

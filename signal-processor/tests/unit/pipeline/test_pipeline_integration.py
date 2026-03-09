@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from src.llm.exceptions import LLMAuthError, LLMBadRequestError
 from src.models.dead_letter import ErrorType
 from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, SignalCard
@@ -629,6 +630,211 @@ class TestPipelineErrorRecovery:
         succeeded = await signal_repo.get_by_id(id_b)
         assert succeeded is not None
         assert succeeded.processing_status == ProcessingStatus.STRUCTURED
+
+
+class TestAuthErrorClassification:
+    async def test_auth_error_creates_non_retryable_dead_letter(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        auth_error = LLMAuthError(
+            "Invalid API key", provider="anthropic", model="claude-haiku"
+        )
+        failing_llm = FakeLLMClient(error=auth_error)
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=failing_llm,
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        claimed = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        await dispatcher.dispatch(claimed)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].error_type == ErrorType.NON_RETRYABLE
+
+    async def test_auth_error_dispatch_returns_true(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        auth_error = LLMAuthError(
+            "Invalid API key", provider="anthropic", model="claude-haiku"
+        )
+        failing_llm = FakeLLMClient(error=auth_error)
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=failing_llm,
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        claimed = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        should_halt = await dispatcher.dispatch(claimed)
+
+        assert should_halt is True
+
+    async def test_auth_error_marks_signal_as_failed(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        auth_error = LLMAuthError(
+            "Invalid API key", provider="anthropic", model="claude-haiku"
+        )
+        failing_llm = FakeLLMClient(error=auth_error)
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=failing_llm,
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        signal_id = await signal_repo.create(signal)
+
+        claimed = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        await dispatcher.dispatch(claimed)
+
+        failed = await signal_repo.get_by_id(signal_id)
+        assert failed is not None
+        assert failed.processing_status == ProcessingStatus.FAILED
+
+    async def test_bad_request_error_creates_non_retryable_dead_letter(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        bad_request_error = LLMBadRequestError(
+            "Invalid prompt", provider="anthropic", model="claude-haiku"
+        )
+        failing_llm = FakeLLMClient(error=bad_request_error)
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=failing_llm,
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        claimed = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        await dispatcher.dispatch(claimed)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].error_type == ErrorType.NON_RETRYABLE
+
+    async def test_bad_request_error_dispatch_returns_false(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        bad_request_error = LLMBadRequestError(
+            "Invalid prompt", provider="anthropic", model="claude-haiku"
+        )
+        failing_llm = FakeLLMClient(error=bad_request_error)
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=failing_llm,
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        claimed = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        should_halt = await dispatcher.dispatch(claimed)
+
+        assert should_halt is False
+
+    async def test_retryable_error_dispatch_returns_false(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        failing_llm = FakeLLMClient()
+        failing_llm._default_response = LLMResponse(
+            content="not valid json at all",
+            model="test-model",
+        )
+
+        structuring_service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=failing_llm,
+        )
+
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.EXTRACTED: structuring_service.process,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        claimed = await signal_repo.claim_next_actionable("test-worker")
+        assert claimed is not None
+        should_halt = await dispatcher.dispatch(claimed)
+
+        assert should_halt is False
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].error_type == ErrorType.RETRYABLE
 
 
 class TestCrossSignalEntityDeduplication:

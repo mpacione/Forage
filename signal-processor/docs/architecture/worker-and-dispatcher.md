@@ -76,8 +76,14 @@ sequenceDiagram
             D->>Stage: Execute stage
             Stage->>Neo: Write results, advance status
             Stage-->>D: Success
-            D-->>W: Done
+            D-->>W: False (no halt needed)
             Note over W: Sleep 0s (yield to event loop)
+        else Auth error during stage
+            Stage-->>D: LLMAuthError
+            D->>D: _classify_error → NON_RETRYABLE
+            D->>Neo: CAS → FAILED, create DLQ entry
+            D-->>W: True (halt recommended)
+            Note over W: request_shutdown()
         else No signal found
             Neo-->>W: None
             Note over W: Sleep 2s (backoff)
@@ -149,6 +155,8 @@ The dispatcher receives signals that are **already in IN_PROGRESS status** (clai
 
 ### Dispatch Sequence
 
+`dispatch()` returns a `bool`: `True` if the worker should halt (auth error), `False` otherwise.
+
 ```mermaid
 sequenceDiagram
     participant D as Dispatcher
@@ -164,17 +172,27 @@ sequenceDiagram
     alt Success
         Stage-->>D: Return
         D->>D: Log stage_completed with duration_ms
-    else Exception
+        D-->>D: return False
+    else LLMAuthError
+        Stage-->>D: LLMAuthError raised
+        D->>D: _classify_error → NON_RETRYABLE
+        D->>Repo: compare_and_swap(signal_id, current, FAILED)
+        D->>Repo: set_failure_info(signal_id, stage, message)
+        D->>DLQ: create(dead_letter_entry, error_type=NON_RETRYABLE)
+        D-->>D: return True (halt recommended)
+    else Other exception
         Stage-->>D: Exception raised
+        D->>D: _classify_error → RETRYABLE
         D->>Repo: compare_and_swap(signal_id, current, FAILED)
         alt CAS succeeded
             Repo-->>D: True
             D->>Repo: set_failure_info(signal_id, stage, message)
-            D->>DLQ: create(dead_letter_entry)
+            D->>DLQ: create(dead_letter_entry, error_type=RETRYABLE)
         else CAS failed (someone else moved it)
             Repo-->>D: False
             D->>D: Skip dead letter creation
         end
+        D-->>D: return False
     end
 ```
 
@@ -204,6 +222,12 @@ Failed signals get a dead letter entry with:
 - Error type (`RETRYABLE` or `NON_RETRYABLE`)
 - Retry count (starts at 0, max 4)
 - Next retry time (exponential backoff)
+
+Error classification is handled by `_classify_error()` in `src/worker/dispatcher.py`:
+- `LLMAuthError` and `LLMBadRequestError` → `NON_RETRYABLE` (won't succeed on retry)
+- All other exceptions → `RETRYABLE` (transient failures worth retrying)
+
+When `dispatch()` encounters an `LLMAuthError`, it returns `True` to signal the worker to halt. This prevents burning through remaining signals with exhausted API credits. `LLMBadRequestError` is also non-retryable but doesn't halt the worker (only the single signal is affected).
 
 ### DLQ Sweep (every 5 minutes)
 

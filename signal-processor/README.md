@@ -227,10 +227,13 @@ uv run pytest tests/e2e/ -v -s -m e2e
 # E2E with a specific URL
 E2E_TEST_URL="https://example.com/article" uv run pytest tests/e2e/ -v -s -m e2e
 
-# Batch reprocess — wipes Neo4j, processes 35 URLs through full pipeline,
+# Batch reprocess — processes 35 URLs through full pipeline,
 # renders HTML review cards to e2e-output/review/
-# WARNING: destructive — wipes all signals, entities, relationships from Neo4j
+# Reuses existing completed signals; creates new ones as needed
 uv run pytest tests/e2e/test_batch_reprocess.py -m reprocess -s -v
+
+# Standalone database wipe (interactive confirmation required)
+uv run python -m scripts.wipe_database
 
 # Lint + type check
 uv run ruff check src/ tests/

@@ -403,7 +403,7 @@ pipeline. The `processing_status` field on `:Signal` nodes IS the queue.
 ### 4.1 Worker Polling Loop
 
 ```python
-# Pseudocode — worker/main.py
+# Pseudocode — worker/polling.py
 
 POLL_INTERVAL_SECONDS = 2.0
 
@@ -411,12 +411,19 @@ async def run_worker(settings: Settings):
     neo4j_driver = create_neo4j_driver(settings)
     dispatcher = PipelineDispatcher(settings, neo4j_driver)
 
-    while True:
-        signal = await fetch_next_actionable_signal(neo4j_driver)
+    while not shutdown_requested:
+        signal = await signal_repo.claim_next_actionable(worker_id)
         if signal is not None:
-            await dispatcher.process(signal)
+            should_halt = await dispatcher.dispatch(signal)
+            if should_halt:
+                logger.critical("auth_error_detected_halting")
+                request_shutdown()
         else:
             await asyncio.sleep(POLL_INTERVAL_SECONDS)
+
+        # Periodically sweep DLQ for retryable entries
+        if time_since_last_sweep > DLQ_SWEEP_INTERVAL:
+            await sweep_once()
 ```
 
 ### 4.2 Queue Query
@@ -424,14 +431,16 @@ async def run_worker(settings: Settings):
 ```cypher
 // Fetch the oldest signal that needs processing.
 // Actionable states: completed stages waiting for the next stage.
-// Ordering by structured_at ensures FIFO within each status.
+// Ordering by extracted_at ensures FIFO within each status.
 
 MATCH (s:Signal)
 WHERE s.processing_status IN [
+  "pending",              // Needs content fetching
   "extracted",            // Needs structuring
   "structured",           // Needs entity extraction
   "entities_resolved",    // Needs graph linking
-  "graph_linked"          // Needs implications enrichment
+  "graph_linked",         // Needs implications enrichment
+  "implications_enriched" // Needs image generation
 ]
 RETURN s
 ORDER BY s.extracted_at ASC
@@ -443,40 +452,50 @@ LIMIT 1
 ```python
 # Pseudocode — worker/dispatcher.py
 
+def _classify_error(exc: Exception) -> ErrorType:
+    if isinstance(exc, (LLMAuthError, LLMBadRequestError)):
+        return ErrorType.NON_RETRYABLE
+    return ErrorType.RETRYABLE
+
 STATUS_TO_STAGE = {
+    "pending": ("content_fetching", content_fetching_service.process),
     "extracted": ("structuring", structuring_service.process),
     "structured": ("entity_extracting", entity_service.process),
     "entities_resolved": ("graph_linking", graph_service.process),
     "graph_linked": ("implications_enriching", implications_service.process),
+    "implications_enriched": ("image_generating", image_generation_service.process),
 }
 
-async def process(self, signal: Signal):
+async def dispatch(self, signal: Signal) -> bool:
+    """Returns True if auth error detected (halt recommended)."""
     status = signal.processing_status
-    if status not in STATUS_TO_STAGE:
-        return
+    original_status = IN_PROGRESS_TO_ACTIONABLE.get(status)
+    if original_status is None or original_status not in self._stage_functions:
+        return False
 
-    in_progress_status, stage_fn = STATUS_TO_STAGE[status]
-
-    # Transition to -ing state (claim the work)
-    await self.signal_repo.update_status(signal.id, in_progress_status)
+    stage_fn = self._stage_functions[original_status]
 
     try:
-        result = await stage_fn(signal)
-        # stage_fn is responsible for updating status to the completed state
-    except Exception as e:
-        await self.dead_letter_repo.create(
-            url=signal.url,
-            stage=in_progress_status,
-            error_type=classify_error(e),
-            error_message=str(e),
-            payload_snapshot=signal.to_dict(),
+        await stage_fn(signal)
+    except Exception as exc:
+        error_type = _classify_error(exc)
+        await self.signal_repo.compare_and_swap_status(
+            signal.id, status, "failed"
         )
-        await self.signal_repo.update_status(signal.id, "failed")
         await self.signal_repo.set_failure_info(
             signal.id,
-            failure_stage=in_progress_status,
-            failure_message=str(e),
+            failure_stage=status,
+            failure_message=str(exc),
         )
+        await self.dead_letter_repo.create(DeadLetterEntry(
+            url=signal.url,
+            stage=status,
+            error_type=error_type,
+            error_message=str(exc),
+        ))
+        return isinstance(exc, LLMAuthError)
+
+    return False
 ```
 
 ### 4.4 Preventing Double-Processing
@@ -571,16 +590,26 @@ class InMemorySignalRepository:
 
 
 class FakeLLMClient:
-    def __init__(self, responses: dict[str, LLMResponse] | None = None):
+    def __init__(
+        self,
+        responses: dict[str, LLMResponse] | None = None,
+        error: Exception | None = None,
+    ):
         self._responses = responses or {}
+        self._error = error
+        self._default_response: LLMResponse | None = None
         self.calls: list[dict] = []  # Record calls for assertion
 
     async def complete(self, model: str, messages: list[dict], response_format: type) -> LLMResponse:
         self.calls.append({"model": model, "messages": messages})
+        if self._error is not None:
+            raise self._error
         key = messages[-1]["content"][:100]  # Use first 100 chars as lookup key
         if key in self._responses:
             return self._responses[key]
-        return self._default_response(response_format)
+        if self._default_response is not None:
+            return self._default_response
+        return LLMResponse(content="{}", model=model)
 ```
 
 ### 5.3 Testcontainers (Integration Tests)

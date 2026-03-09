@@ -39,10 +39,6 @@ SEARCH_TEST_URLS = [
 ]
 
 
-_content_fingerprint = content_fingerprint
-_extract_domain = extract_domain
-
-
 async def _process_url_for_search(
     url: str,
     label: str,
@@ -62,8 +58,8 @@ async def _process_url_for_search(
         is_complete = existing.processing_status == ProcessingStatus.COMPLETED
         return existing.id, is_complete
 
-    domain = _extract_domain(url)
-    fingerprint = _content_fingerprint(url)
+    domain = extract_domain(url)
+    fingerprint = content_fingerprint(url)
 
     signal = Signal(
         url=url,

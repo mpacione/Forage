@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from pathlib import Path
-from urllib.parse import urlparse
 
 import pytest
 
@@ -28,6 +26,7 @@ from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
+from tests.e2e.helpers import ensure_signal_for_url, extract_domain
 from tests.e2e.test_url_pipeline import _generate_card_html
 
 REVIEW_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output" / "review"
@@ -71,44 +70,20 @@ REPROCESS_URLS = [
 ]
 
 
-def _content_fingerprint(url: str) -> str:
-    return hashlib.sha256(url.encode()).hexdigest()[:16]
-
-
-def _extract_domain(url: str) -> str:
-    parsed = urlparse(url)
-    netloc = parsed.netloc.lower()
-    if netloc.startswith("www."):
-        netloc = netloc[4:]
-    return netloc
-
-
 async def _create_all_signals(
     urls: list[str],
     signal_repo: Neo4jSignalRepository,
 ) -> list[tuple[str, str]]:
     entries: list[tuple[str, str]] = []
     for i, url in enumerate(urls, 1):
-        domain = _extract_domain(url)
-        fingerprint = _content_fingerprint(url)
-        signal = Signal(
-            url=url,
-            domain=domain,
-            raw_markdown="",
-            raw_word_count=0,
-            raw_token_count=0,
-            content_fingerprint=fingerprint,
-            processing_status=ProcessingStatus.PENDING,
-        )
-        try:
-            signal_id = await signal_repo.create(signal)
-        except Exception as exc:
-            if "ConstraintError" in type(exc).__name__ or "Constraint" in str(exc):
-                print(f"  [{i}/{len(urls)}] Skipping duplicate: {url}")
-                continue
-            raise
+        signal, already_complete = await ensure_signal_for_url(url, signal_repo)
+        signal_id = signal.id or ""
+        domain = extract_domain(url)
+        if already_complete:
+            print(f"  [{i}/{len(urls)}] Reusing completed signal {signal_id[:8]} for {domain}")
+        else:
+            print(f"  [{i}/{len(urls)}] Created/resumed signal {signal_id[:8]} for {domain}")
         entries.append((signal_id, url))
-        print(f"  [{i}/{len(urls)}] Created signal {signal_id[:8]} for {domain}")
     return entries
 
 
@@ -126,14 +101,16 @@ async def _process_signals_parallel(
     idle_count = 0
     batch_num = 0
 
-    async def _dispatch_one(signal: Signal) -> None:
+    async def _dispatch_one(signal: Signal) -> bool:
         async with semaphore:
             try:
-                await dispatcher.dispatch(signal)
+                should_halt = await dispatcher.dispatch(signal)
             except Exception:
                 print(
                     f"  dispatch error for {signal.id}: {signal.processing_status.value}"
                 )
+                return False
+            return should_halt
 
     for _round in range(max_rounds):
         signals = await signal_repo.claim_next_actionable_batch(
@@ -239,7 +216,7 @@ async def _render_review_cards(
             entity_id_to_name,
             hero_image_prefix="../..",
         )
-        safe_domain = _extract_domain(final.url).replace(".", "-")
+        safe_domain = extract_domain(final.url).replace(".", "-")
         html_path = REVIEW_OUTPUT_DIR / f"card-{safe_domain}-{signal_id[:8]}.html"
         html_path.write_text(html)
         print(f"  {html_path.name}")
