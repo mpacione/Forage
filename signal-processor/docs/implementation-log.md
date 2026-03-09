@@ -1568,6 +1568,48 @@ Tested with real URLs:
 
 ---
 
+## Docker Hero Image Volume Mount & Base64 Embedding (2026-03-09)
+
+### Problem: Hero Images Missing from Disk
+
+After the OG image fallback fix, e2e HTML cards still showed no hero images. Investigation revealed two independent issues:
+
+1. **Docker worker races with e2e tests**: The Docker worker container (`forage-worker-1`) was running alongside local e2e tests, claiming and processing signals. When the worker generated images via Gemini, files were saved inside the container's filesystem at `/app/signal-processor/data/hero-images/`, not on the host. Found 287 image files trapped inside the container.
+
+2. **HTML cards can't resolve local file paths**: Even after making images accessible on the host, HTML cards opened via `file://` protocol couldn't load images. Relative paths (`../data/hero-images/UUID.png`) only work via HTTP server. Absolute `file://` URIs also fail in most browsers due to security restrictions.
+
+### Fix 1: Docker Bind Mount
+
+Added bind mount to `docker-compose.yml`:
+
+```yaml
+worker:
+  volumes:
+    - ./signal-processor/data/hero-images:/app/signal-processor/data/hero-images
+```
+
+Copied 287 existing images from container to host. Restarted worker — images now shared between container and host.
+
+### Fix 2: Base64 Data URI Embedding
+
+Added `_embed_local_image()` helper to `test_url_pipeline.py` that reads image files from disk and encodes them as `data:image/{mime};base64,...` URIs. Updated `_generate_card_html()` to accept a `project_root` parameter and embed images inline.
+
+Cards are now self-contained and portable — they work when opened directly from disk, copied to another machine, or served via HTTP.
+
+**Trade-off**: Each card is ~1.5MB (vs ~50KB without images). Acceptable for a 35-card e2e review set. Added as an outstanding issue for a more scalable solution.
+
+### Files modified
+
+| File | Change |
+|------|--------|
+| `docker-compose.yml` | Added bind mount `./signal-processor/data/hero-images:/app/signal-processor/data/hero-images` to worker service |
+| `tests/e2e/test_url_pipeline.py` | Added `_embed_local_image()` helper, updated `_generate_card_html()` with `project_root` parameter for base64 embedding |
+| `tests/e2e/test_batch_reprocess.py` | Added `PROJECT_ROOT`, updated `_generate_card_html` call to use `project_root=` |
+| `docs/status.md` | Added Docker volume mount and base64 embedding capabilities, added hero image serving outstanding issue |
+| `docs/decisions.md` | Added Docker bind mount and base64 embedding decisions |
+
+---
+
 ## Roadmap
 
 Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.
