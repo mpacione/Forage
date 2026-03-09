@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import html as html_mod
+import mimetypes
 import os
 from pathlib import Path
 
@@ -32,6 +34,7 @@ from tests.e2e.helpers import (
 DEFAULT_TEST_URL = "https://theconversation.com/personalized-cancer-treatments-based-on-testing-drugs-quickly-leads-to-faster-treatment-better-outcomes-221469"
 
 E2E_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 SMOKE_TEST_URLS = [
@@ -155,12 +158,21 @@ def _esc(text: str | None) -> str:
     return html_mod.escape(str(text))
 
 
+def _embed_local_image(image_path: Path) -> str | None:
+    if not image_path.exists():
+        return None
+    mime_type = mimetypes.guess_type(str(image_path))[0] or "image/png"
+    image_data = base64.b64encode(image_path.read_bytes()).decode("ascii")
+    return f"data:{mime_type};base64,{image_data}"
+
+
 def _generate_card_html(
     signal: Signal,
     entities: list,
     relationships: list,
     entity_id_to_name: dict[str, str] | None = None,
     hero_image_prefix: str = "..",
+    project_root: Path | None = None,
 ) -> str:
     card = signal.card
     if card is None:
@@ -187,12 +199,13 @@ def _generate_card_html(
 
     hero_image_html = ""
     if card.hero_image:
-        hero_src = (
-            f"{hero_image_prefix}/{card.hero_image}"
-            if not card.hero_image.startswith(("/", "http"))
-            else card.hero_image
-        )
-        hero_image_html = f"""
+        hero_src: str | None = None
+        if card.hero_image.startswith("http"):
+            hero_src = card.hero_image
+        elif project_root is not None:
+            hero_src = _embed_local_image(project_root / card.hero_image)
+        if hero_src is not None:
+            hero_image_html = f"""
   <div class="hero-image">
     <img src="{_esc(hero_src)}" alt="{_esc(card.title)}" />
   </div>"""
@@ -671,7 +684,8 @@ async def _run_full_pipeline(
         safe_label = label.replace(" ", "-") if label else "default"
         html_path = E2E_OUTPUT_DIR / f"signal-card-{safe_label}-{signal_id[:8]}.html"
         html_content = _generate_card_html(
-            final_signal, entities, all_relationships, entity_id_to_name
+            final_signal, entities, all_relationships, entity_id_to_name,
+            project_root=PROJECT_ROOT,
         )
         html_path.write_text(html_content)
         print(f"--- HTML card written to {html_path} ---")

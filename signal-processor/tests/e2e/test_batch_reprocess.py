@@ -30,6 +30,7 @@ from tests.e2e.helpers import ensure_signal_for_url, extract_domain
 from tests.e2e.test_url_pipeline import _generate_card_html
 
 REVIEW_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output" / "review"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 REPROCESS_URLS = [
     "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
@@ -214,7 +215,7 @@ async def _render_review_cards(
             entities,
             relationships,
             entity_id_to_name,
-            hero_image_prefix="../..",
+            project_root=PROJECT_ROOT,
         )
         safe_domain = extract_domain(final.url).replace(".", "-")
         html_path = REVIEW_OUTPUT_DIR / f"card-{safe_domain}-{signal_id[:8]}.html"

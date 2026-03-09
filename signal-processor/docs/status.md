@@ -1,6 +1,6 @@
 # System Status
 
-Last updated: 2026-03-08
+Last updated: 2026-03-09
 
 ## Pipeline stages
 
@@ -58,6 +58,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | CASE ELSE race condition fix | All claim query CASE statements include ELSE clause to prevent NULL processing_status from concurrent writes | `signal_repo.py` |
 | Resilient E2E test harness | Duplicate URL recovery, quality gate skips, extended timeout (60 attempts), final-check COMPLETED detection | `test_url_pipeline.py` |
 | Parallel E2E batch reprocess | Batch reprocess test mirrors production `poll_batch` pattern — batch claiming + `asyncio.gather` + semaphore (max_concurrent=10) | `test_batch_reprocess.py` |
+| Docker hero-image volume mount | Bind mount `data/hero-images` between Docker worker and host so generated images are accessible locally | `docker-compose.yml` |
+| Self-contained HTML signal cards | Hero images embedded as base64 data URIs — cards are portable and work when opened directly from disk | `test_url_pipeline.py` |
 
 ## Roadmap
 
@@ -89,6 +91,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage
 - [ ] Batch API mode — Anthropic/Gemini batch APIs for 50% cost savings on 14K+ Slack URL backlog
 - [ ] Per-stage concurrency — separate semaphores per pipeline stage (fetch: 20, LLM: 5, image: 3)
+- [ ] Hero image serving — base64 embedding makes HTML cards ~1.5MB each; need a lightweight serving solution (e.g., local dev server, API-served images, or optimized thumbnails) for scalable card browsing
 
 ## Empirical results (35-URL e2e batch reprocess)
 
