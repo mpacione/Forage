@@ -1740,6 +1740,57 @@ Added collapsible `<details>` section showing `hero_image_prompt` on E2E HTML si
 
 ---
 
+## Pre-flight URL Check + Dead URL Early Rejection
+
+After running the 35-URL e2e suite with 10 parallel workers, 10 URLs were skipped. Investigation (HTTP checks on each URL) revealed 7 were genuinely dead (404), 2 were bot-blocked, and 1 was a live YouTube URL. The extraction cascade was "too successful" at fetching error page content — 404 pages with enough boilerplate text to pass the 50-word minimum would enter the full pipeline and waste LLM API calls before being caught by the structuring stage's signal strength gate.
+
+### Pre-flight HTTP HEAD check
+
+Added a lightweight HTTP HEAD request before the extraction cascade in `ContentFetchingService`. This catches dead URLs (404/410) immediately without invoking any extractors or LLM calls.
+
+**Behaviour:**
+- 404/410 → raises `DeadURLError`, extraction cascade never invoked
+- Network errors (timeout, connection refused) → silently skipped, extraction proceeds normally
+- 403 (anti-bot) → ignored, extraction proceeds (many sites block HEAD but serve content to extractors)
+- YouTube URLs → bypassed entirely (handled by dedicated transcript extraction)
+- No `httpx.AsyncClient` provided → check skipped (backward compatible)
+
+The dispatcher catches `DeadURLError` through its existing generic exception handler, marking the signal FAILED with a descriptive failure message and creating a dead letter entry.
+
+### YouTube extraction research (not yet implemented)
+
+Researched the current YouTube extraction path (`youtube-transcript-api` in web-extractor) and identified fragility issues: no PO token support, IP blocking after repeated requests, no fallback when transcript API fails.
+
+**Recommended 4-tier fallback chain** (to be implemented in web-extractor):
+1. `youtube-transcript-api` — fast, lightweight, current approach
+2. `yt-dlp` subtitles — robust, handles PO tokens, extracts auto-generated captions
+3. `yt-dlp` metadata-only — title, description, channel info without video download
+4. YouTube oEmbed API — guaranteed metadata (title + author), no API key needed
+
+Requires adding `yt-dlp` package to web-extractor. Implementation tracked in roadmap.
+
+### Files changed
+
+| File | Change |
+|------|--------|
+| `pyproject.toml` | Added `pytest-xdist>=3.8.0` (parallel test workers) |
+| `src/pipeline/content_fetching/service.py` | Added `DeadURLError`, `_is_youtube_url()`, `_preflight_check()`, optional `http_client` parameter |
+| `src/worker/main.py` | Wire `httpx.AsyncClient()` into `ContentFetchingService` |
+| `tests/unit/pipeline/test_content_fetching.py` | 8 new tests: 404/410 rejection, 200 proceeds, timeout/connection error tolerance, YouTube bypass, no-client bypass, 403 anti-bot tolerance |
+| `tests/e2e/test_search_e2e.py` | Replaced dead test URLs (a16z, Physical Intelligence); wired `httpx.AsyncClient` |
+| `tests/e2e/test_url_pipeline.py` | Wired `httpx.AsyncClient` into `ContentFetchingService` |
+| `tests/e2e/test_batch_reprocess.py` | Wired `httpx.AsyncClient` into `ContentFetchingService` |
+| `docs/architecture/pipeline-stages.md` | Added pre-flight URL check section to Stage 1, updated failure modes |
+| `docs/status.md` | Updated content fetching description, added YouTube extraction fallback to roadmap |
+
+### Test results
+
+- 1093 unit tests pass
+- 36 integration tests pass
+- Lint clean on all modified files
+
+---
+
 ## Roadmap
 
 Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.

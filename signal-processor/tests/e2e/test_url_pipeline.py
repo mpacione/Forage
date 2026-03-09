@@ -6,6 +6,7 @@ import mimetypes
 import os
 from pathlib import Path
 
+import httpx
 import pytest
 
 from src.config.settings import Settings
@@ -570,9 +571,11 @@ async def _run_full_pipeline(
             )
 
             content_fetcher = WebExtractorContentFetcher()
+            http_client = httpx.AsyncClient()
             content_fetching_service = ContentFetchingService(
                 signal_repo=signal_repo,
                 content_fetcher=content_fetcher,
+                http_client=http_client,
             )
             structuring_service = StructuringService(
                 signal_repo=signal_repo, llm_client=llm_client
@@ -771,9 +774,11 @@ async def test_web_extractor_content_fetching(
             pytest.skip("Signal already processed; content fetching test requires a fresh signal")
 
         content_fetcher = WebExtractorContentFetcher()
+        http_client = httpx.AsyncClient()
         content_fetching_service = ContentFetchingService(
             signal_repo=signal_repo,
             content_fetcher=content_fetcher,
+            http_client=http_client,
         )
 
         await content_fetching_service.process(signal)

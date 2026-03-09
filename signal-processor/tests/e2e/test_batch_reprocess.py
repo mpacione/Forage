@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+import httpx
 import pytest
 
 from src.config.settings import Settings
@@ -265,9 +266,11 @@ async def test_batch_reprocess(e2e_settings: Settings) -> None:
         content_fetcher = WebExtractorContentFetcher(
             brightdata_api_key=e2e_settings.brightdata_api_key,
         )
+        http_client = httpx.AsyncClient()
         content_fetching_service = ContentFetchingService(
             signal_repo=signal_repo,
             content_fetcher=content_fetcher,
+            http_client=http_client,
         )
         structuring_service = StructuringService(
             signal_repo=signal_repo,

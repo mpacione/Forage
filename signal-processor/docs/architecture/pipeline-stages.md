@@ -44,6 +44,17 @@ graph TD
     B -->|"Good quality"| Done
 ```
 
+### Pre-flight URL Check
+
+Before invoking the extraction cascade, the service performs a lightweight HTTP HEAD request to detect dead URLs early:
+
+- **404/410 rejection**: If the HEAD request returns 404 (Not Found) or 410 (Gone), raises `DeadURLError` immediately — the extraction cascade is never invoked, saving API calls
+- **Network error tolerance**: If the HEAD request times out or the connection fails, the pre-flight check is skipped and extraction proceeds normally (the URL may still be reachable via alternative methods)
+- **YouTube bypass**: YouTube URLs skip the pre-flight check entirely since they are handled by a dedicated transcript extraction path
+- **Anti-bot tolerance**: 403 (Forbidden) responses are not treated as dead — many sites block HEAD requests via anti-bot measures but serve content to the extraction tools
+
+The pre-flight check requires an `httpx.AsyncClient` to be provided at construction time. When no client is provided (e.g., in unit tests), the check is skipped.
+
 ### Quality Gates
 
 Before accepting extracted content, several checks run:
@@ -75,6 +86,7 @@ When an OG image URL is found, it is stored as `hero_image_url` on the Signal no
 
 ### Failure Modes
 
+- Pre-flight HEAD returns 404/410 → `DeadURLError` → signal fails (extraction cascade never invoked)
 - All 5 extractors fail → signal fails
 - Content is a legal page → signal fails
 - Content word count below floor → signal fails

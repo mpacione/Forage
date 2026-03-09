@@ -31,6 +31,7 @@ dev = [
     "testcontainers[neo4j]>=4.9.0",
     "mypy>=1.14.0",
     "ruff>=0.8.0",
+    "pytest-xdist>=3.8.0",
 ]
 
 [build-system]

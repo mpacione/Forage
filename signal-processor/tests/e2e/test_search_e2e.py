@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import httpx
 import pytest
 
 from src.config.settings import Settings
@@ -29,12 +30,12 @@ from tests.e2e.helpers import (
 
 SEARCH_TEST_URLS = [
     (
-        "ai_deepmind",
-        "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad",
+        "ai_agents",
+        "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
     ),
     (
-        "ai_openai",
-        "https://techcrunch.com/2025/01/15/openai-launches-operator-an-ai-agent-that-can-do-tasks-for-you/",
+        "ai_robotics",
+        "https://www.physicalintelligence.company/blog/pi0",
     ),
 ]
 
@@ -160,9 +161,11 @@ async def test_search_and_traversal_after_pipeline(
         )
 
         content_fetcher = WebExtractorContentFetcher()
+        http_client = httpx.AsyncClient()
         content_fetching_service = ContentFetchingService(
             signal_repo=signal_repo,
             content_fetcher=content_fetcher,
+            http_client=http_client,
         )
         structuring_service = StructuringService(
             signal_repo=signal_repo,

@@ -5,6 +5,7 @@ import signal
 from pathlib import Path
 from typing import Any
 
+import httpx
 import structlog
 
 from src.config.settings import Settings, WorkerSettings
@@ -106,9 +107,11 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
     content_fetcher = WebExtractorContentFetcher(
         brightdata_api_key=settings.brightdata_api_key,
     )
+    http_client = httpx.AsyncClient()
     content_fetching_service = ContentFetchingService(
         signal_repo=signal_repo,
         content_fetcher=content_fetcher,
+        http_client=http_client,
     )
     structuring_service = StructuringService(
         signal_repo=signal_repo,

@@ -8,7 +8,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 
 | Stage | Service | What it does |
 |-------|---------|-------------|
-| Content Fetching | `ContentFetchingService` | Extracts content via web-extractor (5-tier fallback: Trafilatura → Jina → Wayback → Playwright → BrightData) |
+| Content Fetching | `ContentFetchingService` | Pre-flight HEAD check catches dead URLs (404/410) before extraction; then 5-tier fallback: Trafilatura → Jina → Wayback → Playwright → BrightData |
 | Structuring | `StructuringService` | LLM structures raw content into a SignalCard (title, description, topics, sentiment, strength, maturity) |
 | Entity Extraction | `EntityExtractionService` | Hybrid NER: GLiNER for concrete types + LLM for abstract types, merged and deduplicated by embedding similarity |
 | Graph Linking | `GraphLinkingService` | LLM extracts relationships between entities with XML-structured prompt, direction rules, and contrastive examples; validated by a Haiku critic pass |
@@ -19,7 +19,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 
 | Capability | Description | Reference |
 |-----------|-------------|-----------|
-| Content fetching | 5-tier extraction with dead link recovery, archive fallback, quality scoring | `content_fetching/service.py` |
+| Content fetching | Pre-flight HTTP HEAD check rejects dead URLs (404/410) before extraction cascade; 5-tier extraction with dead link recovery, archive fallback, quality scoring; YouTube URLs bypass pre-flight (dedicated transcript path) | `content_fetching/service.py` |
 | Structuring | LLM-powered signal card generation with content type detection | `structuring/service.py` |
 | Entity extraction | Hybrid GLiNER + LLM with overlapping chunk windowing, embedding dedup (cosine ≥0.85) | `entities/service.py` |
 | GLiNER text chunking | 300-word overlapping chunks for long documents — 3x GLiNER entity yield | `entities/gliner_extractor.py` |
@@ -83,6 +83,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 11 | Community reports | Pending | LLM-generated summaries for each community cluster |
 | 12 | Batch API mode | Pending | Anthropic/Gemini batch APIs for 50% cost savings on bulk processing (14K Slack URLs) |
 | 13 | Per-stage concurrency | Pending | Separate semaphores per pipeline stage tuned to each API's rate limits |
+| 14 | YouTube extraction fallback chain | Pending | 4-tier fallback in web-extractor: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata-only → oEmbed; handles PO token issues and IP blocking |
 
 ## Open items
 
@@ -96,6 +97,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage
 - [ ] Batch API mode — Anthropic/Gemini batch APIs for 50% cost savings on 14K+ Slack URL backlog
 - [ ] Per-stage concurrency — separate semaphores per pipeline stage (fetch: 20, LLM: 5, image: 3)
+- [ ] YouTube extraction fallback — 4-tier chain (youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata → oEmbed) in web-extractor; requires `yt-dlp` package
 - [ ] Hero image serving — base64 embedding makes HTML cards ~1.5MB each; need a lightweight serving solution (e.g., local dev server, API-served images, or optimized thumbnails) for scalable card browsing
 
 ## Empirical results (35-URL e2e batch reprocess)

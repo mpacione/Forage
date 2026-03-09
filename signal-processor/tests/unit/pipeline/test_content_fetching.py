@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
+import httpx
 import pytest
 
 from src.models.signal import ProcessingStatus
-from src.pipeline.content_fetching.service import ContentFetchingService
+from src.pipeline.content_fetching.service import (
+    ContentFetchingService,
+    DeadURLError,
+)
 from src.repositories.protocols import FetchedContent
 from tests.conftest import InMemorySignalRepository, make_signal
 
@@ -599,6 +605,218 @@ class TestContentFetchingMinimumWordCount:
 
         await service.process(signal)
 
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+
+class TestPreflightURLCheck:
+    async def test_raises_dead_url_error_when_head_returns_404(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        mock_http.head.return_value = httpx.Response(
+            status_code=404, request=httpx.Request("HEAD", "https://example.com/gone")
+        )
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/gone",
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(DeadURLError, match="404"):
+            await service.process(signal)
+
+        assert len(fetcher.calls) == 0
+
+    async def test_raises_dead_url_error_when_head_returns_410(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        mock_http.head.return_value = httpx.Response(
+            status_code=410, request=httpx.Request("HEAD", "https://example.com/old")
+        )
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/old",
+        })
+        await signal_repo.create(signal)
+
+        with pytest.raises(DeadURLError, match="410"):
+            await service.process(signal)
+
+        assert len(fetcher.calls) == 0
+
+    async def test_proceeds_when_head_returns_200(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        mock_http.head.return_value = httpx.Response(
+            status_code=200, request=httpx.Request("HEAD", "https://example.com/live")
+        )
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/live",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(fetcher.calls) == 1
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+    async def test_proceeds_when_head_request_times_out(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        mock_http.head.side_effect = httpx.TimeoutException("connection timed out")
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/slow",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(fetcher.calls) == 1
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+    async def test_proceeds_when_head_request_connection_fails(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        mock_http.head.side_effect = httpx.ConnectError("connection refused")
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/down",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(fetcher.calls) == 1
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+    async def test_skips_preflight_for_youtube_urls(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        mock_http.head.assert_not_called()
+        assert len(fetcher.calls) == 1
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+    async def test_skips_preflight_when_no_http_client_provided(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/article",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(fetcher.calls) == 1
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.EXTRACTED
+
+    async def test_proceeds_when_head_returns_403_antibot(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        mock_http = AsyncMock(spec=httpx.AsyncClient)
+        mock_http.head.return_value = httpx.Response(
+            status_code=403,
+            request=httpx.Request("HEAD", "https://example.com/protected"),
+        )
+        fetcher = FakeContentFetcher()
+        service = ContentFetchingService(
+            signal_repo=signal_repo,
+            content_fetcher=fetcher,
+            http_client=mock_http,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.PENDING,
+            "url": "https://example.com/protected",
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(fetcher.calls) == 1
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None
         assert updated.processing_status == ProcessingStatus.EXTRACTED
