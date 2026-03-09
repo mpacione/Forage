@@ -17,7 +17,7 @@ logger = structlog.get_logger()
 
 
 class Dispatcher(Protocol):
-    async def dispatch(self, signal: Signal) -> None: ...
+    async def dispatch(self, signal: Signal) -> bool: ...
 
 
 class PollingWorker:
@@ -57,9 +57,14 @@ class PollingWorker:
             return False
 
         try:
-            await self._dispatcher.dispatch(signal)
+            should_halt = await self._dispatcher.dispatch(signal)
         except Exception:
             logger.exception("dispatch_failed", signal_id=signal.id)
+            should_halt = False
+
+        if should_halt:
+            logger.critical("auth_error_detected_halting", signal_id=signal.id)
+            self.request_shutdown()
 
         return True
 
@@ -73,9 +78,16 @@ class PollingWorker:
         async def _dispatch_one(signal: Signal) -> None:
             async with self._semaphore:
                 try:
-                    await self._dispatcher.dispatch(signal)
+                    should_halt = await self._dispatcher.dispatch(signal)
                 except Exception:
                     logger.exception("dispatch_failed", signal_id=signal.id)
+                    should_halt = False
+
+                if should_halt:
+                    logger.critical(
+                        "auth_error_detected_halting", signal_id=signal.id
+                    )
+                    self.request_shutdown()
 
         await asyncio.gather(*[_dispatch_one(s) for s in signals])
         return len(signals)

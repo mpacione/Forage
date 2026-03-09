@@ -14,14 +14,18 @@ from tests.conftest import (
 
 
 class FakeDispatcher:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(
+        self, error: Exception | None = None, should_halt: bool = False
+    ) -> None:
         self.dispatched: list[Signal] = []
         self._error = error
+        self._should_halt = should_halt
 
-    async def dispatch(self, signal: Signal) -> None:
+    async def dispatch(self, signal: Signal) -> bool:
         self.dispatched.append(signal)
         if self._error is not None:
             raise self._error
+        return self._should_halt
 
 
 @pytest.fixture
@@ -264,12 +268,13 @@ class TestPollBatch:
             def __init__(self) -> None:
                 self.dispatched: list[Signal] = []
 
-            async def dispatch(self, signal: Signal) -> None:
+            async def dispatch(self, signal: Signal) -> bool:
                 nonlocal call_count
                 call_count += 1
                 self.dispatched.append(signal)
                 if call_count == 1:
                     raise RuntimeError("first one fails")
+                return False
 
         for i in range(3):
             await signal_repo.create(make_signal({
@@ -572,3 +577,65 @@ class TestStuckSignalRecovery:
         assert updated is not None
         assert updated.claimed_by != "dead-worker"
         assert len(dispatcher.dispatched) >= 1
+
+
+class TestPollingWorkerHaltsOnAuthError:
+    async def test_poll_once_requests_shutdown_when_dispatch_returns_true(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        halt_dispatcher = FakeDispatcher(should_halt=True)
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        worker = _make_worker(signal_repo, halt_dispatcher)
+        await worker.poll_once()
+
+        assert worker._shutdown_requested is True
+
+    async def test_poll_once_does_not_halt_when_dispatch_returns_false(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dispatcher: FakeDispatcher,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTED})
+        await signal_repo.create(signal)
+
+        worker = _make_worker(signal_repo, dispatcher)
+        await worker.poll_once()
+
+        assert worker._shutdown_requested is False
+
+    async def test_poll_batch_requests_shutdown_when_dispatch_returns_true(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        halt_dispatcher = FakeDispatcher(should_halt=True)
+        signal = make_signal({"processing_status": ProcessingStatus.PENDING})
+        await signal_repo.create(signal)
+
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=halt_dispatcher,
+            max_concurrent=3,
+        )
+        await worker.poll_batch()
+
+        assert worker._shutdown_requested is True
+
+    async def test_poll_batch_does_not_halt_when_dispatch_returns_false(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dispatcher: FakeDispatcher,
+    ) -> None:
+        signal = make_signal({"processing_status": ProcessingStatus.PENDING})
+        await signal_repo.create(signal)
+
+        worker = PollingWorker(
+            signal_repo=signal_repo,
+            dispatcher=dispatcher,
+            max_concurrent=3,
+        )
+        await worker.poll_batch()
+
+        assert worker._shutdown_requested is False

@@ -83,35 +83,6 @@ def _extract_domain(url: str) -> str:
     return netloc
 
 
-async def _wipe_neo4j(session) -> dict[str, int]:
-    rel_result = await session.run(
-        "MATCH ()-[r:RELATES_TO]->() DELETE r RETURN count(r) AS count"
-    )
-    rel_count = (await rel_result.single())["count"]
-
-    entity_result = await session.run(
-        "MATCH (e:Entity) DETACH DELETE e RETURN count(e) AS count"
-    )
-    entity_count = (await entity_result.single())["count"]
-
-    signal_result = await session.run(
-        "MATCH (s:Signal) DETACH DELETE s RETURN count(s) AS count"
-    )
-    signal_count = (await signal_result.single())["count"]
-
-    dl_result = await session.run(
-        "MATCH (d:DeadLetter) DETACH DELETE d RETURN count(d) AS count"
-    )
-    dl_count = (await dl_result.single())["count"]
-
-    return {
-        "signals": signal_count,
-        "entities": entity_count,
-        "relationships": rel_count,
-        "dead_letters": dl_count,
-    }
-
-
 async def _create_all_signals(
     urls: list[str],
     signal_repo: Neo4jSignalRepository,
@@ -278,7 +249,7 @@ async def _render_review_cards(
 
 
 @pytest.mark.reprocess
-async def test_batch_reprocess(e2e_settings: Settings, e2e_wipe_db: bool) -> None:
+async def test_batch_reprocess(e2e_settings: Settings) -> None:
     from neo4j import AsyncGraphDatabase
 
     driver = AsyncGraphDatabase.driver(
@@ -294,19 +265,6 @@ async def test_batch_reprocess(e2e_settings: Settings, e2e_wipe_db: bool) -> Non
     try:
         print("Ensuring Neo4j schema...")
         await ensure_schema(driver)
-
-        if e2e_wipe_db:
-            async with driver.session() as session:
-                print("Wiping all data from Neo4j...")
-                counts = await _wipe_neo4j(session)
-                print(
-                    f"  Deleted: {counts['signals']} signals, "
-                    f"{counts['entities']} entities, "
-                    f"{counts['relationships']} relationships, "
-                    f"{counts['dead_letters']} dead letters"
-                )
-        else:
-            print("Skipping DB wipe (use --e2e-wipe-db to enable)")
 
         signal_repo = Neo4jSignalRepository(driver)
         entity_repo = Neo4jEntityRepository(driver)

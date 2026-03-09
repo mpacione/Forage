@@ -4,6 +4,7 @@ from pathlib import Path
 
 import structlog
 
+from src.llm.exceptions import LLMAuthError
 from src.models.signal import ProcessingStatus, Signal
 from src.pipeline.image_generation.generator import ImageGenerator, ImageResult
 from src.prompts.loader import load_prompt
@@ -128,6 +129,8 @@ class ImageGenerationService:
 
         try:
             result = await self._image_generator.generate(prompt)
+        except LLMAuthError:
+            raise
         except Exception:
             logger.warning(
                 "image_generation_failed",

@@ -2,10 +2,23 @@ from __future__ import annotations
 
 import os
 
+import litellm.exceptions
 from litellm import acompletion
 
 from src.config.settings import LLMSettings
+from src.llm.exceptions import (
+    LLMAuthError,
+    LLMBadRequestError,
+    LLMRateLimitError,
+    LLMTransientError,
+)
 from src.repositories.protocols import BatchRequest, LLMResponse
+
+
+def _extract_provider(model: str) -> str:
+    if "/" in model:
+        return model.split("/")[0]
+    return "unknown"
 
 
 class LiteLLMClient:
@@ -25,7 +38,35 @@ class LiteLLMClient:
         if response_format is not None:
             kwargs["response_format"] = response_format
 
-        response = await acompletion(**kwargs)
+        provider = _extract_provider(model)
+
+        try:
+            response = await acompletion(**kwargs)
+        except litellm.exceptions.AuthenticationError as exc:
+            raise LLMAuthError(
+                message=str(exc), provider=provider, model=model
+            ) from exc
+        except litellm.exceptions.RateLimitError as exc:
+            raise LLMRateLimitError(
+                message=str(exc), provider=provider, model=model
+            ) from exc
+        except litellm.exceptions.BadRequestError as exc:
+            raise LLMBadRequestError(
+                message=str(exc), provider=provider, model=model
+            ) from exc
+        except (
+            litellm.exceptions.APIConnectionError,
+            litellm.exceptions.Timeout,
+            litellm.exceptions.ServiceUnavailableError,
+        ) as exc:
+            raise LLMTransientError(
+                message=str(exc), provider=provider, model=model
+            ) from exc
+        except Exception as exc:
+            raise LLMTransientError(
+                message=str(exc), provider=provider, model=model
+            ) from exc
+
         usage = response.usage
 
         return LLMResponse(

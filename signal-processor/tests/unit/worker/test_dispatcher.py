@@ -6,6 +6,7 @@ import pytest
 import structlog.contextvars
 import structlog.testing
 
+from src.llm.exceptions import LLMAuthError, LLMBadRequestError
 from src.models.dead_letter import ErrorType
 from src.models.signal import ProcessingStatus, Signal
 from src.worker.dispatcher import PipelineDispatcher
@@ -563,3 +564,156 @@ class TestDispatcherStageTiming:
             log for log in captured if log.get("event") == "stage_completed"
         ]
         assert len(stage_events) == 0
+
+
+class TestDispatcherErrorClassification:
+    async def test_auth_error_creates_non_retryable_dead_letter(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        auth_error = LLMAuthError(
+            "invalid key", provider="anthropic", model="claude-haiku-4-5-20251001"
+        )
+        failing_stage = FakeStageFunction(error=auth_error)
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].error_type == ErrorType.NON_RETRYABLE
+
+    async def test_bad_request_error_creates_non_retryable_dead_letter(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        bad_request = LLMBadRequestError(
+            "malformed input", provider="openai", model="gpt-4"
+        )
+        failing_stage = FakeStageFunction(error=bad_request)
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].error_type == ErrorType.NON_RETRYABLE
+
+    async def test_runtime_error_creates_retryable_dead_letter(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        failing_stage = FakeStageFunction(error=RuntimeError("transient"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].error_type == ErrorType.RETRYABLE
+
+    async def test_auth_error_returns_true_for_halt(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        auth_error = LLMAuthError(
+            "credits exhausted", provider="anthropic", model="claude-haiku-4-5-20251001"
+        )
+        failing_stage = FakeStageFunction(error=auth_error)
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        result = await dispatcher.dispatch(signal)
+
+        assert result is True
+
+    async def test_bad_request_error_returns_false_no_halt(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        bad_request = LLMBadRequestError(
+            "bad input", provider="openai", model="gpt-4"
+        )
+        failing_stage = FakeStageFunction(error=bad_request)
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        result = await dispatcher.dispatch(signal)
+
+        assert result is False
+
+    async def test_runtime_error_returns_false_no_halt(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        failing_stage = FakeStageFunction(error=RuntimeError("transient"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        result = await dispatcher.dispatch(signal)
+
+        assert result is False
+
+    async def test_successful_dispatch_returns_false(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        stage = FakeStageFunction()
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        result = await dispatcher.dispatch(signal)
+
+        assert result is False

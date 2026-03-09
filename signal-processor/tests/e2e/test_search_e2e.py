@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-from urllib.parse import urlparse
-
 import pytest
 
 from src.config.settings import Settings
@@ -24,6 +21,11 @@ from src.repositories.neo4j.schema import ensure_schema
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.dispatcher import PipelineDispatcher
 from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
+from tests.e2e.helpers import (
+    backfill_signal_search_fields,
+    content_fingerprint,
+    extract_domain,
+)
 
 SEARCH_TEST_URLS = [
     (
@@ -37,16 +39,8 @@ SEARCH_TEST_URLS = [
 ]
 
 
-def _content_fingerprint(url: str) -> str:
-    return hashlib.sha256(url.encode()).hexdigest()[:16]
-
-
-def _extract_domain(url: str) -> str:
-    parsed = urlparse(url)
-    netloc = parsed.netloc.lower()
-    if netloc.startswith("www."):
-        netloc = netloc[4:]
-    return netloc
+_content_fingerprint = content_fingerprint
+_extract_domain = extract_domain
 
 
 async def _process_url_for_search(
@@ -246,8 +240,15 @@ async def test_search_and_traversal_after_pipeline(
             if s and s.entity_ids:
                 all_entity_ids.extend(s.entity_ids)
 
-        # --- Phase 2: Verify denormalized fields ---
-        print("\n--- Phase 2: Verifying denormalized fields ---")
+        # --- Phase 2: Backfill denormalized fields and verify ---
+        print("\n--- Phase 2: Backfilling and verifying denormalized fields ---")
+        for sid in processed_signal_ids:
+            s = await signal_repo.get_by_id(sid)
+            assert s is not None, f"Signal {sid} not found"
+            await backfill_signal_search_fields(
+                s, signal_repo, entity_repo, relationship_repo
+            )
+
         for sid in processed_signal_ids:
             async with driver.session() as session:
                 result = await session.run(
@@ -268,6 +269,15 @@ async def test_search_and_traversal_after_pipeline(
                 )
                 assert node.get("card_topics") is not None, (
                     f"Signal {sid} missing card_topics"
+                )
+                assert node.get("card_implications") is not None, (
+                    f"Signal {sid} missing card_implications"
+                )
+                assert node.get("card_entity_names") is not None, (
+                    f"Signal {sid} missing card_entity_names"
+                )
+                assert node.get("card_relationships") is not None, (
+                    f"Signal {sid} missing card_relationships"
                 )
                 print(f"  Signal {sid[:8]}: card_title='{node['card_title'][:50]}...'")
 

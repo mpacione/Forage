@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from src.llm.exceptions import LLMAuthError
 from src.models.signal import ProcessingStatus, SignalCard
 from src.pipeline.image_generation.generator import ImageResult
 from tests.conftest import InMemorySignalRepository, make_signal
@@ -542,3 +545,43 @@ class TestImageFileSaving:
         await service.process(signal)
 
         assert (tmp_path / f"{signal_id}.png").exists()
+
+
+class TestImageGenerationAuthErrorPropagation:
+    async def test_auth_error_propagates_through_service(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        auth_error = LLMAuthError(
+            "API key invalid", provider="google", model="gemini-2.5-flash-image"
+        )
+        generator = FakeImageGenerator(error=auth_error)
+        service = _make_service(signal_repo, generator, tmp_path)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        await signal_repo.create(signal)
+
+        with pytest.raises(LLMAuthError):
+            await service.process(signal)
+
+    async def test_non_auth_errors_are_swallowed_and_signal_completes(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        generator = FakeImageGenerator(error=RuntimeError("transient failure"))
+        service = _make_service(signal_repo, generator, tmp_path)
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        updated = await signal_repo.get_by_id(signal_id)
+        assert updated is not None
+        assert updated.processing_status == ProcessingStatus.COMPLETED

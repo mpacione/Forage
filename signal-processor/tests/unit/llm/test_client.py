@@ -2,10 +2,17 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import litellm.exceptions
 import pytest
 
 from src.config.settings import LLMSettings
 from src.llm.client import LiteLLMClient
+from src.llm.exceptions import (
+    LLMAuthError,
+    LLMBadRequestError,
+    LLMRateLimitError,
+    LLMTransientError,
+)
 from src.repositories.protocols import LLMResponse
 
 
@@ -139,3 +146,196 @@ class TestLiteLLMClientBatch:
     ) -> None:
         with pytest.raises(NotImplementedError):
             await client.get_batch_results("batch-123")
+
+
+def _make_litellm_auth_error() -> litellm.exceptions.AuthenticationError:
+    return litellm.exceptions.AuthenticationError(
+        message="invalid api key",
+        model="anthropic/claude-haiku-4-5-20251001",
+        llm_provider="anthropic",
+    )
+
+
+def _make_litellm_rate_limit_error() -> litellm.exceptions.RateLimitError:
+    return litellm.exceptions.RateLimitError(
+        message="rate limit exceeded",
+        model="anthropic/claude-haiku-4-5-20251001",
+        llm_provider="anthropic",
+    )
+
+
+def _make_litellm_bad_request_error() -> litellm.exceptions.BadRequestError:
+    return litellm.exceptions.BadRequestError(
+        message="malformed request",
+        model="openai/gpt-4",
+        llm_provider="openai",
+    )
+
+
+def _make_litellm_timeout_error() -> litellm.exceptions.Timeout:
+    return litellm.exceptions.Timeout(
+        message="request timed out",
+        model="anthropic/claude-haiku-4-5-20251001",
+        llm_provider="anthropic",
+    )
+
+
+def _make_litellm_connection_error() -> litellm.exceptions.APIConnectionError:
+    return litellm.exceptions.APIConnectionError(
+        message="connection refused",
+        model="openai/gpt-4",
+        llm_provider="openai",
+    )
+
+
+def _make_litellm_service_unavailable() -> litellm.exceptions.ServiceUnavailableError:
+    return litellm.exceptions.ServiceUnavailableError(
+        message="service down",
+        model="anthropic/claude-haiku-4-5-20251001",
+        llm_provider="anthropic",
+    )
+
+
+class TestLiteLLMClientErrorMapping:
+    @pytest.fixture
+    def client(self) -> LiteLLMClient:
+        return LiteLLMClient(LLMSettings(
+            anthropic_api_key="sk-ant-test",
+            openai_api_key="sk-test",
+            google_api_key="AIza-test",
+        ))
+
+    async def test_authentication_error_maps_to_llm_auth_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_auth_error(),
+        ):
+            with pytest.raises(LLMAuthError) as exc_info:
+                await client.complete(
+                    model="anthropic/claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+        assert exc_info.value.provider == "anthropic"
+        assert exc_info.value.model == "anthropic/claude-haiku-4-5-20251001"
+
+    async def test_rate_limit_error_maps_to_llm_rate_limit_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_rate_limit_error(),
+        ):
+            with pytest.raises(LLMRateLimitError):
+                await client.complete(
+                    model="anthropic/claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+    async def test_bad_request_error_maps_to_llm_bad_request_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_bad_request_error(),
+        ):
+            with pytest.raises(LLMBadRequestError) as exc_info:
+                await client.complete(
+                    model="openai/gpt-4",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+        assert exc_info.value.provider == "openai"
+
+    async def test_timeout_error_maps_to_llm_transient_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_timeout_error(),
+        ):
+            with pytest.raises(LLMTransientError):
+                await client.complete(
+                    model="anthropic/claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+    async def test_connection_error_maps_to_llm_transient_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_connection_error(),
+        ):
+            with pytest.raises(LLMTransientError):
+                await client.complete(
+                    model="openai/gpt-4",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+    async def test_service_unavailable_maps_to_llm_transient_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_service_unavailable(),
+        ):
+            with pytest.raises(LLMTransientError):
+                await client.complete(
+                    model="anthropic/claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+    async def test_unknown_exception_maps_to_llm_transient_error(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("unexpected"),
+        ):
+            with pytest.raises(LLMTransientError):
+                await client.complete(
+                    model="anthropic/claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+    async def test_extracts_provider_from_model_with_slash(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_auth_error(),
+        ):
+            with pytest.raises(LLMAuthError) as exc_info:
+                await client.complete(
+                    model="anthropic/claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+        assert exc_info.value.provider == "anthropic"
+
+    async def test_extracts_unknown_provider_from_model_without_slash(
+        self, client: LiteLLMClient
+    ) -> None:
+        with patch(
+            "src.llm.client.acompletion",
+            new_callable=AsyncMock,
+            side_effect=_make_litellm_auth_error(),
+        ):
+            with pytest.raises(LLMAuthError) as exc_info:
+                await client.complete(
+                    model="claude-haiku-4-5-20251001",
+                    messages=[{"role": "user", "content": "hi"}],
+                )
+
+        assert exc_info.value.provider == "unknown"

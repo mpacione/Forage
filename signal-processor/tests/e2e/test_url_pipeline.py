@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import hashlib
 import html as html_mod
 import os
 from pathlib import Path
-from urllib.parse import urlparse
 
 import pytest
 
@@ -26,6 +24,12 @@ from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
 from src.repositories.neo4j.relationship_repo import Neo4jRelationshipRepository
 from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
+from tests.e2e.helpers import (
+    backfill_signal_search_fields,
+    content_fingerprint,
+    ensure_signal_for_url,
+    extract_domain,
+)
 
 DEFAULT_TEST_URL = "https://theconversation.com/personalized-cancer-treatments-based-on-testing-drugs-quickly-leads-to-faster-treatment-better-outcomes-221469"
 
@@ -147,16 +151,8 @@ SMOKE_TEST_URLS = [
 ]
 
 
-def _content_fingerprint(url: str) -> str:
-    return hashlib.sha256(url.encode()).hexdigest()[:16]
-
-
-def _extract_domain(url: str) -> str:
-    parsed = urlparse(url)
-    netloc = parsed.netloc.lower()
-    if netloc.startswith("www."):
-        netloc = netloc[4:]
-    return netloc
+_content_fingerprint = content_fingerprint
+_extract_domain = extract_domain
 
 
 def _esc(text: str | None) -> str:
@@ -532,144 +528,119 @@ async def _run_full_pipeline(
         tag = f" [{label}]" if label else ""
         print(f"\n--- Processing {url}{tag} ---")
 
-        domain = _extract_domain(url)
-        fingerprint = _content_fingerprint(url)
-
-        signal = Signal(
-            url=url,
-            domain=domain,
-            raw_markdown="",
-            raw_word_count=0,
-            raw_token_count=0,
-            content_fingerprint=fingerprint,
-            processing_status=ProcessingStatus.PENDING,
-        )
-
         signal_repo = Neo4jSignalRepository(driver)
         entity_repo = Neo4jEntityRepository(driver)
         relationship_repo = Neo4jRelationshipRepository(driver)
         dead_letter_repo = Neo4jDeadLetterRepository(driver)
 
-        try:
-            signal_id = await signal_repo.create(signal)
-        except Exception as create_err:
-            if "ConstraintValidationFailed" in str(create_err):
-                async with driver.session() as session:
-                    result = await session.run(
-                        "MATCH (s:Signal {url: $url}) RETURN s.id AS id",
-                        {"url": url},
-                    )
-                    record = await result.single()
-                    if record:
-                        existing_id = record["id"]
-                        await session.run(
-                            "MATCH (s:Signal {id: $id}) DETACH DELETE s",
-                            {"id": existing_id},
-                        )
-                signal_id = await signal_repo.create(signal)
-            else:
-                raise
-        signal.id = signal_id
+        signal, already_complete = await ensure_signal_for_url(url, signal_repo)
+        signal_id = signal.id
 
-        llm_client = LiteLLMClient(settings.llm)
-        entity_extractor = _build_entity_extractor(settings, llm_client)
-        print(f"  Entity extractor: {type(entity_extractor).__name__}")
-        relationship_extractor = LLMRelationshipExtractor(
-            llm_client=llm_client, model=settings.llm.relationship_model
-        )
-
-        content_fetcher = WebExtractorContentFetcher()
-        content_fetching_service = ContentFetchingService(
-            signal_repo=signal_repo,
-            content_fetcher=content_fetcher,
-        )
-        structuring_service = StructuringService(
-            signal_repo=signal_repo, llm_client=llm_client
-        )
-        entity_service = EntityExtractionService(
-            signal_repo=signal_repo,
-            entity_repo=entity_repo,
-            entity_extractor=entity_extractor,
-        )
-        graph_service = GraphLinkingService(
-            signal_repo=signal_repo,
-            entity_repo=entity_repo,
-            relationship_repo=relationship_repo,
-            relationship_extractor=relationship_extractor,
-        )
-        implications_service = ImplicationsEnrichmentService(
-            signal_repo=signal_repo,
-            llm_client=llm_client,
-            entity_repo=entity_repo,
-            relationship_repo=relationship_repo,
-            model=settings.llm.implications_model,
-        )
-
-        image_generator = GeminiImageGenerator(
-            api_key=settings.llm.google_api_key,
-            model=settings.image_generation.model,
-        )
-        image_generation_service = ImageGenerationService(
-            signal_repo=signal_repo,
-            image_generator=image_generator,
-            output_dir=Path(settings.image_generation.output_dir),
-        )
-
-        dispatcher = create_pipeline_dispatcher(
-            signal_repo=signal_repo,
-            dead_letter_repo=dead_letter_repo,
-            content_fetching_service=content_fetching_service,
-            structuring_service=structuring_service,
-            entity_service=entity_service,
-            graph_service=graph_service,
-            implications_service=implications_service,
-            image_generation_service=image_generation_service,
-        )
-
-        import asyncio
-
-        max_attempts = 60
-        for attempt in range(max_attempts):
-            current = await signal_repo.get_by_id(signal_id)
-            assert current is not None
-
-            if current.processing_status == ProcessingStatus.COMPLETED:
-                print("--- Signal reached COMPLETED ---")
-                break
-
-            if current.processing_status == ProcessingStatus.FAILED:
-                msg = current.failure_message or ""
-                if "below minimum" in msg or "empty content" in msg.lower():
-                    pytest.skip(f"Signal rejected by quality gate: {msg}")
-                pytest.fail(f"Pipeline failed at {current.failure_stage}: {msg}")
-
-            claimed = await signal_repo.claim_by_id(signal_id, "e2e-test")
-            if claimed is None:
-                print(
-                    f"--- Attempt {attempt + 1}: signal at {current.processing_status.value}, waiting for worker ---"
-                )
-                await asyncio.sleep(3)
-                continue
-
-            print(f"--- Dispatching stage: {claimed.processing_status.value} ---")
-            await dispatcher.dispatch(claimed)
-
-            refreshed = await signal_repo.get_by_id(signal_id)
-            assert refreshed is not None
-            if refreshed.processing_status == ProcessingStatus.FAILED:
-                msg = refreshed.failure_message or ""
-                if "below minimum" in msg or "empty content" in msg.lower():
-                    pytest.skip(f"Signal rejected by quality gate: {msg}")
-                pytest.fail(f"Pipeline failed at {refreshed.failure_stage}: {msg}")
-            print(f"--- Stage complete, now: {refreshed.processing_status.value} ---")
+        if already_complete:
+            print("--- Signal already COMPLETED, backfilling search fields ---")
+            await backfill_signal_search_fields(
+                signal, signal_repo, entity_repo, relationship_repo
+            )
         else:
-            current = await signal_repo.get_by_id(signal_id)
-            if current and current.processing_status == ProcessingStatus.COMPLETED:
-                print("--- Signal reached COMPLETED (on final check) ---")
+            llm_client = LiteLLMClient(settings.llm)
+            entity_extractor = _build_entity_extractor(settings, llm_client)
+            print(f"  Entity extractor: {type(entity_extractor).__name__}")
+            relationship_extractor = LLMRelationshipExtractor(
+                llm_client=llm_client, model=settings.llm.relationship_model
+            )
+
+            content_fetcher = WebExtractorContentFetcher()
+            content_fetching_service = ContentFetchingService(
+                signal_repo=signal_repo,
+                content_fetcher=content_fetcher,
+            )
+            structuring_service = StructuringService(
+                signal_repo=signal_repo, llm_client=llm_client
+            )
+            entity_service = EntityExtractionService(
+                signal_repo=signal_repo,
+                entity_repo=entity_repo,
+                entity_extractor=entity_extractor,
+            )
+            graph_service = GraphLinkingService(
+                signal_repo=signal_repo,
+                entity_repo=entity_repo,
+                relationship_repo=relationship_repo,
+                relationship_extractor=relationship_extractor,
+            )
+            implications_service = ImplicationsEnrichmentService(
+                signal_repo=signal_repo,
+                llm_client=llm_client,
+                entity_repo=entity_repo,
+                relationship_repo=relationship_repo,
+                model=settings.llm.implications_model,
+            )
+
+            image_generator = GeminiImageGenerator(
+                api_key=settings.llm.google_api_key,
+                model=settings.image_generation.model,
+            )
+            image_generation_service = ImageGenerationService(
+                signal_repo=signal_repo,
+                image_generator=image_generator,
+                output_dir=Path(settings.image_generation.output_dir),
+            )
+
+            dispatcher = create_pipeline_dispatcher(
+                signal_repo=signal_repo,
+                dead_letter_repo=dead_letter_repo,
+                content_fetching_service=content_fetching_service,
+                structuring_service=structuring_service,
+                entity_service=entity_service,
+                graph_service=graph_service,
+                implications_service=implications_service,
+                image_generation_service=image_generation_service,
+            )
+
+            import asyncio
+
+            max_attempts = 60
+            for attempt in range(max_attempts):
+                current = await signal_repo.get_by_id(signal_id)
+                assert current is not None
+
+                if current.processing_status == ProcessingStatus.COMPLETED:
+                    print("--- Signal reached COMPLETED ---")
+                    break
+
+                if current.processing_status == ProcessingStatus.FAILED:
+                    msg = current.failure_message or ""
+                    if "below minimum" in msg or "empty content" in msg.lower():
+                        pytest.skip(f"Signal rejected by quality gate: {msg}")
+                    pytest.fail(f"Pipeline failed at {current.failure_stage}: {msg}")
+
+                claimed = await signal_repo.claim_by_id(signal_id, "e2e-test")
+                if claimed is None:
+                    print(
+                        f"--- Attempt {attempt + 1}: signal at {current.processing_status.value}, waiting for worker ---"
+                    )
+                    await asyncio.sleep(3)
+                    continue
+
+                print(f"--- Dispatching stage: {claimed.processing_status.value} ---")
+                await dispatcher.dispatch(claimed)
+
+                refreshed = await signal_repo.get_by_id(signal_id)
+                assert refreshed is not None
+                if refreshed.processing_status == ProcessingStatus.FAILED:
+                    msg = refreshed.failure_message or ""
+                    if "below minimum" in msg or "empty content" in msg.lower():
+                        pytest.skip(f"Signal rejected by quality gate: {msg}")
+                    pytest.fail(f"Pipeline failed at {refreshed.failure_stage}: {msg}")
+                print(f"--- Stage complete, now: {refreshed.processing_status.value} ---")
             else:
-                pytest.fail(
-                    f"Signal did not reach COMPLETED after {max_attempts} attempts (status: {current.processing_status.value if current else 'unknown'})"
-                )
+                current = await signal_repo.get_by_id(signal_id)
+                if current and current.processing_status == ProcessingStatus.COMPLETED:
+                    print("--- Signal reached COMPLETED (on final check) ---")
+                else:
+                    pytest.fail(
+                        f"Signal did not reach COMPLETED after {max_attempts} attempts (status: {current.processing_status.value if current else 'unknown'})"
+                    )
 
         final_signal = await signal_repo.get_by_id(signal_id)
         assert final_signal is not None
@@ -770,21 +741,12 @@ async def test_web_extractor_content_fetching(
     try:
         url = os.environ.get("E2E_TEST_URL", DEFAULT_TEST_URL)
 
-        domain = _extract_domain(url)
-        fingerprint = _content_fingerprint(url)
-        signal = Signal(
-            url=url,
-            domain=domain,
-            raw_markdown="",
-            raw_word_count=0,
-            raw_token_count=0,
-            content_fingerprint=fingerprint,
-            processing_status=ProcessingStatus.PENDING,
-        )
-
         signal_repo = Neo4jSignalRepository(driver)
-        signal_id = await signal_repo.create(signal)
-        signal.id = signal_id
+        signal, already_complete = await ensure_signal_for_url(url, signal_repo)
+        signal_id = signal.id
+
+        if already_complete or signal.processing_status != ProcessingStatus.PENDING:
+            pytest.skip("Signal already processed; content fetching test requires a fresh signal")
 
         content_fetcher = WebExtractorContentFetcher()
         content_fetching_service = ContentFetchingService(

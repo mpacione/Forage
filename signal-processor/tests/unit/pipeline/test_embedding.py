@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
+import litellm.exceptions
+import pytest
+
+from src.llm.exceptions import LLMAuthError, LLMTransientError
 from src.pipeline.entities.embedding import EmbeddingService, LiteLLMEmbeddingService
 
 
@@ -59,3 +65,49 @@ class TestLiteLLMEmbeddingServiceInit:
     def test_accepts_custom_model(self) -> None:
         service = LiteLLMEmbeddingService(model="text-embedding-3-large")
         assert service._model == "text-embedding-3-large"
+
+
+class TestLiteLLMEmbeddingServiceErrorMapping:
+    async def test_authentication_error_maps_to_llm_auth_error(self) -> None:
+        service = LiteLLMEmbeddingService()
+        auth_error = litellm.exceptions.AuthenticationError(
+            message="invalid api key",
+            model="text-embedding-3-small",
+            llm_provider="openai",
+        )
+
+        with patch(
+            "src.pipeline.entities.embedding.aembedding",
+            new_callable=AsyncMock,
+            side_effect=auth_error,
+        ):
+            with pytest.raises(LLMAuthError) as exc_info:
+                await service.embed("test text")
+
+        assert exc_info.value.provider == "openai"
+        assert exc_info.value.model == "text-embedding-3-small"
+
+    async def test_unknown_error_maps_to_llm_transient_error(self) -> None:
+        service = LiteLLMEmbeddingService()
+
+        with patch(
+            "src.pipeline.entities.embedding.aembedding",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("unexpected"),
+        ):
+            with pytest.raises(LLMTransientError):
+                await service.embed("test text")
+
+    async def test_successful_embedding_returns_list(self) -> None:
+        service = LiteLLMEmbeddingService()
+        mock_response = AsyncMock()
+        mock_response.data = [{"embedding": [0.1, 0.2, 0.3]}]
+
+        with patch(
+            "src.pipeline.entities.embedding.aembedding",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ):
+            result = await service.embed("test text")
+
+        assert result == [0.1, 0.2, 0.3]

@@ -5,9 +5,15 @@ from typing import Protocol
 
 import structlog
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
+from src.llm.exceptions import LLMAuthError, LLMRateLimitError, LLMTransientError
+
 logger = structlog.get_logger(__name__)
+
+AUTH_ERROR_CODES = {401, 403}
+RATE_LIMIT_CODE = 429
 
 
 @dataclass(frozen=True)
@@ -30,13 +36,30 @@ class GeminiImageGenerator:
         self._model = model
 
     async def generate(self, prompt: str) -> ImageResult | None:
-        response = await self._client.aio.models.generate_content(
-            model=self._model,
-            contents=[prompt],
-            config=types.GenerateContentConfig(
-                response_modalities=["IMAGE"],
-            ),
-        )
+        try:
+            response = await self._client.aio.models.generate_content(
+                model=self._model,
+                contents=[prompt],
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                ),
+            )
+        except genai_errors.ClientError as exc:
+            if exc.code in AUTH_ERROR_CODES:
+                raise LLMAuthError(
+                    message=str(exc), provider="google", model=self._model
+                ) from exc
+            if exc.code == RATE_LIMIT_CODE:
+                raise LLMRateLimitError(
+                    message=str(exc), provider="google", model=self._model
+                ) from exc
+            raise LLMTransientError(
+                message=str(exc), provider="google", model=self._model
+            ) from exc
+        except genai_errors.ServerError as exc:
+            raise LLMTransientError(
+                message=str(exc), provider="google", model=self._model
+            ) from exc
 
         if not response.candidates:
             logger.warning("gemini_no_candidates", model=self._model)

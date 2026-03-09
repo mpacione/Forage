@@ -38,22 +38,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="Delete signals and entities created during e2e tests after they finish",
     )
-    parser.addoption(
-        "--e2e-wipe-db",
-        action="store_true",
-        default=False,
-        help="Wipe all Neo4j data before batch reprocess tests",
-    )
 
 
 @pytest.fixture(scope="session")
 def e2e_cleanup(request: pytest.FixtureRequest) -> bool:
     return request.config.getoption("--e2e-cleanup", default=False)
-
-
-@pytest.fixture(scope="session")
-def e2e_wipe_db(request: pytest.FixtureRequest) -> bool:
-    return request.config.getoption("--e2e-wipe-db", default=False)
 
 
 @pytest.fixture(scope="session")

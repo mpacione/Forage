@@ -7,6 +7,7 @@ from typing import Any
 import structlog
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
+from src.llm.exceptions import LLMAuthError, LLMBadRequestError
 from src.models.dead_letter import DeadLetterEntry, ErrorType
 from src.models.signal import IN_PROGRESS_TO_ACTIONABLE, ProcessingStatus, Signal
 from src.repositories.protocols import DeadLetterRepository, SignalRepository
@@ -34,6 +35,12 @@ STATUS_TO_STAGE_NAME: dict[ProcessingStatus, str] = {
 }
 
 
+def _classify_error(exc: Exception) -> ErrorType:
+    if isinstance(exc, (LLMAuthError, LLMBadRequestError)):
+        return ErrorType.NON_RETRYABLE
+    return ErrorType.RETRYABLE
+
+
 class PipelineDispatcher:
     def __init__(
         self,
@@ -45,12 +52,12 @@ class PipelineDispatcher:
         self._dead_letter_repo = dead_letter_repo
         self._stage_functions = stage_functions
 
-    async def dispatch(self, signal: Signal) -> None:
+    async def dispatch(self, signal: Signal) -> bool:
         status = signal.processing_status
 
         original_status = IN_PROGRESS_TO_ACTIONABLE.get(status)
         if original_status is None or original_status not in self._stage_functions:
-            return
+            return False
 
         stage_fn = self._stage_functions[original_status]
         stage_name = STATUS_TO_STAGE_NAME[original_status]
@@ -66,6 +73,7 @@ class PipelineDispatcher:
                     stage=status.value,
                     error=str(exc),
                 )
+                error_type = _classify_error(exc)
                 swapped = await self._signal_repo.compare_and_swap_status(
                     signal.id, status.value, ProcessingStatus.FAILED.value
                 )
@@ -79,11 +87,11 @@ class PipelineDispatcher:
                         DeadLetterEntry(
                             url=signal.url,
                             stage=status.value,
-                            error_type=ErrorType.RETRYABLE,
+                            error_type=error_type,
                             error_message=str(exc),
                         )
                     )
-                return
+                return isinstance(exc, LLMAuthError)
 
             duration_ms = (time.monotonic() - start) * 1000
             logger.info(
@@ -91,5 +99,6 @@ class PipelineDispatcher:
                 stage=stage_name,
                 duration_ms=round(duration_ms, 1),
             )
+            return False
         finally:
             clear_contextvars()
