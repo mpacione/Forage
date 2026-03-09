@@ -63,7 +63,7 @@ handles all five.
 |---|---|---|---|---|
 | Web articles | ✅ Best-in-class | ✅ Excellent | ✅ | No |
 | JS-rendered SPAs | ❌ | ✅ Browser rendering | ✅ | No |
-| YouTube transcripts | ❌ | ❌ Page metadata only | ❌ | **Yes — youtube-transcript-api** |
+| YouTube transcripts | ❌ | ❌ Page metadata only | ❌ | **Yes — 4-tier chain: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata → oEmbed** |
 | PDFs | ❌ Not planned | ✅ Built-in pdf.js | ✅ | No (Jina or keep PyMuPDF) |
 | Twitter/X | ❌ | ✅ Works | ✅ | No |
 | Reddit | ❌ | ❌ Blocked (403) | ✅ | BrightData required |
@@ -214,7 +214,7 @@ Each tier solves a **distinct problem** the previous tier cannot:
 | Component | Why |
 |---|---|
 | Trafilatura | Best-in-class Python HTML extractor |
-| youtube-transcript-api | Only way to get video captions (~100 lines) |
+| YouTube 4-tier chain | youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata → oEmbed fallback |
 | BrightData | Only way to beat Reddit, Amazon, Cloudflare |
 | Wayback Machine recovery | Only way to recover dead links |
 | Metadata head-fetch | OG tags, Twitter Cards, schema.org, author |
@@ -231,7 +231,7 @@ A strict pass/fail gate replaces the complex quality scoring system:
 
 ### Estimated Complexity Reduction
 
-- **14 extractors → 4** (Trafilatura, Jina, BrightData, youtube-transcript-api)
+- **14 extractors → 4 web + 4 YouTube** (Trafilatura, Jina, BrightData, Wayback for web; youtube-transcript-api, yt-dlp subtitles, yt-dlp metadata, oEmbed for YouTube)
 - **7-tier escalation → 4 tiers** with clear, distinct responsibilities
 - **~1,100 lines smart handler → ~300 lines** estimated
 - **Same or better coverage** across all content types

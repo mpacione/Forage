@@ -25,6 +25,15 @@ class TestExtractionMethod:
     def test_jina_reader_extraction_method_exists(self):
         assert ExtractionMethod.JINA_READER == "jina_reader"
 
+    def test_ytdlp_subtitles_extraction_method_exists(self):
+        assert ExtractionMethod.YTDLP_SUBTITLES == "ytdlp_subtitles"
+
+    def test_ytdlp_metadata_extraction_method_exists(self):
+        assert ExtractionMethod.YTDLP_METADATA == "ytdlp_metadata"
+
+    def test_oembed_extraction_method_exists(self):
+        assert ExtractionMethod.OEMBED == "oembed"
+
 
 class TestExtractionStatus:
     """Test ExtractionStatus enum."""

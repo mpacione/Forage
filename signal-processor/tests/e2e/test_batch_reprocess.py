@@ -34,6 +34,7 @@ REVIEW_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output" / "review
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 REPROCESS_URLS = [
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
     "https://airandspaceforces.com/space-force-satellites-servicing-arkisys",
     "https://arstechnica.com/science/2023/02/kombucha-electronics-sure-why-not",

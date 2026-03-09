@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     extraction_global_timeout: float = Field(default=15.0, ge=1.0, le=300.0)  # Global extraction timeout
     extractor_individual_timeout: float = Field(default=5.0, ge=1.0, le=30.0)  # Per-extractor timeout
     playwright_timeout: float = Field(default=10.0, ge=3.0, le=60.0)  # Playwright-specific timeout
+    ytdlp_timeout: float = Field(default=30.0, ge=5.0, le=120.0)
 
 
     # Concurrency for primary extractors (per URL)

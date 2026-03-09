@@ -100,7 +100,7 @@ HTTP Range Request (8KB) → Parse HTML Head → Analyze Signals → Recommend E
 #### **💬 Social & Community Extractors**
 - **SocialMediaExtractor** - Reddit posts+comments, Twitter threads, LinkedIn articles
 - **ForumExtractor** - Stack Overflow Q&A, community discussions
-- **YouTubeTranscriptExtractor** - Video transcripts with timestamps
+- **YouTube 4-Tier Fallback Chain** - youtube-transcript-api → yt-dlp subtitles (VTT parser) → yt-dlp metadata → oEmbed API, with confidence degradation per tier (0.95→0.85→0.4→0.15)
 
 #### **📰 Content-Optimized Extractors**
 - **Newspaper3kExtractor** - News articles with author/date extraction
@@ -123,7 +123,7 @@ HTTP Range Request (8KB) → Parse HTML Head → Analyze Signals → Recommend E
 | **JAVASCRIPT_APP** | `playwright` | `trafilatura` → `readability` | SPAs, dashboards |
 | **TECHNICAL_DOCS** | `goose3` | `trafilatura` → `readability` | API docs, guides |
 | **SOCIAL_MEDIA** | `social_media` | `newspaper3k` → `trafilatura` | Posts, comments, threads |
-| **YOUTUBE_VIDEO** | `youtube_transcript` | `newspaper3k` → `trafilatura` | Video content |
+| **YOUTUBE_VIDEO** | `youtube_transcript` | `ytdlp_subtitles` → `ytdlp_metadata` → `oembed` | Video content (4-tier fallback) |
 | **PDF_DOCUMENT** | `pdf_extractor` | `trafilatura` | Document content |
 | **BLOG_POST** | `readability` | `newspaper3k` → `goose3` | Blog articles |
 
@@ -262,7 +262,7 @@ tests/
     test_conftest_factories.py  # Factory fixture validation
 ```
 
-- **476+ unit tests** covering all extractors, detection systems, and utilities
+- **370+ unit tests** covering all extractors, detection systems, and utilities
 - **Shared fixtures** in `tests/conftest.py` for consistent test data
 - **Factory pattern** with `make_extraction_result()`, `make_content_metadata()`, `make_settings()`, etc.
 

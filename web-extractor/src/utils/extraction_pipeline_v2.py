@@ -79,12 +79,34 @@ class ExtractionPipelineV2:
     async def _handle_youtube(
         self, url: str, settings: Settings, metadata: Dict[str, Any]
     ) -> tuple[Optional[ExtractionResult], Dict[str, Any]]:
+        # Tier 1: youtube-transcript-api (fastest, most reliable)
         result = await self._try_youtube_transcript(url, settings)
+        metadata["methods_tried"].append(ExtractionMethod.YOUTUBE_TRANSCRIPT.value)
         if result and self._passes_validation(result):
             metadata["final_method"] = ExtractionMethod.YOUTUBE_TRANSCRIPT.value
-            metadata["methods_tried"].append(ExtractionMethod.YOUTUBE_TRANSCRIPT.value)
             return result, metadata
-        metadata["methods_tried"].append(ExtractionMethod.YOUTUBE_TRANSCRIPT.value)
+
+        # Tier 2: yt-dlp subtitles (VTT/SRT download + parse)
+        result = await self._try_ytdlp_subtitles(url, settings)
+        metadata["methods_tried"].append(ExtractionMethod.YTDLP_SUBTITLES.value)
+        if result and self._passes_validation(result):
+            metadata["final_method"] = ExtractionMethod.YTDLP_SUBTITLES.value
+            return result, metadata
+
+        # Tier 3: yt-dlp metadata (title + description, no transcript)
+        result = await self._try_ytdlp_metadata(url, settings)
+        metadata["methods_tried"].append(ExtractionMethod.YTDLP_METADATA.value)
+        if result and self._passes_validation(result):
+            metadata["final_method"] = ExtractionMethod.YTDLP_METADATA.value
+            return result, metadata
+
+        # Tier 4: oEmbed (minimal — bypasses content validation)
+        result = await self._try_oembed(url, settings)
+        metadata["methods_tried"].append(ExtractionMethod.OEMBED.value)
+        if result and result.content:
+            metadata["final_method"] = ExtractionMethod.OEMBED.value
+            return result, metadata
+
         return None, metadata
 
     async def _handle_pdf(
@@ -316,6 +338,48 @@ class ExtractionPipelineV2:
             from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
 
             extractor = YouTubeTranscriptExtractor()
+            result = await extractor.extract(url, settings)
+            if result.status == ExtractionStatus.FAILED:
+                return None
+            return result
+        except Exception:
+            return None
+
+    async def _try_ytdlp_subtitles(
+        self, url: str, settings: Settings
+    ) -> Optional[ExtractionResult]:
+        try:
+            from src.extractors.ytdlp_subtitles_extractor import YtDlpSubtitlesExtractor
+
+            extractor = YtDlpSubtitlesExtractor()
+            result = await extractor.extract(url, settings)
+            if result.status == ExtractionStatus.FAILED:
+                return None
+            return result
+        except Exception:
+            return None
+
+    async def _try_ytdlp_metadata(
+        self, url: str, settings: Settings
+    ) -> Optional[ExtractionResult]:
+        try:
+            from src.extractors.ytdlp_metadata_extractor import YtDlpMetadataExtractor
+
+            extractor = YtDlpMetadataExtractor()
+            result = await extractor.extract(url, settings)
+            if result.status == ExtractionStatus.FAILED:
+                return None
+            return result
+        except Exception:
+            return None
+
+    async def _try_oembed(
+        self, url: str, settings: Settings
+    ) -> Optional[ExtractionResult]:
+        try:
+            from src.extractors.oembed_extractor import OEmbedExtractor
+
+            extractor = OEmbedExtractor()
             result = await extractor.extract(url, settings)
             if result.status == ExtractionStatus.FAILED:
                 return None

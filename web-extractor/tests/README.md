@@ -25,7 +25,7 @@ python tests/run_tests.py --verbose
 
 ```
 tests/
-├── unit/                   # 460+ unit tests
+├── unit/                   # 370+ unit tests
 │   ├── test_*.py          # Individual component tests
 │   └── ...
 ├── integration/           # 7 integration tests
@@ -53,7 +53,7 @@ The `quick_test.py` script runs core functionality tests:
 
 ## 🔧 **Comprehensive Test Runner**
 
-The `run_tests.py` script provides systematic execution of all 460+ tests:
+The `run_tests.py` script provides systematic execution of all 370+ tests:
 
 ```bash
 # Options
@@ -141,7 +141,7 @@ python -m pytest tests/unit/test_[failing_file].py -v --tb=short
 ## 📈 **Test Metrics**
 
 ### **Coverage**
-- **Unit Tests**: 460+ tests covering all extractors, utilities, and core logic
+- **Unit Tests**: 370+ tests covering all extractors, utilities, and core logic
 - **Integration Tests**: 7 tests covering real-world scenarios  
 - **Success Rate**: 100% when run systematically
 - **Performance**: Fast tests complete in 30 seconds, full suite in 2-5 minutes
@@ -164,7 +164,7 @@ python -m pytest tests/unit/test_[failing_file].py -v --tb=short
 - ✅ **BeautifulSoup Compatibility**: Updated deprecated `text=` parameter to `string=` for modern BeautifulSoup versions  
 - ✅ **BrightData Bug**: Fixed malformed HTML handling in extractor
 - ✅ **Timeout Resolution**: Isolated slow network simulation tests  
-- ✅ **Systematic Execution**: Created runners to handle 460+ tests reliably
+- ✅ **Systematic Execution**: Created runners to handle 370+ tests reliably
 - ✅ **Documentation**: Comprehensive test guidance and troubleshooting
 
 ## 🏗️ **Architecture**
@@ -206,4 +206,4 @@ python -m playwright install chromium
 
 ---
 
-**🎯 Key Principle**: Use systematic test execution (`quick_test.py` or `run_tests.py`) to avoid timeout issues while maintaining comprehensive coverage of all 460+ tests.
+**🎯 Key Principle**: Use systematic test execution (`quick_test.py` or `run_tests.py`) to avoid timeout issues while maintaining comprehensive coverage of all 370+ tests.

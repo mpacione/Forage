@@ -44,6 +44,32 @@ graph TD
     B -->|"Good quality"| Done
 ```
 
+### YouTube Extraction Fallback Chain
+
+YouTube URLs are routed to a dedicated 4-tier fallback chain instead of the general web extraction cascade:
+
+```mermaid
+graph TD
+    YT["YouTube URL"] --> T1["1. youtube-transcript-api"]
+    T1 -->|"PO token / IP block"| T2["2. yt-dlp subtitles"]
+    T2 -->|"No subtitles"| T3["3. yt-dlp metadata"]
+    T3 -->|"Complete block"| T4["4. oEmbed API"]
+    T1 -->|"Success"| Done["✅ Content extracted"]
+    T2 -->|"Success"| Done
+    T3 -->|"Success"| Done
+    T4 -->|"Success"| Done
+    T4 -->|"Failure"| Fail["❌ No content"]
+```
+
+| Tier | Method | Confidence | What it gets |
+|------|--------|-----------|-------------|
+| 1 | youtube-transcript-api | 0.7–0.95 | Full transcript text |
+| 2 | yt-dlp subtitles (VTT) | 0.6–0.85 | Subtitle text via VTT parser |
+| 3 | yt-dlp metadata | 0.3–0.4 | Title + description (no transcript) |
+| 4 | oEmbed API | 0.15 | Title + author only (bypasses validation) |
+
+Tier 4 (oEmbed) bypasses the standard content validation gate (which requires 100+ words) since it returns only ~10-20 words. It uses a simple `result and result.content` check instead.
+
 ### Pre-flight URL Check
 
 Before invoking the extraction cascade, the service performs a lightweight HTTP HEAD request to detect dead URLs early:

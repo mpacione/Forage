@@ -36,6 +36,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Content quality gates | Three-tier signal strength gating (`DegradedContentError` for 0.0 and None+no-description, `LowStrengthSignalError` for <0.3, multi-indicator for None+description), legal page detection, sidebar detection, 404 detection | `entities/service.py`, `content_fetching/service.py` |
 | Image generation quality gate | Skips Haiku prompt engineering and Gemini rendering when `signal_strength` is None or below 0.3, saving API costs on low-quality signals | `image_generation/service.py` |
 | Extraction pipeline V2 | Simplified 4-tool smart router replacing 14 extractors | web-extractor |
+| YouTube extraction fallback chain | 4-tier fallback: youtube-transcript-api → yt-dlp subtitles (VTT parser) → yt-dlp metadata → oEmbed; confidence degradation per tier (0.95→0.85→0.4→0.15) | web-extractor `extraction_pipeline_v2.py` |
 | Centralized logging | structlog with JSON/console renderers, structured events across all services | `logging_setup.py` |
 | Context propagation | `signal_id` auto-attached to all log events during dispatch via structlog contextvars | `worker/dispatcher.py` |
 | Pipeline stage timing | `stage_completed` event with stage name and `duration_ms` per dispatch call | `worker/dispatcher.py` |
@@ -83,7 +84,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 11 | Community reports | Pending | LLM-generated summaries for each community cluster |
 | 12 | Batch API mode | Pending | Anthropic/Gemini batch APIs for 50% cost savings on bulk processing (14K Slack URLs) |
 | 13 | Per-stage concurrency | Pending | Separate semaphores per pipeline stage tuned to each API's rate limits |
-| 14 | YouTube extraction fallback chain | Pending | 4-tier fallback in web-extractor: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata-only → oEmbed; handles PO token issues and IP blocking |
+| 14 | YouTube extraction fallback chain | ✅ Done | 4-tier fallback in web-extractor: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata-only → oEmbed; handles PO token issues and IP blocking |
 
 ## Open items
 
@@ -97,7 +98,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage
 - [ ] Batch API mode — Anthropic/Gemini batch APIs for 50% cost savings on 14K+ Slack URL backlog
 - [ ] Per-stage concurrency — separate semaphores per pipeline stage (fetch: 20, LLM: 5, image: 3)
-- [ ] YouTube extraction fallback — 4-tier chain (youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata → oEmbed) in web-extractor; requires `yt-dlp` package
+- [x] YouTube extraction fallback — 4-tier chain (youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata → oEmbed) in web-extractor; `yt-dlp` added, VTT parser, confidence degradation per tier
 - [ ] Hero image serving — base64 embedding makes HTML cards ~1.5MB each; need a lightweight serving solution (e.g., local dev server, API-served images, or optimized thumbnails) for scalable card browsing
 
 ## Empirical results (35-URL e2e batch reprocess)

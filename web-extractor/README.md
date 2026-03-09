@@ -69,6 +69,7 @@ python -m src.main main --interactive
 - **DNS Pre-Validation**: Instant failure detection (3s vs 15s+) for non-existent domains
 - **Health and Academic Content**: Specialized extractors for medical content and research papers with higher quality thresholds
 - **Quality-Optimized Thresholds**: Content-type specific word count and confidence requirements
+- **YouTube 4-Tier Fallback Chain**: youtube-transcript-api → yt-dlp subtitles (VTT parser) → yt-dlp metadata → oEmbed API, with confidence degradation per tier
 - **Enhanced Fallback Strategies**: Reddit/social media fallback chains for improved success rates
 - **Playwright Middle-Tier**: Free local browser rendering attempted before paid BrightData fallback
 - **Global Quality Floor**: Rejects ultra-sparse results (< 30 words) regardless of extraction method

@@ -18,6 +18,9 @@ class ExtractionMethod(str, Enum):
     YOUTUBE_TRANSCRIPT = "youtube_transcript"
     PDF_EXTRACTION = "pdf_extraction"
     JINA_READER = "jina_reader"
+    YTDLP_SUBTITLES = "ytdlp_subtitles"
+    YTDLP_METADATA = "ytdlp_metadata"
+    OEMBED = "oembed"
 
 
 class ExtractionStatus(str, Enum):
