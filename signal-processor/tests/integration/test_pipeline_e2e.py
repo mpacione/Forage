@@ -73,6 +73,7 @@ def _build_dispatcher(
         signal_repo=signal_repo,
         image_generator=FakeImageGenerator(),
         output_dir=Path(tempfile.mkdtemp()) / "hero-images",
+        llm_client=llm_client,
     )
 
     return create_pipeline_dispatcher(
