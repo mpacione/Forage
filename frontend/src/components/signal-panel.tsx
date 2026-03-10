@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSignal } from "@/hooks/use-signals";
 import { fetchEntity } from "@/lib/api-client";
@@ -147,7 +147,12 @@ export const SignalPanel = ({
         data-testid="signal-panel"
         className="fixed right-0 top-0 z-50 flex h-full w-[480px] flex-col overflow-y-auto bg-background shadow-xl"
       >
-        <div className="flex items-center justify-end gap-1 p-4">
+        <div className="flex items-center justify-between p-4">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+            <FileText className="h-4 w-4" />
+            Signal
+          </span>
+          <div className="flex items-center gap-1">
           {card && (
             <Button
               variant="ghost"
@@ -166,6 +171,7 @@ export const SignalPanel = ({
           >
             <X className="h-4 w-4" />
           </Button>
+          </div>
         </div>
 
         {!card && <SignalPanelSkeleton />}

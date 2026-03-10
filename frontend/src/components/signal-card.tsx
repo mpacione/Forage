@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import type { SearchResultItem } from "@/schemas";
 
 type SignalCardProps = {
@@ -49,6 +50,7 @@ export const SignalCard = ({ signal, onClick }: SignalCardProps) => {
           {signal.date && (
             <span data-testid="signal-date">{formatDate(signal.date)}</span>
           )}
+          <FileText data-testid="signal-icon" className="ml-auto h-3.5 w-3.5 opacity-40" />
         </div>
       </div>
     </button>

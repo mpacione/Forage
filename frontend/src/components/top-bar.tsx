@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { ChevronDown, Plus, Search } from "lucide-react";
+import { ArrowLeft, ChevronDown, FolderOpen, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { LucideIcon } from "lucide-react";
 import type { Project } from "@/schemas";
 
 type Breadcrumb = {
   label: string;
   href?: string;
+  icon?: LucideIcon;
 };
 
 type SortOption = {
@@ -19,6 +21,7 @@ type SharedProps = {
   onAddUrl?: () => void;
   sortOptions?: SortOption[];
   onSortChange?: (value: string) => void;
+  searchValue?: string;
 };
 
 type ProjectFeedProps = SharedProps & {
@@ -33,7 +36,13 @@ type BreadcrumbProps = SharedProps & {
   breadcrumbs: Breadcrumb[];
 };
 
-type TopBarProps = ProjectFeedProps | BreadcrumbProps;
+type SearchResultsProps = SharedProps & {
+  variant: "search-results";
+  projectName: string;
+  onBack: () => void;
+};
+
+type TopBarProps = ProjectFeedProps | BreadcrumbProps | SearchResultsProps;
 
 export const TopBar = (props: TopBarProps) => {
   const { variant, onSearchChange, onAddUrl, sortOptions, onSortChange } = props;
@@ -64,11 +73,12 @@ export const TopBar = (props: TopBarProps) => {
       return (
         <div ref={switcherRef} className="relative">
           <button
-            className="flex items-center gap-1 text-lg font-semibold hover:text-muted-foreground"
+            className="flex items-center gap-1 text-sm font-medium hover:text-muted-foreground"
             onClick={() => setIsSwitcherOpen((prev) => !prev)}
           >
+            <FolderOpen className="h-3.5 w-3.5" />
             {props.projectName}
-            <ChevronDown className="h-4 w-4" />
+            <ChevronDown className="h-3.5 w-3.5" />
           </button>
           {isSwitcherOpen && (
             <div className="absolute left-0 top-full mt-1 w-64 rounded-md border bg-background shadow-lg">
@@ -94,38 +104,70 @@ export const TopBar = (props: TopBarProps) => {
     }
 
     return (
-      <span className="text-lg font-semibold">{props.projectName}</span>
+      <span className="flex items-center gap-1 text-sm font-medium">
+        <FolderOpen className="h-3.5 w-3.5" />
+        {props.projectName}
+      </span>
     );
   };
+
+  const renderLeftSection = () => {
+    if (variant === "project-feed") {
+      return renderProjectName();
+    }
+
+    if (variant === "search-results") {
+      return (
+        <button
+          className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          aria-label={`Back to ${props.projectName}`}
+          onClick={props.onBack}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to {props.projectName}
+        </button>
+      );
+    }
+
+    return (
+      <nav className="flex items-center gap-1 text-sm">
+        {props.breadcrumbs.map((crumb, index) => {
+          const CrumbIcon = crumb.icon;
+          return (
+            <span key={crumb.href ?? index} className="flex items-center gap-1">
+              {index > 0 && (
+                <span className="text-muted-foreground">/</span>
+              )}
+              {crumb.href ? (
+                <Link
+                  href={crumb.href}
+                  className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                >
+                  {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5" />}
+                  {crumb.label}
+                </Link>
+              ) : (
+                <span className="flex items-center gap-1 font-medium">
+                  {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5" />}
+                  {crumb.label}
+                </span>
+              )}
+            </span>
+          );
+        })}
+      </nav>
+    );
+  };
+
+  const searchInputControlProps =
+    props.searchValue !== undefined
+      ? { value: props.searchValue }
+      : {};
 
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
       <div className="flex-1">
-        {variant === "project-feed" ? (
-          renderProjectName()
-        ) : (
-          <nav className="flex items-center gap-1 text-sm">
-            {props.breadcrumbs.map((crumb, index) => {
-              return (
-                <span key={crumb.href ?? index} className="flex items-center gap-1">
-                  {index > 0 && (
-                    <span className="text-muted-foreground">/</span>
-                  )}
-                  {crumb.href ? (
-                    <Link
-                      href={crumb.href}
-                      className="text-muted-foreground hover:text-foreground"
-                    >
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span className="font-medium">{crumb.label}</span>
-                  )}
-                </span>
-              );
-            })}
-          </nav>
-        )}
+        {renderLeftSection()}
       </div>
 
       <div className="relative w-64">
@@ -134,6 +176,7 @@ export const TopBar = (props: TopBarProps) => {
           placeholder="Search signals..."
           className="h-9 w-full rounded-md border border-input bg-transparent pl-8 pr-2.5 py-1 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           onChange={(e) => onSearchChange(e.target.value)}
+          {...searchInputControlProps}
         />
       </div>
 

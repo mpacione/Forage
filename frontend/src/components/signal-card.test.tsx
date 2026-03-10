@@ -90,4 +90,14 @@ describe("SignalCard", () => {
 
     expect(screen.queryByAltText("favicon")).not.toBeInTheDocument();
   });
+
+  it("should render a signal type icon in the metadata row", () => {
+    const signal = getMockSearchResultItem();
+
+    const { container } = render(
+      <SignalCard signal={signal} onClick={() => {}} />
+    );
+
+    expect(container.querySelector("[data-testid='signal-icon']")).toBeInTheDocument();
+  });
 });

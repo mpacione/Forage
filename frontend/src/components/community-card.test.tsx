@@ -99,4 +99,14 @@ describe("CommunityCard", () => {
 
     expect(container.querySelector("[data-depth-indicator]")).not.toBeInTheDocument();
   });
+
+  it("should render a collection type icon in the card footer", () => {
+    const community = getMockCommunity();
+
+    const { container } = render(
+      <CommunityCard community={community} onClick={() => {}} />
+    );
+
+    expect(container.querySelector("[data-testid='collection-icon']")).toBeInTheDocument();
+  });
 });

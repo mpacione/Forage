@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowLeft, FolderOpen, Layers } from "lucide-react";
 import { useEntity, useSignalsByEntity } from "@/hooks/use-signals";
+import { Button } from "@/components/ui/button";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { SignalCard } from "./signal-card";
 import { EntityChip } from "./entity-chip";
+import { EntityTypeIcon, ENTITY_TYPE_ICONS } from "./entity-type-icon";
 import { EntityPageSkeleton } from "./skeletons";
 import type { EntityType } from "@/schemas";
 
@@ -13,9 +16,12 @@ type EntityPageProps = {
   projectId: string;
   projectName: string;
   entityId: string;
+  communityName?: string;
+  communityHref?: string;
   onEntityClick?: (entityId: string) => void;
   onSignalClick?: (signalId: string) => void;
   onAddUrl?: () => void;
+  onBack?: () => void;
 };
 
 const TYPE_COLORS: Record<EntityType, string> = {
@@ -36,9 +42,12 @@ export const EntityPage = ({
   projectId,
   projectName,
   entityId,
+  communityName,
+  communityHref,
   onEntityClick,
   onSignalClick,
   onAddUrl,
+  onBack,
 }: EntityPageProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest");
@@ -67,8 +76,14 @@ export const EntityPage = ({
       <TopBar
         variant="breadcrumb"
         breadcrumbs={[
-          { label: projectName, href: `/projects/${projectId}` },
-          { label: entity?.name ?? "Loading..." },
+          { label: projectName, href: `/projects/${projectId}`, icon: FolderOpen },
+          ...(communityName && communityHref
+            ? [{ label: communityName, href: communityHref, icon: Layers }]
+            : []),
+          {
+            label: entity?.name ?? "Loading...",
+            ...(entity ? { icon: ENTITY_TYPE_ICONS[entity.type] } : {}),
+          },
         ]}
         onSearchChange={setSearchQuery}
         onAddUrl={onAddUrl}
@@ -85,15 +100,26 @@ export const EntityPage = ({
         {entity && (
           <div className="mb-8">
             <div className="flex items-center gap-3">
+              {onBack && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Go back"
+                  onClick={onBack}
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              )}
               <h1 className="text-2xl font-bold">{entity.name}</h1>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TYPE_COLORS[entity.type]}`}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${TYPE_COLORS[entity.type]}`}
               >
+                <EntityTypeIcon type={entity.type} className="h-3 w-3" />
                 {entity.type}
               </span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Mentioned in {entity.mention_count} signals
+              Mentioned in {entity.mention_count} {entity.mention_count === 1 ? "signal" : "signals"}
             </p>
             {entity.description && (
               <p className="mt-2 text-sm">{entity.description}</p>

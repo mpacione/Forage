@@ -61,7 +61,7 @@ describe("EntityPage", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/mentioned in 47 signals/i)).toBeInTheDocument();
+      expect(screen.getByText(/mentioned in 2 signals/i)).toBeInTheDocument();
     });
   });
 
@@ -175,6 +175,76 @@ describe("EntityPage", () => {
         screen.getByText(/no connected entities found/i)
       ).toBeInTheDocument();
     });
+  });
+
+  it("should render a back button next to the entity heading", async () => {
+    render(<EntityPage {...defaultProps} onBack={() => {}} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "OpenAI" })).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByRole("button", { name: /go back/i })
+    ).toBeInTheDocument();
+  });
+
+  it("should call onBack when back button is clicked", async () => {
+    const onBack = vi.fn();
+    const user = userEvent.setup();
+
+    render(<EntityPage {...defaultProps} onBack={onBack} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "OpenAI" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /go back/i }));
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("should render community in breadcrumb when communityName and communityHref are provided", async () => {
+    render(
+      <EntityPage
+        {...defaultProps}
+        communityName="LLMs"
+        communityHref="/projects/proj-001/communities/comm-llm"
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    const communityLink = screen.getByRole("link", { name: "LLMs" });
+    expect(communityLink).toBeInTheDocument();
+    expect(communityLink).toHaveAttribute(
+      "href",
+      "/projects/proj-001/communities/comm-llm"
+    );
+  });
+
+  it("should not render community in breadcrumb when communityName is not provided", async () => {
+    render(<EntityPage {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(screen.queryByRole("link", { name: "LLMs" })).not.toBeInTheDocument();
+  });
+
+  it("should not render a back button when onBack is not provided", async () => {
+    render(<EntityPage {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "OpenAI" })).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByRole("button", { name: /go back/i })
+    ).not.toBeInTheDocument();
   });
 
   it("should show empty state when entity has no signals", async () => {

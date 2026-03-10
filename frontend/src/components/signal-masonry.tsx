@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FolderOpen, Layers } from "lucide-react";
 import { useCommunitySignals } from "@/hooks/use-projects";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
@@ -50,8 +51,8 @@ export const SignalMasonry = ({
       <TopBar
         variant="breadcrumb"
         breadcrumbs={[
-          { label: projectName, href: `/projects/${projectId}` },
-          { label: communityName },
+          { label: projectName, href: `/projects/${projectId}`, icon: FolderOpen },
+          { label: communityName, icon: Layers },
         ]}
         onSearchChange={setSearchQuery}
         onAddUrl={onAddUrl}

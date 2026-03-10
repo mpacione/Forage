@@ -1,3 +1,4 @@
+import { EntityTypeIcon } from "./entity-type-icon";
 import type { Entity, EntityType } from "@/schemas";
 
 type EntityChipProps = {
@@ -43,6 +44,7 @@ export const EntityChip = ({ entity, onClick }: EntityChipProps) => {
       onClick={onClick}
       className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${colorClasses}`}
     >
+      <EntityTypeIcon type={entity.type} className="h-3 w-3" />
       <span>{entity.name}</span>
       <span className="opacity-60">{abbreviation}</span>
     </button>

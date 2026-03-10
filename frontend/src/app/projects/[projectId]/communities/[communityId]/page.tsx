@@ -23,7 +23,13 @@ export default function CommunityPage() {
 
   const handleEntityClick = (entityId: string) => {
     setSelectedSignalId(null);
-    router.push(`/projects/${params.projectId}/entities/${entityId}`);
+    const communityParams = new URLSearchParams({
+      communityId: params.communityId,
+      communityName,
+    });
+    router.push(
+      `/projects/${params.projectId}/entities/${entityId}?${communityParams.toString()}`
+    );
   };
 
   return (

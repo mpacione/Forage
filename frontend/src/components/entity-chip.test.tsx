@@ -73,4 +73,14 @@ describe("EntityChip", () => {
     const chip = screen.getByRole("button");
     expect(chip.className).toContain("blue");
   });
+
+  it("should render an icon for the entity type", () => {
+    const entity = getMockEntity({ type: "TECHNOLOGY" });
+
+    const { container } = render(
+      <EntityChip entity={entity} onClick={() => {}} />
+    );
+
+    expect(container.querySelector("button svg")).toBeInTheDocument();
+  });
 });

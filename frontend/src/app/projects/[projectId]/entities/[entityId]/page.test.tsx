@@ -6,7 +6,8 @@ import EntityRoutePage from "./page";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ projectId: "proj-human-ai", entityId: "ent-openai" }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const API_BASE = "http://localhost:8000";

@@ -9,7 +9,7 @@ import {
   getMockEntity,
 } from "./fixtures";
 
-import type { SignalDetailResponse } from "@/schemas";
+import type { SignalDetailResponse, Entity } from "@/schemas";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -203,18 +203,32 @@ export const handlers = [
   http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
     const entityId = params.entityId as string;
 
+    const ENTITY_NAMES: Record<string, { name: string; type: Entity["type"] }> = {
+      "ent-openai": { name: "OpenAI", type: "ORGANIZATION" },
+      "ent-google": { name: "Google", type: "ORGANIZATION" },
+      "ent-anthropic": { name: "Anthropic", type: "ORGANIZATION" },
+      "ent-gpt4": { name: "GPT-4", type: "PRODUCT" },
+      "ent-dalle": { name: "DALL-E", type: "PRODUCT" },
+      "ent-chatgpt": { name: "ChatGPT", type: "PRODUCT" },
+      "ent-altman": { name: "Sam Altman", type: "PERSON" },
+      "ent-gpt5": { name: "GPT-5", type: "PRODUCT" },
+      "ent-eu": { name: "European Union", type: "ORGANIZATION" },
+      "ent-crispr": { name: "CRISPR", type: "TECHNOLOGY" },
+      "ent-quantum": { name: "Quantum Computing", type: "TECHNOLOGY" },
+    };
+
+    const match = ENTITY_NAMES[entityId];
+    const mentionCount = MOCK_SIGNALS.filter((s) =>
+      s.entity_ids?.includes(entityId)
+    ).length;
     const entity = getMockEntity({
       id: entityId,
-      name:
-        entityId === "ent-openai"
-          ? "OpenAI"
-          : entityId === "ent-google"
-            ? "Google"
-            : "Unknown Entity",
-      type: "ORGANIZATION",
+      name: match?.name ?? "Unknown Entity",
+      type: match?.type ?? "ORGANIZATION",
+      mention_count: mentionCount,
     });
 
-    const detail = getMockEntityDetailResponse({ entity });
+    const detail = getMockEntityDetailResponse({ entity, signal_count: mentionCount });
     return HttpResponse.json(detail);
   }),
 

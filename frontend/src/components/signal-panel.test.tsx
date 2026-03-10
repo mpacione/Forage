@@ -25,6 +25,14 @@ describe("SignalPanel", () => {
     onEntityClick: vi.fn(),
   };
 
+  it("should render a signal label with icon in the panel header", () => {
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(screen.getByText("Signal")).toBeInTheDocument();
+  });
+
   it("should render skeleton while loading", () => {
     render(<SignalPanel {...defaultProps} />, {
       wrapper: createQueryWrapper(),

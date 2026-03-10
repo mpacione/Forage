@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Layers } from "lucide-react";
 import type { Community } from "@/schemas";
 
 type CommunityCardProps = {
@@ -63,14 +64,15 @@ export const CommunityCard = ({ community, onClick }: CommunityCardProps) => {
 
       <div className="p-3">
         <h3 className="font-semibold leading-tight">{community.name}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {community.signal_count} signals
-        </p>
-        {hasSubCommunities && (
-          <p className="text-sm text-muted-foreground">
-            {community.sub_community_count} sub-topics
-          </p>
-        )}
+        <div className="mt-1 flex items-end justify-between">
+          <div className="text-sm text-muted-foreground">
+            <p>{community.signal_count} signals</p>
+            {hasSubCommunities && (
+              <p>{community.sub_community_count} sub-topics</p>
+            )}
+          </div>
+          <Layers data-testid="collection-icon" className="h-3.5 w-3.5 text-muted-foreground opacity-40" />
+        </div>
       </div>
     </button>
   );

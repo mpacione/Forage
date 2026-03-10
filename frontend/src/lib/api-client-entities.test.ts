@@ -19,7 +19,7 @@ describe("fetchEntity", () => {
 
     expect(detail.entity.name).toBe("OpenAI");
     expect(detail.entity.type).toBe("ORGANIZATION");
-    expect(detail.signal_count).toBe(47);
+    expect(detail.signal_count).toBe(2);
   });
 
   it("should include connected entities grouped by relationship type", async () => {

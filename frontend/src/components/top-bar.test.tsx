@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
+import { FolderOpen, Layers } from "lucide-react";
 import { TopBar } from "./top-bar";
 
 describe("TopBar", () => {
@@ -201,6 +202,60 @@ describe("TopBar", () => {
     });
   });
 
+  describe("search results variant", () => {
+    it("should render a back button with the project name", () => {
+      render(
+        <TopBar
+          variant="search-results"
+          projectName="Human AI Futures"
+          searchValue="Quantum"
+          onSearchChange={() => {}}
+          onBack={() => {}}
+        />
+      );
+
+      expect(
+        screen.getByRole("button", { name: /back to human ai futures/i })
+      ).toBeInTheDocument();
+    });
+
+    it("should render the search input with the current search value", () => {
+      render(
+        <TopBar
+          variant="search-results"
+          projectName="Human AI Futures"
+          searchValue="Quantum"
+          onSearchChange={() => {}}
+          onBack={() => {}}
+        />
+      );
+
+      const searchInput = screen.getByPlaceholderText("Search signals...");
+      expect(searchInput).toHaveValue("Quantum");
+    });
+
+    it("should call onBack when back button is clicked", async () => {
+      const user = userEvent.setup();
+      const onBack = vi.fn();
+
+      render(
+        <TopBar
+          variant="search-results"
+          projectName="Human AI Futures"
+          searchValue="Quantum"
+          onSearchChange={() => {}}
+          onBack={onBack}
+        />
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: /back to human ai futures/i })
+      );
+
+      expect(onBack).toHaveBeenCalledOnce();
+    });
+  });
+
   describe("breadcrumb variant", () => {
     it("should render breadcrumb segments", () => {
       render(
@@ -232,6 +287,22 @@ describe("TopBar", () => {
 
       const link = screen.getByRole("link", { name: "Human AI Futures" });
       expect(link).toHaveAttribute("href", "/projects/proj-1");
+    });
+
+    it("should render breadcrumb icons when provided", () => {
+      const { container } = render(
+        <TopBar
+          variant="breadcrumb"
+          breadcrumbs={[
+            { label: "Human AI Futures", href: "/projects/proj-1", icon: FolderOpen },
+            { label: "LLMs", href: "/communities/comm-1", icon: Layers },
+          ]}
+          onSearchChange={() => {}}
+        />
+      );
+
+      const svgs = container.querySelectorAll("nav svg");
+      expect(svgs.length).toBeGreaterThanOrEqual(2);
     });
 
     it("should render breadcrumbs without href as non-link text", () => {
