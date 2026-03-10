@@ -11,6 +11,7 @@ type ProjectFeedProps = {
   projectName: string;
   onCommunityClick?: (communityId: string) => void;
   onSearchChange?: (value: string) => void;
+  onAddUrl?: () => void;
 };
 
 export const ProjectFeed = ({
@@ -18,6 +19,7 @@ export const ProjectFeed = ({
   projectName,
   onCommunityClick,
   onSearchChange,
+  onAddUrl,
 }: ProjectFeedProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const { data: communities, isLoading } = useCommunities(projectId);
@@ -41,6 +43,7 @@ export const ProjectFeed = ({
         variant="project-feed"
         projectName={projectName}
         onSearchChange={handleSearchChange}
+        onAddUrl={onAddUrl}
       />
 
       <main className="p-4">

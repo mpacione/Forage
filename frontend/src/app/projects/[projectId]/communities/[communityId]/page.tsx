@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useProjects, useCommunity } from "@/hooks/use-projects";
 import { SignalMasonry } from "@/components/signal-masonry";
 import { SignalPanel } from "@/components/signal-panel";
+import { UrlImportDrawer } from "@/components/url-import-drawer";
 
 export default function CommunityPage() {
   const params = useParams<{ projectId: string; communityId: string }>();
@@ -12,6 +13,7 @@ export default function CommunityPage() {
   const { data: projects } = useProjects();
   const { data: community } = useCommunity(params.communityId);
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const project = projects?.find((p) => p.id === params.projectId);
   const projectName = project?.name ?? "Loading...";
@@ -30,11 +32,16 @@ export default function CommunityPage() {
         communityId={params.communityId}
         communityName={communityName}
         onSignalClick={setSelectedSignalId}
+        onAddUrl={() => setIsDrawerOpen(true)}
       />
       <SignalPanel
         signalId={selectedSignalId}
         onClose={() => setSelectedSignalId(null)}
         onEntityClick={handleEntityClick}
+      />
+      <UrlImportDrawer
+        isOpen={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
       />
     </>
   );

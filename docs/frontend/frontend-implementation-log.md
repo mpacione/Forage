@@ -336,3 +336,17 @@ Implementation history recorded as work is completed.
 **TopBar fix**: breadcrumb key uses `href ?? index` to avoid duplicate key warnings during loading.
 
 **Test totals**: 130 tests across 21 files, all passing. Zero TypeScript errors.
+
+### Phase 4: URL Import + Polish (in progress)
+
+#### 4.1 URL Import Drawer (completed)
+
+**Components**:
+- `UrlImportDrawer` (`src/components/url-import-drawer.tsx`) — right-side drawer (360px) with URL text input, client-side validation (must start with http), `useMutation` calling `createSignal` API, success message, input cleared after submission. Close button. 7 tests.
+
+**TopBar wiring**:
+- Added `onAddUrl` optional callback to `TopBar` props (both variants), wired to "+" button click. 1 new test.
+- Threaded `onAddUrl` prop through `ProjectFeed`, `SignalMasonry`, `EntityPage` components.
+- All 3 route pages (`projects/[projectId]`, `communities/[communityId]`, `entities/[entityId]`) now manage drawer open/close state and render `UrlImportDrawer`.
+
+**Test totals**: 138 tests across 22 files, all passing. Zero TypeScript errors.

@@ -11,18 +11,20 @@ type ProjectFeedProps = {
   variant: "project-feed";
   projectName: string;
   onSearchChange: (value: string) => void;
+  onAddUrl?: () => void;
 };
 
 type BreadcrumbProps = {
   variant: "breadcrumb";
   breadcrumbs: Breadcrumb[];
   onSearchChange: (value: string) => void;
+  onAddUrl?: () => void;
 };
 
 type TopBarProps = ProjectFeedProps | BreadcrumbProps;
 
 export const TopBar = (props: TopBarProps) => {
-  const { variant, onSearchChange } = props;
+  const { variant, onSearchChange, onAddUrl } = props;
 
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
@@ -63,7 +65,7 @@ export const TopBar = (props: TopBarProps) => {
         />
       </div>
 
-      <Button variant="outline" size="icon" aria-label="Add URL">
+      <Button variant="outline" size="icon" aria-label="Add URL" onClick={onAddUrl}>
         <Plus className="h-4 w-4" />
       </Button>
     </header>

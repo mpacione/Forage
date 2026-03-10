@@ -12,6 +12,7 @@ type SignalMasonryProps = {
   communityId: string;
   communityName: string;
   onSignalClick?: (signalId: string) => void;
+  onAddUrl?: () => void;
 };
 
 export const SignalMasonry = ({
@@ -20,6 +21,7 @@ export const SignalMasonry = ({
   communityId,
   communityName,
   onSignalClick,
+  onAddUrl,
 }: SignalMasonryProps) => {
   const [_searchQuery, setSearchQuery] = useState("");
   const { data: signalsResponse, isLoading } =
@@ -37,6 +39,7 @@ export const SignalMasonry = ({
           { label: communityName },
         ]}
         onSearchChange={setSearchQuery}
+        onAddUrl={onAddUrl}
       />
 
       <main className="p-4">

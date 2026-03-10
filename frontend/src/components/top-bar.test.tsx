@@ -60,6 +60,23 @@ describe("TopBar", () => {
         screen.getByRole("button", { name: /add url/i })
       ).toBeInTheDocument();
     });
+
+    it("should call onAddUrl when add URL button is clicked", async () => {
+      const user = userEvent.setup();
+      const onAddUrl = vi.fn();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={() => {}}
+          onAddUrl={onAddUrl}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /add url/i }));
+      expect(onAddUrl).toHaveBeenCalledOnce();
+    });
   });
 
   describe("breadcrumb variant", () => {

@@ -13,6 +13,7 @@ type EntityPageProps = {
   entityId: string;
   onEntityClick?: (entityId: string) => void;
   onSignalClick?: (signalId: string) => void;
+  onAddUrl?: () => void;
 };
 
 const TYPE_COLORS: Record<EntityType, string> = {
@@ -35,6 +36,7 @@ export const EntityPage = ({
   entityId,
   onEntityClick,
   onSignalClick,
+  onAddUrl,
 }: EntityPageProps) => {
   const { data: entityDetail } = useEntity(entityId);
   const { data: signalsResponse } = useSignalsByEntity(entityId);
@@ -52,6 +54,7 @@ export const EntityPage = ({
           { label: entity?.name ?? "Loading..." },
         ]}
         onSearchChange={() => {}}
+        onAddUrl={onAddUrl}
       />
 
       <main className="p-4">
