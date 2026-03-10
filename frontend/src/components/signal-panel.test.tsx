@@ -170,4 +170,31 @@ describe("SignalPanel", () => {
 
     expect(container.querySelector("[data-testid='signal-panel']")).not.toBeInTheDocument();
   });
+
+  it("should lock body scroll when panel is open", () => {
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+
+  it("should restore body scroll when panel closes", () => {
+    const Wrapper = createQueryWrapper();
+    const { rerender } = render(
+      <Wrapper>
+        <SignalPanel {...defaultProps} />
+      </Wrapper>
+    );
+
+    expect(document.body.style.overflow).toBe("hidden");
+
+    rerender(
+      <Wrapper>
+        <SignalPanel signalId={null} onClose={() => {}} onEntityClick={() => {}} />
+      </Wrapper>
+    );
+
+    expect(document.body.style.overflow).toBe("");
+  });
 });

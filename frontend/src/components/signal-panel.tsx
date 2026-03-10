@@ -51,6 +51,17 @@ export const SignalPanel = ({
       return;
     }
 
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [signalId]);
+
+  useEffect(() => {
+    if (!signalId) {
+      return;
+    }
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();

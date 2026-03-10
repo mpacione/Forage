@@ -365,3 +365,17 @@ Implementation history recorded as work is completed.
 - `EntityPage` — renders `EntityPageSkeleton` when entity data hasn't loaded yet. 1 new test.
 
 **Test totals**: 150 tests across 23 files, all passing. Zero TypeScript errors.
+
+#### 4.3 Error Handling (completed)
+
+**Dependencies**: installed shadcn `sonner` (toast notifications) and `alert-dialog` components
+
+**Components**:
+- `ErrorBoundary` (`src/components/error-boundary.tsx`) — React class component using `getDerivedStateFromError`. Catches render crashes, shows "Something went wrong" fallback with "Try again" button that resets error state. 3 tests.
+- `ErrorDialog` (`src/components/error-dialog.tsx`) — blocking modal dialog with title, message, dismiss button. Conditionally rendered via `isOpen` prop. 4 tests.
+
+**Integration**:
+- `providers.tsx` — added Sonner `<Toaster />` for non-blocking toast notifications
+- `url-import-drawer.tsx` — mutation `onError` handler now catches API errors. `ApiError` messages shown inline (e.g., "This URL has already been submitted" for 409), generic fallback "Something went wrong" for unknown errors. 2 new tests.
+
+**Test totals**: 159 tests across 25 files, all passing. Zero TypeScript errors.
