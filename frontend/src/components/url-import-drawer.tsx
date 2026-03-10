@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { createSignal } from "@/lib/api-client";
+import { createSignal, ApiError } from "@/lib/api-client";
 
 type UrlImportDrawerProps = {
   isOpen: boolean;
@@ -15,6 +15,7 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
   const [url, setUrl] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: (submittedUrl: string) => createSignal(submittedUrl),
@@ -22,11 +23,21 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
       setUrl("");
       setSuccessMessage("Signal submitted successfully");
       setValidationError(null);
+      setApiError(null);
+    },
+    onError: (error: Error) => {
+      setSuccessMessage(null);
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Something went wrong";
+      setApiError(message);
     },
   });
 
   const handleSubmit = () => {
     setSuccessMessage(null);
+    setApiError(null);
 
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       setValidationError("URL must start with http:// or https://");
@@ -69,6 +80,10 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
 
         {validationError && (
           <p className="text-sm text-destructive">{validationError}</p>
+        )}
+
+        {apiError && (
+          <p className="text-sm text-destructive">{apiError}</p>
         )}
 
         {successMessage && (

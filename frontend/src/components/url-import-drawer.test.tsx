@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
@@ -105,5 +106,70 @@ describe("UrlImportDrawer", () => {
     });
 
     expect(input).toHaveValue("");
+  });
+
+  it("should show error message when API returns duplicate URL", async () => {
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          {
+            error: {
+              code: "DUPLICATE_URL",
+              message: "This URL has already been submitted",
+              existing_signal_id: "sig-existing",
+            },
+          },
+          { status: 409 }
+        );
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/duplicate");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/already been submitted/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("should show error message when API returns a server error", async () => {
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          {
+            error: {
+              code: "INTERNAL_ERROR",
+              message: "Something went wrong on the server",
+            },
+          },
+          { status: 500 }
+        );
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/something went wrong/i)
+      ).toBeInTheDocument();
+    });
   });
 });
