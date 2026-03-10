@@ -3,6 +3,7 @@ import {
   fetchProjects,
   fetchCommunities,
   fetchCommunity,
+  fetchCommunitySignals,
 } from "@/lib/api-client";
 
 export const useProjects = () => {
@@ -24,6 +25,14 @@ export const useCommunity = (communityId: string | null) => {
   return useQuery({
     queryKey: ["community", communityId],
     queryFn: () => fetchCommunity(communityId!),
+    enabled: communityId !== null,
+  });
+};
+
+export const useCommunitySignals = (communityId: string | null) => {
+  return useQuery({
+    queryKey: ["community-signals", communityId],
+    queryFn: () => fetchCommunitySignals({ communityId: communityId! }),
     enabled: communityId !== null,
   });
 };

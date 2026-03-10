@@ -8,7 +8,7 @@ export const getMockSignalCard = (
   source_domain: "techcrunch.com",
   source_url: "https://techcrunch.com/2024/01/15/eu-ai-act",
   date: "2024-01-15",
-  hero_image: "data/hero-images/abc123.png",
+  hero_image: "/data/hero-images/abc123.png",
   hero_image_prompt: null,
   topics: ["artificial_intelligence", "regulation", "europe"],
   sentiment: { polarity: 0.3, confidence: 0.85 },
@@ -47,6 +47,10 @@ export const getMockSearchResultItem = (
   description: "OpenAI has released a new language model.",
   topics: ["artificial_intelligence"],
   processing_status: "completed",
+  source_domain: "techcrunch.com",
+  source_url: "https://techcrunch.com/openai-new-model",
+  date: "2024-03-01",
+  hero_image: "/data/hero-images/search-1.png",
   ...overrides,
 });
 

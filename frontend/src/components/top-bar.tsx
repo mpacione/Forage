@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 type Breadcrumb = {
   label: string;
-  href: string;
+  href?: string;
 };
 
 type ProjectFeedProps = {
@@ -32,21 +32,20 @@ export const TopBar = (props: TopBarProps) => {
         ) : (
           <nav className="flex items-center gap-1 text-sm">
             {props.breadcrumbs.map((crumb, index) => {
-              const isLast = index === props.breadcrumbs.length - 1;
               return (
-                <span key={crumb.href} className="flex items-center gap-1">
+                <span key={crumb.label} className="flex items-center gap-1">
                   {index > 0 && (
                     <span className="text-muted-foreground">/</span>
                   )}
-                  {isLast ? (
-                    <span className="font-medium">{crumb.label}</span>
-                  ) : (
+                  {crumb.href ? (
                     <Link
                       href={crumb.href}
                       className="text-muted-foreground hover:text-foreground"
                     >
                       {crumb.label}
                     </Link>
+                  ) : (
+                    <span className="font-medium">{crumb.label}</span>
                   )}
                 </span>
               );

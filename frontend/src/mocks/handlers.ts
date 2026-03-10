@@ -9,7 +9,22 @@ import {
   getMockEntity,
 } from "./fixtures";
 
+import type { SignalDetailResponse } from "@/schemas";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+const toSearchResultItem = (s: SignalDetailResponse) =>
+  getMockSearchResultItem({
+    signal_id: s.signal_id,
+    title: s.card?.title ?? "",
+    description: s.card?.description,
+    topics: s.card?.topics ?? [],
+    processing_status: s.processing_status,
+    source_domain: s.card?.source_domain ?? null,
+    source_url: s.card?.source_url ?? null,
+    date: s.card?.date ?? null,
+    hero_image: s.card?.hero_image ?? null,
+  });
 
 export const handlers = [
   http.get(`${API_BASE}/health`, () => {
@@ -35,15 +50,9 @@ export const handlers = [
         s.card?.description?.toLowerCase().includes(query.toLowerCase())
     );
 
-    const results = matchingSignals.slice(offset, offset + limit).map((s) =>
-      getMockSearchResultItem({
-        signal_id: s.signal_id,
-        title: s.card?.title ?? "",
-        description: s.card?.description,
-        topics: s.card?.topics ?? [],
-        processing_status: s.processing_status,
-      })
-    );
+    const results = matchingSignals
+      .slice(offset, offset + limit)
+      .map(toSearchResultItem);
 
     return HttpResponse.json({
       results,
@@ -63,15 +72,9 @@ export const handlers = [
       s.entity_ids?.includes(entityId)
     );
 
-    const results = matchingSignals.slice(offset, offset + limit).map((s) =>
-      getMockSearchResultItem({
-        signal_id: s.signal_id,
-        title: s.card?.title ?? "",
-        description: s.card?.description,
-        topics: s.card?.topics ?? [],
-        processing_status: s.processing_status,
-      })
-    );
+    const results = matchingSignals
+      .slice(offset, offset + limit)
+      .map(toSearchResultItem);
 
     return HttpResponse.json({
       results,
@@ -174,24 +177,24 @@ export const handlers = [
     });
   }),
 
-  http.get(`${API_BASE}/communities/:communityId/signals`, ({ request }) => {
+  http.get(`${API_BASE}/communities/:communityId/signals`, ({ request, params }) => {
     const url = new URL(request.url);
+    const communityId = params.communityId as string;
     const limit = Number(url.searchParams.get("limit") ?? "30");
     const offset = Number(url.searchParams.get("offset") ?? "0");
 
-    const signals = MOCK_SIGNALS.slice(offset, offset + limit).map((s) =>
-      getMockSearchResultItem({
-        signal_id: s.signal_id,
-        title: s.card?.title ?? "",
-        description: s.card?.description,
-        topics: s.card?.topics ?? [],
-        processing_status: s.processing_status,
-      })
+    const allCommunityIds = [...MOCK_COMMUNITIES, ...MOCK_SUB_COMMUNITIES].map(
+      (c) => c.id
     );
+    const isKnown = allCommunityIds.includes(communityId);
+
+    const signals = isKnown
+      ? MOCK_SIGNALS.slice(offset, offset + limit).map(toSearchResultItem)
+      : [];
 
     return HttpResponse.json({
       results: signals,
-      total: MOCK_SIGNALS.length,
+      total: isKnown ? MOCK_SIGNALS.length : 0,
       limit,
       offset,
     });

@@ -81,6 +81,10 @@ export const SearchResultItemSchema = z.object({
   description: z.string().nullable().default(null),
   topics: z.array(z.string()).default([]),
   processing_status: z.string(),
+  source_domain: z.string().nullable().default(null),
+  source_url: z.string().nullable().default(null),
+  date: z.string().nullable().default(null),
+  hero_image: z.string().nullable().default(null),
 });
 
 export type SearchResultItem = z.infer<typeof SearchResultItemSchema>;

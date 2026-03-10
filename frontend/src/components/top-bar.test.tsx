@@ -95,13 +95,13 @@ describe("TopBar", () => {
       expect(link).toHaveAttribute("href", "/projects/proj-1");
     });
 
-    it("should render the last breadcrumb as non-link text", () => {
+    it("should render breadcrumbs without href as non-link text", () => {
       render(
         <TopBar
           variant="breadcrumb"
           breadcrumbs={[
             { label: "Human AI Futures", href: "/projects/proj-1" },
-            { label: "Ethics & Regulation", href: "/projects/proj-1/communities/comm-1" },
+            { label: "Ethics & Regulation" },
           ]}
           onSearchChange={() => {}}
         />

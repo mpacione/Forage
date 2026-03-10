@@ -291,3 +291,27 @@ Implementation history recorded as work is completed.
 - Installed shadcn components: dropdown-menu, input, select
 
 **Test totals**: 86 tests across 13 files, all passing. Zero TypeScript errors.
+
+### Phase 2: Signal Masonry (completed)
+
+**Schema extensions** (`src/schemas/signals.ts`):
+- Extended `SearchResultItemSchema` with 4 new nullable fields for card display: `source_domain`, `source_url`, `date`, `hero_image`
+
+**TanStack Query hooks** (`src/hooks/use-projects.ts`):
+- Added `useCommunitySignals(communityId)` — fetches paginated signals for a community
+
+**MSW handler improvements** (`src/mocks/handlers.ts`):
+- Extracted `toSearchResultItem` helper to centralize signal-to-search-result mapping with new display fields
+- Updated community signals handler to return empty results for unknown community IDs
+
+**Components**:
+- `SignalCard` (`src/components/signal-card.tsx`) — hero image (plain `<img>`, omitted if none), title (bold, 2-line truncation), source domain, date formatting (e.g., "Mar 1, 2024"), click handler. 7 tests.
+- `SignalMasonry` (`src/components/signal-masonry.tsx`) — wires TopBar (breadcrumb variant) + MasonryGrid + SignalCards with community signal fetching, empty state. 6 tests.
+
+**TopBar improvements**:
+- Made `href` optional on breadcrumbs — items without `href` render as non-link text (for current-page breadcrumbs)
+
+**Route pages**:
+- `src/app/projects/[projectId]/communities/[communityId]/page.tsx` — fetches project name and community name, renders SignalMasonry. 2 tests.
+
+**Test totals**: 101 tests across 16 files, all passing. Zero TypeScript errors.
