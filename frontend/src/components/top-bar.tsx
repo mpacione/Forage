@@ -33,7 +33,7 @@ export const TopBar = (props: TopBarProps) => {
           <nav className="flex items-center gap-1 text-sm">
             {props.breadcrumbs.map((crumb, index) => {
               return (
-                <span key={crumb.label} className="flex items-center gap-1">
+                <span key={crumb.href ?? index} className="flex items-center gap-1">
                   {index > 0 && (
                     <span className="text-muted-foreground">/</span>
                   )}

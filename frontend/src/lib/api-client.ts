@@ -18,6 +18,8 @@ import {
   CommunityDetailResponseSchema,
 } from "@/schemas/projects";
 import type { Project, Community, CommunityDetailResponse } from "@/schemas/projects";
+import { EntityDetailResponseSchema } from "@/schemas/entities";
+import type { EntityDetailResponse } from "@/schemas/entities";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -193,4 +195,10 @@ export const fetchCommunitySignals = (
     `/communities/${communityId}/signals?${params}`,
     SearchResponseSchema
   );
+};
+
+export const fetchEntity = (
+  entityId: string
+): Promise<EntityDetailResponse> => {
+  return fetchApi(`/entities/${entityId}`, EntityDetailResponseSchema);
 };

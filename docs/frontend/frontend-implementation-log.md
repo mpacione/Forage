@@ -315,3 +315,24 @@ Implementation history recorded as work is completed.
 - `src/app/projects/[projectId]/communities/[communityId]/page.tsx` — fetches project name and community name, renders SignalMasonry. 2 tests.
 
 **Test totals**: 101 tests across 16 files, all passing. Zero TypeScript errors.
+
+### Phase 3: Signal Panel + Entity Page (completed)
+
+**API client extensions** (`src/lib/api-client.ts`):
+- Added `fetchEntity(entityId)` — fetches `EntityDetailResponse` with entity metadata, connected entities, signal count
+
+**TanStack Query hooks** (`src/hooks/use-signals.ts`):
+- Added `useEntity(entityId)` — fetches entity detail with conditional fetching
+
+**Components**:
+- `EntityChip` (`src/components/entity-chip.tsx`) — color-coded pill badge with entity name and type abbreviation (11 type→color mappings, 11 abbreviations). Clickable. 8 tests.
+- `SignalPanel` (`src/components/signal-panel.tsx`) — right-side overlay (480px) with backdrop. Shows signal detail: hero image, title, source line (domain + date + author), description, implications, entity chips. Fetches signal detail and entity data for each entity_id. Escape key and backdrop click close. 10 tests.
+- `EntityPage` (`src/components/entity-page.tsx`) — full page with entity header (name, type badge, mention count, description), connected entities grouped by relationship type (each entity as clickable EntityChip), signal masonry below via `useSignalsByEntity`. 7 tests.
+
+**Route pages**:
+- `src/app/projects/[projectId]/entities/[entityId]/page.tsx` — renders EntityPage with project name lookup, entity click navigates to new entity page. 2 tests.
+- Updated `src/app/projects/[projectId]/communities/[communityId]/page.tsx` — added SignalPanel overlay with signal selection state, entity click navigates to entity page.
+
+**TopBar fix**: breadcrumb key uses `href ?? index` to avoid duplicate key warnings during loading.
+
+**Test totals**: 130 tests across 21 files, all passing. Zero TypeScript errors.

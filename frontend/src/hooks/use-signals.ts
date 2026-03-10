@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchSignal, fetchSearch, fetchSignalsByEntity } from "@/lib/api-client";
+import { fetchSignal, fetchSearch, fetchSignalsByEntity, fetchEntity } from "@/lib/api-client";
 
 export const useSignal = (signalId: string | null) => {
   return useQuery({
@@ -25,6 +25,14 @@ export const useSignalsByEntity = (
   return useQuery({
     queryKey: ["signals-by-entity", entityId, limit, offset],
     queryFn: () => fetchSignalsByEntity({ entityId: entityId!, limit, offset }),
+    enabled: entityId !== null,
+  });
+};
+
+export const useEntity = (entityId: string | null) => {
+  return useQuery({
+    queryKey: ["entity", entityId],
+    queryFn: () => fetchEntity(entityId!),
     enabled: entityId !== null,
   });
 };
