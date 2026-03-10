@@ -21,12 +21,17 @@ export default function ProjectPage() {
     );
   };
 
+  const handleProjectSelect = (projectId: string) => {
+    router.push(`/projects/${projectId}`);
+  };
+
   return (
     <>
       <ProjectFeed
         projectId={params.projectId}
         projectName={projectName}
         onCommunityClick={handleCommunityClick}
+        onProjectSelect={handleProjectSelect}
         onAddUrl={() => setIsDrawerOpen(true)}
       />
       <UrlImportDrawer
