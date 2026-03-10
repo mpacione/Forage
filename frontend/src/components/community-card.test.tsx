@@ -80,6 +80,16 @@ describe("CommunityCard", () => {
     expect(container.querySelector("[data-depth-indicator]")).toBeInTheDocument();
   });
 
+  it("should show two depth indicators for stacked effect when sub-communities exist", () => {
+    const community = getMockCommunity({ sub_community_count: 3 });
+
+    const { container } = render(
+      <CommunityCard community={community} onClick={() => {}} />
+    );
+
+    expect(container.querySelectorAll("[data-depth-indicator]")).toHaveLength(2);
+  });
+
   it("should not show depth indicator for leaf communities", () => {
     const community = getMockCommunity({ sub_community_count: 0 });
 

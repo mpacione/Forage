@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
+import { http, HttpResponse } from "msw";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
+import { getMockEntity, getMockEntityDetailResponse } from "@/mocks/fixtures/entities";
 import { EntityPage } from "./entity-page";
 
 const API_BASE = "http://localhost:8000";
@@ -147,5 +149,56 @@ describe("EntityPage", () => {
     expect(
       screen.queryByText("The Future of AI Regulation in Europe")
     ).not.toBeInTheDocument();
+  });
+
+  it("should show empty state when entity has no connected entities", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+    server.use(
+      http.get(`${API_BASE}/entities/:entityId`, () => {
+        return HttpResponse.json(
+          getMockEntityDetailResponse({
+            entity: getMockEntity({ id: "ent-lonely", name: "Lonely Entity" }),
+            connected_entities: [],
+          })
+        );
+      })
+    );
+
+    render(
+      <EntityPage {...defaultProps} entityId="ent-lonely" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/no connected entities found/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("should show empty state when entity has no signals", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+    server.use(
+      http.get(`${API_BASE}/signals/by-entity/:entityId`, () => {
+        return HttpResponse.json({
+          results: [],
+          total: 0,
+          limit: 20,
+          offset: 0,
+        });
+      })
+    );
+
+    render(<EntityPage {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/no signals mention this entity yet/i)
+      ).toBeInTheDocument();
+    });
   });
 });

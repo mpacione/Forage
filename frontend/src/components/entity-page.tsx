@@ -101,7 +101,7 @@ export const EntityPage = ({
           </div>
         )}
 
-        {connectedGroups.length > 0 && (
+        {entity && connectedGroups.length > 0 && (
           <div className="mb-8">
             {connectedGroups.map((group) => (
               <div key={group.relationship_type} className="mb-4">
@@ -126,6 +126,12 @@ export const EntityPage = ({
           </div>
         )}
 
+        {entity && connectedGroups.length === 0 && (
+          <p className="mb-8 text-sm text-muted-foreground">
+            No connected entities found
+          </p>
+        )}
+
         {signals.length > 0 && (
           <MasonryGrid>
             {signals.map((signal) => (
@@ -136,6 +142,12 @@ export const EntityPage = ({
               />
             ))}
           </MasonryGrid>
+        )}
+
+        {entity && signalsResponse && signals.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No signals mention this entity yet
+          </p>
         )}
       </main>
     </div>

@@ -44,13 +44,19 @@ export const CommunityCard = ({ community, onClick }: CommunityCardProps) => {
     <button
       type="button"
       onClick={onClick}
-      className="group relative w-full cursor-pointer rounded-lg border bg-card text-left shadow-sm transition-shadow hover:shadow-md"
+      className="group relative w-full cursor-pointer rounded-lg border bg-card text-left shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
     >
       {hasSubCommunities && (
-        <div
-          data-depth-indicator
-          className="absolute -bottom-1 left-1 right-1 -z-10 h-2 rounded-b-lg border bg-card"
-        />
+        <>
+          <div
+            data-depth-indicator
+            className="absolute -bottom-1 left-1 right-1 -z-10 h-2 rounded-b-lg border bg-card"
+          />
+          <div
+            data-depth-indicator
+            className="absolute -bottom-2 left-2 right-2 -z-20 h-2 rounded-b-lg border bg-card"
+          />
+        </>
       )}
 
       <ThumbnailGrid urls={community.thumbnail_urls} />

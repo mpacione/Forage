@@ -49,8 +49,8 @@ describe("SignalCard", () => {
     expect(container.querySelector("img")).toBeInTheDocument();
   });
 
-  it("should not render an image when hero_image is null", () => {
-    const signal = getMockSearchResultItem({ hero_image: null });
+  it("should not render any images when hero_image and source_domain are null", () => {
+    const signal = getMockSearchResultItem({ hero_image: null, source_domain: null });
 
     const { container } = render(
       <SignalCard signal={signal} onClick={() => {}} />
@@ -68,5 +68,26 @@ describe("SignalCard", () => {
 
     await user.click(screen.getByRole("button"));
     expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it("should render a favicon when source_domain is provided", () => {
+    const signal = getMockSearchResultItem({ source_domain: "techcrunch.com" });
+
+    render(<SignalCard signal={signal} onClick={() => {}} />);
+
+    const favicon = screen.getByAltText("favicon");
+    expect(favicon).toBeInTheDocument();
+    expect(favicon).toHaveAttribute(
+      "src",
+      expect.stringContaining("techcrunch.com")
+    );
+  });
+
+  it("should not render a favicon when source_domain is null", () => {
+    const signal = getMockSearchResultItem({ source_domain: null });
+
+    render(<SignalCard signal={signal} onClick={() => {}} />);
+
+    expect(screen.queryByAltText("favicon")).not.toBeInTheDocument();
   });
 });
