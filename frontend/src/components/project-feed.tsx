@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useCommunities } from "@/hooks/use-projects";
+import { useCommunities, useProjects } from "@/hooks/use-projects";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { CommunityCard } from "./community-card";
@@ -11,6 +11,7 @@ type ProjectFeedProps = {
   projectId: string;
   projectName: string;
   onCommunityClick?: (communityId: string) => void;
+  onProjectSelect?: (projectId: string) => void;
   onSearchChange?: (value: string) => void;
   onAddUrl?: () => void;
 };
@@ -19,11 +20,13 @@ export const ProjectFeed = ({
   projectId,
   projectName,
   onCommunityClick,
+  onProjectSelect,
   onSearchChange,
   onAddUrl,
 }: ProjectFeedProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("signals");
+  const { data: projects } = useProjects();
   const { data: communities, isLoading } = useCommunities(projectId);
 
   const handleSearchChange = (value: string) => {
@@ -57,6 +60,8 @@ export const ProjectFeed = ({
           { value: "name", label: "Name (A-Z)" },
         ]}
         onSortChange={setSortBy}
+        projects={projects}
+        onProjectSelect={onProjectSelect}
       />
 
       <main className="p-4">

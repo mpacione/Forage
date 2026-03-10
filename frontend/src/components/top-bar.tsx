@@ -1,6 +1,8 @@
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { Project } from "@/schemas";
 
 type Breadcrumb = {
   label: string;
@@ -22,6 +24,8 @@ type SharedProps = {
 type ProjectFeedProps = SharedProps & {
   variant: "project-feed";
   projectName: string;
+  projects?: Project[];
+  onProjectSelect?: (projectId: string) => void;
 };
 
 type BreadcrumbProps = SharedProps & {
@@ -33,12 +37,72 @@ type TopBarProps = ProjectFeedProps | BreadcrumbProps;
 
 export const TopBar = (props: TopBarProps) => {
   const { variant, onSearchChange, onAddUrl, sortOptions, onSortChange } = props;
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isSwitcherOpen) {
+      return;
+    }
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setIsSwitcherOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isSwitcherOpen]);
+
+  const renderProjectName = () => {
+    if (variant !== "project-feed") {
+      return null;
+    }
+
+    if (props.projects && props.onProjectSelect) {
+      return (
+        <div ref={switcherRef} className="relative">
+          <button
+            className="flex items-center gap-1 text-lg font-semibold hover:text-muted-foreground"
+            onClick={() => setIsSwitcherOpen((prev) => !prev)}
+          >
+            {props.projectName}
+            <ChevronDown className="h-4 w-4" />
+          </button>
+          {isSwitcherOpen && (
+            <div className="absolute left-0 top-full mt-1 w-64 rounded-md border bg-background shadow-lg">
+              {props.projects.map((project) => (
+                <button
+                  key={project.id}
+                  className="flex w-full flex-col px-3 py-2 text-left hover:bg-muted"
+                  onClick={() => {
+                    props.onProjectSelect?.(project.id);
+                    setIsSwitcherOpen(false);
+                  }}
+                >
+                  <span className="text-sm font-medium">{project.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {project.signal_count} signals
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <span className="text-lg font-semibold">{props.projectName}</span>
+    );
+  };
 
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
       <div className="flex-1">
         {variant === "project-feed" ? (
-          <span className="text-lg font-semibold">{props.projectName}</span>
+          renderProjectName()
         ) : (
           <nav className="flex items-center gap-1 text-sm">
             {props.breadcrumbs.map((crumb, index) => {

@@ -150,6 +150,33 @@ describe("ProjectFeed", () => {
     expect(firstCardName).toContain("Biotechnology");
   });
 
+  it("should render project switcher when projects are provided", async () => {
+    const user = userEvent.setup();
+    const onProjectSelect = vi.fn();
+
+    render(
+      <ProjectFeed
+        projectId="proj-human-ai"
+        projectName="Human AI Futures"
+        onProjectSelect={onProjectSelect}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /human ai futures/i })
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /human ai futures/i }));
+
+    expect(screen.getByText("Climate & Sustainability")).toBeInTheDocument();
+
+    await user.click(screen.getByText("Climate & Sustainability"));
+    expect(onProjectSelect).toHaveBeenCalledWith("proj-climate");
+  });
+
   it("should show empty state when no communities exist", async () => {
     render(
       <ProjectFeed projectId="proj-empty" projectName="Empty Project" />,

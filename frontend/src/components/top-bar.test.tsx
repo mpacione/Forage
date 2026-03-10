@@ -79,6 +79,72 @@ describe("TopBar", () => {
     });
   });
 
+  describe("project switcher", () => {
+    it("should render project name as a clickable button when projects are provided", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={() => {}}
+          projects={[
+            { id: "proj-1", name: "Human AI Futures", description: "", signal_count: 1247, community_count: 24, created_at: "", updated_at: "" },
+            { id: "proj-2", name: "Climate & Sustainability", description: "", signal_count: 832, community_count: 18, created_at: "", updated_at: "" },
+          ]}
+          onProjectSelect={() => {}}
+        />
+      );
+
+      expect(
+        screen.getByRole("button", { name: /human ai futures/i })
+      ).toBeInTheDocument();
+    });
+
+    it("should show project list when switcher button is clicked", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={() => {}}
+          projects={[
+            { id: "proj-1", name: "Human AI Futures", description: "", signal_count: 1247, community_count: 24, created_at: "", updated_at: "" },
+            { id: "proj-2", name: "Climate & Sustainability", description: "", signal_count: 832, community_count: 18, created_at: "", updated_at: "" },
+          ]}
+          onProjectSelect={() => {}}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /human ai futures/i }));
+
+      expect(screen.getByText("Climate & Sustainability")).toBeInTheDocument();
+      expect(screen.getByText("832 signals")).toBeInTheDocument();
+    });
+
+    it("should call onProjectSelect when a project is clicked", async () => {
+      const user = userEvent.setup();
+      const onProjectSelect = vi.fn();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={() => {}}
+          projects={[
+            { id: "proj-1", name: "Human AI Futures", description: "", signal_count: 1247, community_count: 24, created_at: "", updated_at: "" },
+            { id: "proj-2", name: "Climate & Sustainability", description: "", signal_count: 832, community_count: 18, created_at: "", updated_at: "" },
+          ]}
+          onProjectSelect={onProjectSelect}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /human ai futures/i }));
+      await user.click(screen.getByText("Climate & Sustainability"));
+
+      expect(onProjectSelect).toHaveBeenCalledWith("proj-2");
+    });
+  });
+
   describe("sort dropdown", () => {
     it("should render a sort dropdown when sortOptions are provided", () => {
       render(
