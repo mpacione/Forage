@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useEntity, useSignalsByEntity } from "@/hooks/use-signals";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
@@ -39,12 +40,27 @@ export const EntityPage = ({
   onSignalClick,
   onAddUrl,
 }: EntityPageProps) => {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
   const { data: entityDetail } = useEntity(entityId);
   const { data: signalsResponse } = useSignalsByEntity(entityId);
 
   const entity = entityDetail?.entity;
   const connectedGroups = entityDetail?.connected_entities ?? [];
-  const signals = signalsResponse?.results ?? [];
+  const allSignals = signalsResponse?.results ?? [];
+  const signals = [...allSignals]
+    .filter(
+      (s) =>
+        searchQuery.length === 0 ||
+        s.title.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+    .sort((a, b) => {
+      const dateA = a.date ?? "";
+      const dateB = b.date ?? "";
+      return sortBy === "oldest"
+        ? dateA.localeCompare(dateB)
+        : dateB.localeCompare(dateA);
+    });
 
   return (
     <div className="min-h-screen">
@@ -54,8 +70,13 @@ export const EntityPage = ({
           { label: projectName, href: `/projects/${projectId}` },
           { label: entity?.name ?? "Loading..." },
         ]}
-        onSearchChange={() => {}}
+        onSearchChange={setSearchQuery}
         onAddUrl={onAddUrl}
+        sortOptions={[
+          { value: "newest", label: "Newest first" },
+          { value: "oldest", label: "Oldest first" },
+        ]}
+        onSortChange={setSortBy}
       />
 
       <main className="p-4">

@@ -113,4 +113,39 @@ describe("EntityPage", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("should render a sort dropdown with newest and oldest options", async () => {
+    render(<EntityPage {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const sortSelect = screen.getByRole("combobox", { name: /sort/i });
+    expect(sortSelect).toBeInTheDocument();
+
+    const options = sortSelect.querySelectorAll("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]?.textContent).toBe("Newest first");
+    expect(options[1]?.textContent).toBe("Oldest first");
+  });
+
+  it("should filter signals when typing in the search input", async () => {
+    const user = userEvent.setup();
+
+    render(<EntityPage {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByPlaceholderText("Search signals..."), "GPT-5");
+
+    expect(screen.getByText("OpenAI Releases GPT-5")).toBeInTheDocument();
+    expect(
+      screen.queryByText("The Future of AI Regulation in Europe")
+    ).not.toBeInTheDocument();
+  });
 });

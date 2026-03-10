@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
@@ -93,6 +94,60 @@ describe("ProjectFeed", () => {
     await user.click(ethicsCard!);
 
     expect(onCommunityClick).toHaveBeenCalledWith("comm-ethics");
+  });
+
+  it("should render a sort dropdown with options", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    const sortSelect = screen.getByRole("combobox", { name: /sort/i });
+    expect(sortSelect).toBeInTheDocument();
+
+    const options = within(sortSelect).getAllByRole("option");
+    expect(options).toHaveLength(2);
+  });
+
+  it("should sort communities by signal count by default", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Large Language Models")).toBeInTheDocument();
+    });
+
+    const buttons = screen.getAllByRole("button").filter(
+      (btn) => btn.getAttribute("aria-label") !== "Add URL"
+    );
+    const firstCardName = buttons[0]?.textContent;
+    expect(firstCardName).toContain("Large Language Models");
+  });
+
+  it("should sort communities by name when name sort is selected", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Large Language Models")).toBeInTheDocument();
+    });
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /sort/i }),
+      "name"
+    );
+
+    const buttons = screen.getAllByRole("button").filter(
+      (btn) => btn.getAttribute("aria-label") !== "Add URL"
+    );
+    const firstCardName = buttons[0]?.textContent;
+    expect(firstCardName).toContain("Biotechnology");
   });
 
   it("should show empty state when no communities exist", async () => {

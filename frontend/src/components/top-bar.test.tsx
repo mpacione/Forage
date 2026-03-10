@@ -79,6 +79,62 @@ describe("TopBar", () => {
     });
   });
 
+  describe("sort dropdown", () => {
+    it("should render a sort dropdown when sortOptions are provided", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+          sortOptions={[
+            { value: "name", label: "Name (A-Z)" },
+            { value: "signals", label: "Signal count" },
+          ]}
+          onSortChange={() => {}}
+        />
+      );
+
+      expect(screen.getByRole("combobox", { name: /sort/i })).toBeInTheDocument();
+    });
+
+    it("should not render a sort dropdown when sortOptions are not provided", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+        />
+      );
+
+      expect(screen.queryByRole("combobox", { name: /sort/i })).not.toBeInTheDocument();
+    });
+
+    it("should call onSortChange when a sort option is selected", async () => {
+      const user = userEvent.setup();
+      const onSortChange = vi.fn();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+          sortOptions={[
+            { value: "name", label: "Name (A-Z)" },
+            { value: "signals", label: "Signal count" },
+          ]}
+          onSortChange={onSortChange}
+        />
+      );
+
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: /sort/i }),
+        "name"
+      );
+
+      expect(onSortChange).toHaveBeenCalledWith("name");
+    });
+  });
+
   describe("breadcrumb variant", () => {
     it("should render breadcrumb segments", () => {
       render(

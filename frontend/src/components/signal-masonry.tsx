@@ -24,12 +24,26 @@ export const SignalMasonry = ({
   onSignalClick,
   onAddUrl,
 }: SignalMasonryProps) => {
-  const [_searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
   const { data: signalsResponse, isLoading } =
     useCommunitySignals(communityId);
 
-  const signals = signalsResponse?.results ?? [];
-  const isEmpty = !isLoading && signals.length === 0;
+  const allSignals = signalsResponse?.results ?? [];
+  const signals = [...allSignals]
+    .filter(
+      (s) =>
+        searchQuery.length === 0 ||
+        s.title.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+    .sort((a, b) => {
+      const dateA = a.date ?? "";
+      const dateB = b.date ?? "";
+      return sortBy === "oldest"
+        ? dateA.localeCompare(dateB)
+        : dateB.localeCompare(dateA);
+    });
+  const isEmpty = !isLoading && allSignals.length === 0;
 
   return (
     <div className="min-h-screen">
@@ -41,6 +55,11 @@ export const SignalMasonry = ({
         ]}
         onSearchChange={setSearchQuery}
         onAddUrl={onAddUrl}
+        sortOptions={[
+          { value: "newest", label: "Newest first" },
+          { value: "oldest", label: "Oldest first" },
+        ]}
+        onSortChange={setSortBy}
       />
 
       <main className="p-4">

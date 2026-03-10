@@ -23,6 +23,7 @@ export const ProjectFeed = ({
   onAddUrl,
 }: ProjectFeedProps) => {
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("signals");
   const { data: communities, isLoading } = useCommunities(projectId);
 
   const handleSearchChange = (value: string) => {
@@ -30,11 +31,17 @@ export const ProjectFeed = ({
     onSearchChange?.(value);
   };
 
-  const filteredCommunities = communities?.filter((c) =>
-    searchQuery.length === 0
-      ? true
-      : c.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredCommunities = communities
+    ?.filter((c) =>
+      searchQuery.length === 0
+        ? true
+        : c.name.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+    .sort((a, b) =>
+      sortBy === "name"
+        ? a.name.localeCompare(b.name)
+        : b.signal_count - a.signal_count
+    );
 
   const isEmpty = !isLoading && filteredCommunities?.length === 0;
 
@@ -45,6 +52,11 @@ export const ProjectFeed = ({
         projectName={projectName}
         onSearchChange={handleSearchChange}
         onAddUrl={onAddUrl}
+        sortOptions={[
+          { value: "signals", label: "Signal count" },
+          { value: "name", label: "Name (A-Z)" },
+        ]}
+        onSortChange={setSortBy}
       />
 
       <main className="p-4">
