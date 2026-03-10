@@ -5,6 +5,7 @@ import { useCommunitySignals } from "@/hooks/use-projects";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { SignalCard } from "./signal-card";
+import { SignalCardSkeleton } from "./skeletons";
 
 type SignalMasonryProps = {
   projectId: string;
@@ -43,6 +44,14 @@ export const SignalMasonry = ({
       />
 
       <main className="p-4">
+        {isLoading && (
+          <MasonryGrid>
+            {Array.from({ length: 8 }, (_, i) => (
+              <SignalCardSkeleton key={i} />
+            ))}
+          </MasonryGrid>
+        )}
+
         {isEmpty && (
           <p className="py-12 text-center text-muted-foreground">
             No signals yet. Signals will appear here as they&apos;re processed.

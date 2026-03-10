@@ -25,6 +25,15 @@ describe("ProjectFeed", () => {
     expect(screen.getByText("Human AI Futures")).toBeInTheDocument();
   });
 
+  it("should render skeleton cards while loading", () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    expect(screen.getAllByTestId("community-card-skeleton").length).toBeGreaterThan(0);
+  });
+
   it("should render community cards after loading", async () => {
     render(
       <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,

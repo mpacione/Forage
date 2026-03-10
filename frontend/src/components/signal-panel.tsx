@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useSignal } from "@/hooks/use-signals";
 import { fetchEntity } from "@/lib/api-client";
 import { EntityChip } from "./entity-chip";
+import { SignalPanelSkeleton } from "./skeletons";
 import type { Entity } from "@/schemas";
 
 type SignalPanelProps = {
@@ -87,6 +88,8 @@ export const SignalPanel = ({
             <X className="h-4 w-4" />
           </Button>
         </div>
+
+        {!card && <SignalPanelSkeleton />}
 
         {card && (
           <div className="flex flex-col gap-6 px-6 pb-6">

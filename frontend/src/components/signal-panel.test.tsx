@@ -23,6 +23,14 @@ describe("SignalPanel", () => {
     onEntityClick: vi.fn(),
   };
 
+  it("should render skeleton while loading", () => {
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(screen.getByTestId("signal-panel-skeleton")).toBeInTheDocument();
+  });
+
   it("should render the signal title after loading", async () => {
     render(<SignalPanel {...defaultProps} />, {
       wrapper: createQueryWrapper(),

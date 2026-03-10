@@ -350,3 +350,18 @@ Implementation history recorded as work is completed.
 - All 3 route pages (`projects/[projectId]`, `communities/[communityId]`, `entities/[entityId]`) now manage drawer open/close state and render `UrlImportDrawer`.
 
 **Test totals**: 138 tests across 22 files, all passing. Zero TypeScript errors.
+
+#### 4.2 Skeleton Loading (completed)
+
+**Dependencies**: installed shadcn `skeleton` component (`src/components/ui/skeleton.tsx`)
+
+**Components**:
+- `skeletons.tsx` — four skeleton variants: `CommunityCardSkeleton`, `SignalCardSkeleton`, `SignalPanelSkeleton`, `EntityPageSkeleton`. All use shadcn `Skeleton` (animated pulse). 8 tests.
+
+**Integration**:
+- `ProjectFeed` — renders 6 `CommunityCardSkeleton` cards in masonry grid while `isLoading`. 1 new test.
+- `SignalMasonry` — renders 8 `SignalCardSkeleton` cards in masonry grid while `isLoading`. 1 new test.
+- `SignalPanel` — renders `SignalPanelSkeleton` when signal data hasn't loaded yet. 1 new test.
+- `EntityPage` — renders `EntityPageSkeleton` when entity data hasn't loaded yet. 1 new test.
+
+**Test totals**: 150 tests across 23 files, all passing. Zero TypeScript errors.

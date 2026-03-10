@@ -5,6 +5,7 @@ import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { SignalCard } from "./signal-card";
 import { EntityChip } from "./entity-chip";
+import { EntityPageSkeleton } from "./skeletons";
 import type { EntityType } from "@/schemas";
 
 type EntityPageProps = {
@@ -58,6 +59,8 @@ export const EntityPage = ({
       />
 
       <main className="p-4">
+        {!entity && <EntityPageSkeleton />}
+
         {entity && (
           <div className="mb-8">
             <div className="flex items-center gap-3">

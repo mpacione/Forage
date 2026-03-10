@@ -25,6 +25,14 @@ describe("EntityPage", () => {
     onSignalClick: vi.fn(),
   };
 
+  it("should render skeleton while loading", () => {
+    render(<EntityPage {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(screen.getByTestId("entity-page-skeleton")).toBeInTheDocument();
+  });
+
   it("should render the entity name after loading", async () => {
     render(<EntityPage {...defaultProps} />, {
       wrapper: createQueryWrapper(),

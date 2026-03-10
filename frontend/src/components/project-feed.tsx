@@ -5,6 +5,7 @@ import { useCommunities } from "@/hooks/use-projects";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { CommunityCard } from "./community-card";
+import { CommunityCardSkeleton } from "./skeletons";
 
 type ProjectFeedProps = {
   projectId: string;
@@ -47,6 +48,14 @@ export const ProjectFeed = ({
       />
 
       <main className="p-4">
+        {isLoading && (
+          <MasonryGrid>
+            {Array.from({ length: 6 }, (_, i) => (
+              <CommunityCardSkeleton key={i} />
+            ))}
+          </MasonryGrid>
+        )}
+
         {isEmpty && (
           <p className="py-12 text-center text-muted-foreground">
             No communities detected yet. Communities will appear as signals are

@@ -34,6 +34,14 @@ describe("SignalMasonry", () => {
     expect(screen.getByText("AI & Machine Learning")).toBeInTheDocument();
   });
 
+  it("should render skeleton cards while loading", () => {
+    render(<SignalMasonry {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(screen.getAllByTestId("signal-card-skeleton").length).toBeGreaterThan(0);
+  });
+
   it("should render signal cards after loading", async () => {
     render(<SignalMasonry {...defaultProps} />, {
       wrapper: createQueryWrapper(),
