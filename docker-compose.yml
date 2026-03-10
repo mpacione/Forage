@@ -54,6 +54,21 @@ services:
       - extracted_content:/data/extracted
       - ./signal-processor/data/hero-images:/app/signal-processor/data/hero-images
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api:8000
+    depends_on:
+      - api
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+
 volumes:
   neo4j_data:
   neo4j_logs:
