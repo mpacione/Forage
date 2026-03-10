@@ -1,7 +1,7 @@
 # Implementation Log
 
 Detailed build history for signal-processor. For a quick overview, see:
-- **[Status & Roadmap](status.md)** — what's done, what's next
+- **[Status & Roadmap](../status.md)** — what's done, what's next
 - **[Design Decisions](decisions.md)** — all architectural choices with rationale
 - **[Signal Processing Spec](signal-processing-spec.md)** — foundational system design
 
@@ -1793,4 +1793,4 @@ Requires adding `yt-dlp` package to web-extractor. Implementation tracked in roa
 
 ## Roadmap
 
-Moved to **[status.md](status.md)** — includes current status, upcoming work, and all open items.
+Moved to **[status.md](../status.md)** — includes current status, upcoming work, and all open items.

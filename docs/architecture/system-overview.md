@@ -117,7 +117,7 @@ graph LR
 | **Protocol-based repositories** | In-memory fakes for fast unit tests, Neo4j for production |
 | **Atomic signal claiming** | Single Cypher query prevents race conditions across workers |
 
-> **Full decision log**: See [Design Decisions](../decisions.md) for the complete rationale behind every major choice.
+> **Full decision log**: See [Design Decisions](decisions.md) for the complete rationale behind every major choice.
 
 ## Where to Go Next
 
@@ -130,5 +130,5 @@ graph LR
 | What API endpoints are available? | [API Endpoints](../api/endpoints.md) |
 | Where is everything in the codebase? | [Directory Map](../development/directory-map.md) |
 | What prompts do the LLMs use? | [Prompt Inventory](../development/prompts.md) |
-| How do I run the tests? | [Testing Guide](../development/testing.md) |
+| How do I run the tests? | [Testing Guide](../development/signal-processor-testing.md) |
 | How do I set up the environment? | [Environment Setup](../development/environment.md) |

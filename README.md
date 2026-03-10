@@ -203,7 +203,8 @@ ORDER BY r.strength DESC LIMIT 50
 
 ## Project docs
 
-- [Signal Processing Spec](web-extractor/SIGNAL_PROCESSING_SPEC.md) — full technical specification
-- [Technical Design](web-extractor/TECHNICAL_DESIGN.md) — architecture and monorepo design
+- [Documentation Index](docs/README.md) — centralized documentation for all projects
+- [Signal Processing Spec](docs/architecture/signal-processing-spec.md) — full technical specification
+- [Technical Design](docs/architecture/technical-design.md) — architecture and monorepo design
 - [Signal Processor README](signal-processor/README.md) — pipeline details and configuration
-- [Implementation Log](signal-processor/docs/implementation-log.md) — what's been built and key decisions
+- [Implementation Log](docs/architecture/implementation-log.md) — what's been built and key decisions

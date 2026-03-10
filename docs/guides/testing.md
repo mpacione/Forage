@@ -109,7 +109,7 @@ These test retry behavior with actual network delays:
 - End-to-end functionality validation
 
 ### **💥 Pressure Tests** (Minutes to hours)
-See [pressure/README.md](pressure/README.md) for comprehensive stress testing with 1000+ real URLs.
+Pressure testing with 1000+ real URLs is available via `tests/pressure/run_pressure_tests.py` in the web-extractor project.
 
 ## 🛠️ **Development Workflow**
 
@@ -191,10 +191,12 @@ python -m pytest tests/unit/test_[failing_file].py -v --tb=short
 
 ### **Environment Setup**
 ```bash
-# Ensure proper environment
-python -m pip install -r requirements.txt
+# Poetry (recommended)
+python3.11 -m poetry install --with dev -E javascript
+python3.11 -m poetry run python -m playwright install chromium
 
-# Optional: JavaScript site support
+# Or pip
+python -m pip install -r requirements.txt
 pip install playwright
 python -m playwright install chromium
 ```

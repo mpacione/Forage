@@ -78,23 +78,25 @@ python -m src.main main --interactive
 
 ## Documentation
 
-- [Getting Started](docs/Getting-Started.md)
-- [Usage](docs/Usage.md)
-- [Examples](docs/Examples.md)
-- [Architecture](docs/Architecture.md)
-- [Performance](docs/Performance.md)
-- [Testing](docs/Testing.md)
-- [Configuration](docs/Configuration.md)
-- [Output](docs/Output.md)
-- [Troubleshooting](docs/Troubleshooting.md)
+All documentation is centralized in the monorepo root. See [docs/README.md](../docs/README.md) for the full index.
+
+- [Getting Started](../docs/guides/getting-started.md)
+- [Usage](../docs/guides/usage.md)
+- [Examples](../docs/extraction/examples.md)
+- [Architecture](../docs/extraction/architecture.md)
+- [Performance](../docs/extraction/performance.md)
+- [Testing](../docs/guides/testing.md)
+- [Configuration](../docs/extraction/configuration.md)
+- [Output Format](../docs/extraction/output-format.md)
+- [Troubleshooting](../docs/extraction/troubleshooting.md)
 
 ## Testing
 
-See [docs/Testing.md](docs/Testing.md) for quick and comprehensive test runners, pressure tests, and troubleshooting.
+See [Testing](../docs/guides/testing.md) for quick and comprehensive test runners, pressure tests, and troubleshooting.
 
 ## Development
 
-For project structure, code layout, and how to add new extractors, see [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+For project structure, code layout, and how to add new extractors, see [Contributing](../docs/guides/contributing.md) and [Architecture](../docs/extraction/architecture.md).
 
 ## License
 

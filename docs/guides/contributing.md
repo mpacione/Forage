@@ -70,7 +70,7 @@ python -m pytest tests/integration/ -v
 
 **⚠️ Important**: The project has 460+ tests that must be run systematically to avoid timeout issues. Always use the test scripts above rather than running all tests together.
 
-📚 **Complete test documentation**: See [tests/README.md](tests/README.md)
+📚 **Complete test documentation**: See [Testing Guide](testing.md)
 
 ### Code Quality
 ```bash

@@ -76,8 +76,8 @@ extract-web --help
 The installed CLI is always `extract-web`.
 
 ## Next steps
-- Usage and CLI options: see ../docs/Usage.md
-- Examples: see ../docs/Examples.md
-- Troubleshooting: see ../docs/Troubleshooting.md
-- Testing: see ../docs/Testing.md
+- Usage and CLI options: see [Usage](usage.md)
+- Examples: see [Examples](../extraction/examples.md)
+- Troubleshooting: see [Troubleshooting](../extraction/troubleshooting.md)
+- Testing: see [Testing](testing.md)
 

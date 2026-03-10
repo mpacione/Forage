@@ -1,7 +1,7 @@
 # Extraction Pipeline V2 Architecture
 
 > **⚠️ Superseded** — This plan has been fully implemented. See
-> [implementation-log.md](implementation-log.md) sections "Playwright Extraction"
+> [implementation-log.md](../architecture/implementation-log.md) sections "Playwright Extraction"
 > and "Wayback Machine Middle-Tier" for the final implementation.
 
 > Decision document. Records the analysis and proposed architecture for replacing
