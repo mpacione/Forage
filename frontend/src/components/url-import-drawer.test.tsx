@@ -62,7 +62,7 @@ describe("UrlImportDrawer", () => {
     expect(screen.getByText(/must start with http/i)).toBeInTheDocument();
   });
 
-  it("should submit a valid URL and show success", async () => {
+  it("should submit a valid URL and show it in the queue", async () => {
     const user = userEvent.setup();
 
     render(<UrlImportDrawer {...defaultProps} />, {
@@ -74,7 +74,7 @@ describe("UrlImportDrawer", () => {
     await user.click(screen.getByRole("button", { name: /add signal/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/signal submitted/i)).toBeInTheDocument();
+      expect(screen.getByText("Queued")).toBeInTheDocument();
     });
   });
 
@@ -102,7 +102,7 @@ describe("UrlImportDrawer", () => {
     await user.click(screen.getByRole("button", { name: /add signal/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/signal submitted/i)).toBeInTheDocument();
+      expect(screen.getByText("Queued")).toBeInTheDocument();
     });
 
     expect(input).toHaveValue("");
@@ -171,5 +171,80 @@ describe("UrlImportDrawer", () => {
         screen.getByText(/something went wrong/i)
       ).toBeInTheDocument();
     });
+  });
+
+  it("should show submitted URL in queue as Queued after successful submission", async () => {
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/example\.com/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Queued")).toBeInTheDocument();
+  });
+
+  it("should show submitted URL in queue as Failed after server error", async () => {
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          {
+            error: {
+              code: "INTERNAL_ERROR",
+              message: "Something went wrong on the server",
+            },
+          },
+          { status: 500 }
+        );
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/broken");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/example\.com/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+  });
+
+  it("should accumulate multiple submitted URLs in the queue", async () => {
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/first");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/first/)).toBeInTheDocument();
+    });
+
+    await user.type(input, "https://example.com/second");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/second/)).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("Queued")).toHaveLength(2);
   });
 });

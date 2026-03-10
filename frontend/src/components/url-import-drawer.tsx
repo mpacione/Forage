@@ -11,22 +11,27 @@ type UrlImportDrawerProps = {
   onClose: () => void;
 };
 
+type QueueEntry = {
+  url: string;
+  status: "queued" | "failed";
+};
+
 export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
   const [url, setUrl] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueueEntry[]>([]);
 
   const mutation = useMutation({
     mutationFn: (submittedUrl: string) => createSignal(submittedUrl),
-    onSuccess: () => {
+    onSuccess: (_data, submittedUrl) => {
+      setQueue((prev) => [...prev, { url: submittedUrl, status: "queued" }]);
       setUrl("");
-      setSuccessMessage("Signal submitted successfully");
       setValidationError(null);
       setApiError(null);
     },
-    onError: (error: Error) => {
-      setSuccessMessage(null);
+    onError: (error: Error, submittedUrl) => {
+      setQueue((prev) => [...prev, { url: submittedUrl, status: "failed" }]);
       const message =
         error instanceof ApiError
           ? error.message
@@ -36,7 +41,6 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
   });
 
   const handleSubmit = () => {
-    setSuccessMessage(null);
     setApiError(null);
 
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -86,14 +90,35 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
           <p className="text-sm text-destructive">{apiError}</p>
         )}
 
-        {successMessage && (
-          <p className="text-sm text-green-600">{successMessage}</p>
-        )}
-
         <Button onClick={handleSubmit} disabled={mutation.isPending}>
           Add Signal
         </Button>
       </div>
+
+      {queue.length > 0 && (
+        <div className="flex flex-col gap-2 border-t p-4">
+          {queue.map((entry, i) => (
+            <div
+              key={`${entry.url}-${i}`}
+              className="flex items-center justify-between text-sm"
+            >
+              <span className="truncate mr-2">
+                {new URL(entry.url).hostname}
+                {new URL(entry.url).pathname}
+              </span>
+              <span
+                className={
+                  entry.status === "queued"
+                    ? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700"
+                    : "shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700"
+                }
+              >
+                {entry.status === "queued" ? "Queued" : "Failed"}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </aside>
   );
 };
