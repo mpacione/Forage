@@ -1,0 +1,224 @@
+import { http, HttpResponse } from "msw";
+import {
+  MOCK_SIGNALS,
+  MOCK_PROJECTS,
+  MOCK_COMMUNITIES,
+  MOCK_SUB_COMMUNITIES,
+  getMockSearchResultItem,
+  getMockEntityDetailResponse,
+  getMockEntity,
+} from "./fixtures";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export const handlers = [
+  http.get(`${API_BASE}/health`, () => {
+    return HttpResponse.json({ status: "ok" });
+  }),
+
+  http.get(`${API_BASE}/signals/status-summary`, () => {
+    return HttpResponse.json({
+      counts: { pending: 3, completed: MOCK_SIGNALS.length, failed: 1 },
+      total: MOCK_SIGNALS.length + 4,
+    });
+  }),
+
+  http.get(`${API_BASE}/signals/search`, ({ request }) => {
+    const url = new URL(request.url);
+    const query = url.searchParams.get("q") ?? "";
+    const limit = Number(url.searchParams.get("limit") ?? "20");
+    const offset = Number(url.searchParams.get("offset") ?? "0");
+
+    const matchingSignals = MOCK_SIGNALS.filter(
+      (s) =>
+        s.card?.title.toLowerCase().includes(query.toLowerCase()) ||
+        s.card?.description?.toLowerCase().includes(query.toLowerCase())
+    );
+
+    const results = matchingSignals.slice(offset, offset + limit).map((s) =>
+      getMockSearchResultItem({
+        signal_id: s.signal_id,
+        title: s.card?.title ?? "",
+        description: s.card?.description,
+        topics: s.card?.topics ?? [],
+        processing_status: s.processing_status,
+      })
+    );
+
+    return HttpResponse.json({
+      results,
+      total: matchingSignals.length,
+      limit,
+      offset,
+    });
+  }),
+
+  http.get(`${API_BASE}/signals/by-entity/:entityId`, ({ request, params }) => {
+    const url = new URL(request.url);
+    const limit = Number(url.searchParams.get("limit") ?? "20");
+    const offset = Number(url.searchParams.get("offset") ?? "0");
+    const entityId = params.entityId as string;
+
+    const matchingSignals = MOCK_SIGNALS.filter((s) =>
+      s.entity_ids?.includes(entityId)
+    );
+
+    const results = matchingSignals.slice(offset, offset + limit).map((s) =>
+      getMockSearchResultItem({
+        signal_id: s.signal_id,
+        title: s.card?.title ?? "",
+        description: s.card?.description,
+        topics: s.card?.topics ?? [],
+        processing_status: s.processing_status,
+      })
+    );
+
+    return HttpResponse.json({
+      results,
+      total: matchingSignals.length,
+      limit,
+      offset,
+    });
+  }),
+
+  http.get(`${API_BASE}/signals/:signalId`, ({ params }) => {
+    const signalId = params.signalId as string;
+    const signal = MOCK_SIGNALS.find((s) => s.signal_id === signalId);
+
+    if (!signal) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: "SIGNAL_NOT_FOUND",
+            message: `No signal with ID ${signalId}`,
+          },
+        },
+        { status: 404 }
+      );
+    }
+
+    return HttpResponse.json(signal);
+  }),
+
+  http.post(`${API_BASE}/signals`, async ({ request }) => {
+    const body = (await request.json()) as { url: string };
+
+    if (!body.url || !body.url.startsWith("http")) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: "INVALID_URL",
+            message: "URL must start with http:// or https://",
+          },
+        },
+        { status: 400 }
+      );
+    }
+
+    return HttpResponse.json(
+      {
+        signal_id: `sig-${Date.now()}`,
+        processing_status: "pending",
+      },
+      { status: 201 }
+    );
+  }),
+
+  http.get(`${API_BASE}/projects`, () => {
+    return HttpResponse.json(MOCK_PROJECTS);
+  }),
+
+  http.get(`${API_BASE}/projects/:projectId`, ({ params }) => {
+    const project = MOCK_PROJECTS.find((p) => p.id === params.projectId);
+
+    if (!project) {
+      return HttpResponse.json(
+        { error: { code: "NOT_FOUND", message: "Project not found" } },
+        { status: 404 }
+      );
+    }
+
+    return HttpResponse.json(project);
+  }),
+
+  http.get(`${API_BASE}/projects/:projectId/communities`, ({ params }) => {
+    const projectId = params.projectId as string;
+    const project = MOCK_PROJECTS.find((p) => p.id === projectId);
+
+    if (!project) {
+      return HttpResponse.json([]);
+    }
+
+    return HttpResponse.json(MOCK_COMMUNITIES);
+  }),
+
+  http.get(`${API_BASE}/communities/:communityId`, ({ params }) => {
+    const communityId = params.communityId as string;
+    const allCommunities = [...MOCK_COMMUNITIES, ...MOCK_SUB_COMMUNITIES];
+    const community = allCommunities.find((c) => c.id === communityId);
+
+    if (!community) {
+      return HttpResponse.json(
+        { error: { code: "NOT_FOUND", message: "Community not found" } },
+        { status: 404 }
+      );
+    }
+
+    const subCommunities = MOCK_SUB_COMMUNITIES.filter(
+      (c) => c.parent_community_id === communityId
+    );
+
+    return HttpResponse.json({
+      ...community,
+      sub_communities: subCommunities,
+    });
+  }),
+
+  http.get(`${API_BASE}/communities/:communityId/signals`, ({ request }) => {
+    const url = new URL(request.url);
+    const limit = Number(url.searchParams.get("limit") ?? "30");
+    const offset = Number(url.searchParams.get("offset") ?? "0");
+
+    const signals = MOCK_SIGNALS.slice(offset, offset + limit).map((s) =>
+      getMockSearchResultItem({
+        signal_id: s.signal_id,
+        title: s.card?.title ?? "",
+        description: s.card?.description,
+        topics: s.card?.topics ?? [],
+        processing_status: s.processing_status,
+      })
+    );
+
+    return HttpResponse.json({
+      results: signals,
+      total: MOCK_SIGNALS.length,
+      limit,
+      offset,
+    });
+  }),
+
+  http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
+    const entityId = params.entityId as string;
+
+    const entity = getMockEntity({
+      id: entityId,
+      name:
+        entityId === "ent-openai"
+          ? "OpenAI"
+          : entityId === "ent-google"
+            ? "Google"
+            : "Unknown Entity",
+      type: "ORGANIZATION",
+    });
+
+    const detail = getMockEntityDetailResponse({ entity });
+    return HttpResponse.json(detail);
+  }),
+
+  http.get(`${API_BASE}/entities/:entityId/relationships`, ({ params }) => {
+    const detail = getMockEntityDetailResponse({
+      entity: getMockEntity({ id: params.entityId as string }),
+    });
+    return HttpResponse.json(detail.connected_entities);
+  }),
+];

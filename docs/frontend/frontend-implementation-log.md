@@ -1,0 +1,293 @@
+# Frontend Implementation Log
+
+Detailed build plan and history for the Forage frontend. For design context, see:
+- **[UI Specification](ui-spec.md)** — surfaces, navigation, components, implementation decisions
+- **[UI Specification V1 (superseded)](ui-spec-v1-superseded.md)** — design history and rationale archive
+
+---
+
+## Build Plan
+
+The frontend is built in phases, each delivering a usable increment. Every phase follows TDD — tests first, minimal implementation, refactor. Each phase ends with all 4 surfaces in a working state (earlier phases may show empty/placeholder states for surfaces not yet built).
+
+### Phase 0: Foundation
+
+Set up the libraries, schemas, API client, and MSW mocks that every surface depends on.
+
+#### 0.1 Dependencies
+
+Install:
+- `@tanstack/react-query` — data fetching, caching, infinite scroll
+- `react-masonry-css` — masonry grid layout
+- `zod` — schema validation and type derivation
+- `msw` — mock API handlers for development and tests
+
+#### 0.2 Zod Schemas
+
+Define frontend schemas in `src/schemas/` matching the backend Pydantic response models. Derive TypeScript types via `z.infer`. Schemas to define:
+
+- `SignalCardSchema` — title, subtitle, source_domain, source_url, date, hero_image, description, implications, author, topics, sentiment, signal_strength, novelty_score, maturity, signal_horizon_type, content_type, related_signals
+- `SignalDetailResponseSchema` — signal_id, processing_status, card (SignalCard), entity_ids
+- `SearchResultItemSchema` — signal_id, title, description, topics, processing_status
+- `SearchResponseSchema` — results, total, limit, offset
+- `CreateSignalResponseSchema` — signal_id, processing_status
+- `StatusSummaryResponseSchema` — counts, total
+- `ErrorResponseSchema` — error.code, error.message, error.existing_signal_id
+
+New schemas (for endpoints that don't exist yet on the backend — shapes defined here, mocked via MSW):
+
+- `ProjectSchema` — id, name, description, signal_count, community_count, created_at, updated_at
+- `CommunitySchema` — id, name, level, signal_count, sub_community_count, parent_community_id, member_signal_ids, thumbnail_urls
+- `EntitySchema` — id, name, type, description, mention_count
+- `RelationshipSchema` — source_entity (id, name, type), target_entity (id, name, type), relationship_type, strength
+- `EntityDetailResponseSchema` — entity, connected_entities (grouped by relationship_type), signal_count
+
+#### 0.3 API Client
+
+Create a typed API client in `src/lib/api-client.ts`:
+- Base URL from `NEXT_PUBLIC_API_URL` environment variable
+- Typed fetch wrapper that parses responses through Zod schemas
+- Functions per endpoint (e.g., `fetchProjects()`, `fetchCommunities(projectId)`, `fetchSignal(signalId)`)
+- Error handling: parse `ErrorResponseSchema`, throw typed errors
+
+#### 0.4 TanStack Query Setup
+
+Configure the QueryClient in a provider component:
+- Default stale time, retry policy, error handling
+- Custom hooks in `src/hooks/` wrapping `useQuery` / `useInfiniteQuery` per endpoint
+- Hooks: `useProjects()`, `useCommunities(projectId)`, `useSignals(communityId)`, `useSignal(signalId)`, `useEntity(entityId)`, `useEntitySignals(entityId)`, `useSearch(query, scope)`
+
+#### 0.5 MSW Mocks
+
+Set up MSW in `src/mocks/`:
+- `handlers.ts` — mock handlers for all endpoints (existing + new)
+- `browser.ts` — MSW browser worker for development
+- `server.ts` — MSW server for Vitest tests
+- `fixtures/` — realistic mock data factories using Zod schemas
+- Wire into Vitest setup (`src/test-setup.ts`) and Next.js dev server
+
+Mock data should include:
+- 2-3 projects with realistic names
+- 10-20 communities per project with hierarchy (parent/child)
+- 50-100 signals with full SignalCard data (some with images, some without)
+- 20-30 entities across multiple types
+- Relationships between entities
+
+---
+
+### Phase 1: Project Feed
+
+The app's entry point. Community cards in a masonry grid with project switching.
+
+#### 1.1 App Shell and Routing
+
+- Next.js App Router layout with TanStack Query provider
+- Route structure: `/projects/[projectId]`, `/projects/[projectId]/communities/[communityId]`, `/projects/[projectId]/signals/[signalId]`, `/projects/[projectId]/entities/[entityId]`
+- Root `/` redirects to most recent project
+- Global error boundary
+
+#### 1.2 TopBar Component
+
+- Project switcher dropdown (left): project name, signal count, "New Project" action
+- Search input (center): full-text search with 300ms debounce
+- Sort dropdown (right): sort communities by signal count, name, recency
+- URL input "+" button (right): opens URL import drawer (Phase 4)
+- Breadcrumb variant for non-project-feed surfaces
+
+#### 1.3 MasonryGrid Component
+
+- Wrapper around `react-masonry-css`
+- Responsive breakpoints: 1 col mobile, 2 tablet, 3 desktop, 4 wide
+- Accepts children (cards) and renders in masonry layout
+- Infinite scroll trigger (intersection observer at bottom)
+- Skeleton loading variant (renders placeholder cards)
+
+#### 1.4 CommunityCard Component
+
+- Thumbnail grid: 2x2 mosaic of hero images from top 4 signals
+- Community name (bold)
+- Signal count (e.g., "121 signals")
+- Sub-community count (if > 0, e.g., "8 sub-topics")
+- Depth indicator (subtle stacked shadow when sub-communities exist)
+- Click handler → navigates to community (recursive) or signal masonry (leaf)
+- Skeleton variant
+
+#### 1.5 Project Feed Page
+
+- Wires TopBar + MasonryGrid + CommunityCard together
+- Fetches communities via `useCommunities(projectId)`
+- Handles recursive navigation: click community with children → same layout, breadcrumb extends
+- Empty state: "No communities detected yet..."
+
+#### 1.6 New Project Flow
+
+- Inline form in project switcher dropdown: title + description + create button
+- Calls `POST /projects` (mocked)
+- Navigates to new project on success
+
+---
+
+### Phase 2: Signal Masonry
+
+Browsing individual signals within a leaf community.
+
+#### 2.1 SignalCard Component
+
+- Hero image (full width, variable height from aspect ratio, omitted if none)
+- Source favicon + domain (small, top of card)
+- Title (bold, 2-line truncation)
+- Date (relative or absolute)
+- Click handler → opens Signal Panel
+- Skeleton variant
+- Hover: shadow deepens
+
+#### 2.2 Signal Masonry Page
+
+- Reuses TopBar (with breadcrumb variant) + MasonryGrid
+- Fetches signals via `useSignals(communityId)` with infinite scroll
+- Sort: recency, signal strength, novelty, publication date
+- Search: scoped to current community
+- Empty state: "No signals yet..."
+
+---
+
+### Phase 3: Signal Panel + Entity Page
+
+The detail surfaces. Signal Panel is the right overlay; Entity Page is the graph traversal screen.
+
+#### 3.1 Signal Panel Component
+
+- Right panel overlay: ~480px wide, full viewport height, slides from right
+- Dimmed backdrop over masonry (click outside closes)
+- Independent scroll within panel
+- Keyboard: Escape closes, arrow up/down navigates signals
+- Sections: hero image, title + source line, description, implications, entity chips, relationships
+- Deep-linkable via URL (`/projects/:id/signals/:signalId`)
+
+#### 3.2 EntityChip Component
+
+- Entity name + type abbreviation (e.g., "OpenAI ORG")
+- Color-coded by entity type (11 type colors from spec)
+- Clickable → navigates to Entity Page
+- Used in Signal Panel and Entity Page
+
+#### 3.3 RelationshipList Component
+
+- Rows: `Entity A → TYPE → Entity B` with strength score
+- Entity names are clickable EntityChips
+- Used in Signal Panel
+
+#### 3.4 Entity Page
+
+- Full page with TopBar (breadcrumb: `Project > Entity`)
+- Entity header: name, type badge, description, mention count
+- Connected entities: grouped by relationship type, each entity a clickable EntityChip
+- Signal masonry below (reuses MasonryGrid + SignalCard)
+- Fetches via `useEntity(entityId)` + `useEntitySignals(entityId)`
+- Graph traversal: clicking a connected entity chip navigates to that entity page, breadcrumb chains
+
+---
+
+### Phase 4: URL Import + Polish
+
+The last surface, plus loading states, transitions, and refinement.
+
+#### 4.1 URL Import Drawer
+
+- Slides from right (~360px, same panel slot concept)
+- URL text input with validation
+- Submit button → calls `POST /signals`
+- Processing queue: list of recent submissions with status indicators (queued, processing, complete, failed)
+- Status polling via `useQuery` with refetchInterval
+- Accessible from "+" button on any surface
+
+#### 4.2 Skeleton Loading
+
+- Skeleton variants for: CommunityCard, SignalCard, Signal Panel sections, Entity header, Connected entities
+- Rendered while TanStack Query is in loading state
+
+#### 4.3 Error Handling
+
+- Toast notifications for non-blocking errors (network timeout, search failure)
+- Modal dialog for blocking errors (project creation failure, signal submission with duplicate URL)
+- Error boundary at surface level catches React render errors
+
+#### 4.4 Scroll Restoration
+
+- When closing Signal Panel, masonry scroll position restored
+- When navigating back from Entity Page, previous surface scroll position restored
+- TanStack Query cache prevents re-fetch on back navigation
+
+#### 4.5 Responsive Behavior
+
+- Mobile (< 640px): single column masonry, Signal Panel becomes full screen, breadcrumb collapses
+- Tablet (640-1024px): 2 column masonry, Signal Panel full screen
+- Desktop (1024-1440px): 3 column masonry, right panel ~480px
+- Wide (> 1440px): 4 column masonry, max content width container
+
+---
+
+## Build Log
+
+Implementation history recorded as work is completed.
+
+### Phase 0: Foundation (completed)
+
+**Dependencies installed**: `@tanstack/react-query` v5.90, `react-masonry-css` v1.0, `zod` v4.3, `msw` v2.12
+
+**Zod schemas** (`src/schemas/`):
+- `signals.ts` — ProcessingStatus (15-value enum), Sentiment, RelatedSignalSummary, SignalCard (22 fields matching backend Pydantic model), SignalDetailResponse, SearchResultItem, SearchResponse, CreateSignalResponse, StatusSummaryResponse, ErrorResponse
+- `entities.ts` — EntityType (11-value enum matching backend ENTITY_TYPES), Entity, EntityRelationship, ConnectedEntityGroup, EntityDetailResponse
+- `projects.ts` — Project, Community (new schemas for endpoints that don't exist on backend yet)
+- `index.ts` — barrel export for all schemas and types
+- 31 schema tests covering parsing, defaults, range validation, and error cases
+
+**API client** (`src/lib/api-client.ts`):
+- Typed fetch wrapper that parses responses through Zod schemas
+- `ApiError` class with code, status, message, existingSignalId
+- Functions: `fetchSignal`, `fetchSearch`, `fetchSignalsByEntity`, `createSignal`, `fetchStatusSummary`
+- Network error handling wraps fetch failures into ApiError
+- 8 tests covering success, 404, 409, and network failure cases
+
+**TanStack Query** (`src/hooks/use-signals.ts`, `src/components/providers.tsx`):
+- QueryClient provider wired into root layout with 60s stale time, 1 retry, no refetch on window focus
+- Custom hooks: `useSignal(id)`, `useSearch(query)`, `useSignalsByEntity(entityId)` — all with conditional fetching via `enabled`
+- `createQueryWrapper()` test utility for rendering hooks in tests
+- 4 hook tests covering data fetching and disabled states
+
+**MSW mocks** (`src/mocks/`):
+- `fixtures/signals.ts` — `getMockSignalCard()`, `getMockSignalDetailResponse()`, `getMockSearchResultItem()`, `MOCK_SIGNALS` (5 diverse signals)
+- `fixtures/entities.ts` — `getMockEntity()`, `getMockConnectedEntityGroup()`, `getMockEntityDetailResponse()`, `MOCK_ENTITIES` (7 entities across 4 types)
+- `fixtures/projects.ts` — `getMockProject()`, `getMockCommunity()`, `MOCK_PROJECTS` (2), `MOCK_COMMUNITIES` (6), `MOCK_SUB_COMMUNITIES` (3)
+- `handlers.ts` — MSW handlers for all 12 endpoints (existing + new). Handlers filter/paginate mock data realistically.
+- `server.ts` — MSW node server for Vitest
+- 7 integration tests verifying handlers work end-to-end with the API client
+
+**Test totals**: 51 tests across 7 files, all passing. Zero TypeScript errors.
+
+### Phase 1: Project Feed (completed)
+
+**API client extensions** (`src/lib/api-client.ts`):
+- Added `fetchProjects()`, `fetchProject(id)`, `fetchCommunities(projectId)`, `fetchCommunity(id)`, `fetchCommunitySignals(options)`
+- Added `CommunityDetailResponseSchema` (extends CommunitySchema with `sub_communities` array)
+- 6 integration tests covering all new endpoints
+
+**TanStack Query hooks** (`src/hooks/use-projects.ts`):
+- `useProjects()`, `useCommunities(projectId)`, `useCommunity(communityId)` — all with conditional fetching
+- 4 hook tests
+
+**Components**:
+- `MasonryGrid` (`src/components/masonry-grid.tsx`) — wraps react-masonry-css with responsive breakpoints (1/2/3/4 columns). 3 tests.
+- `TopBar` (`src/components/top-bar.tsx`) — two variants: project-feed (project name + search + add URL) and breadcrumb (linked path segments + search + add URL). 7 tests.
+- `CommunityCard` (`src/components/community-card.tsx`) — thumbnail grid (2x2 via next/image), name, signal count, sub-topic count, depth indicator shadow. 9 tests.
+- `ProjectFeed` (`src/components/project-feed.tsx`) — wires TopBar + MasonryGrid + CommunityCards with community data fetching, client-side search filtering, empty state. 6 tests.
+
+**Route pages**:
+- `src/app/page.tsx` — root redirects to first project via `useProjects()` + `router.replace()`
+- `src/app/projects/[projectId]/page.tsx` — renders ProjectFeed, navigates to community on click
+
+**Infrastructure fixes**:
+- Added global RTL cleanup to `src/test-setup.ts` (auto-cleanup was not firing without it)
+- Installed shadcn components: dropdown-menu, input, select
+
+**Test totals**: 86 tests across 13 files, all passing. Zero TypeScript errors.

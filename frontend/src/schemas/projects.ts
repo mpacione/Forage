@@ -1,0 +1,33 @@
+import { z } from "zod";
+
+export const ProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable().default(null),
+  signal_count: z.number().default(0),
+  community_count: z.number().default(0),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export type Project = z.infer<typeof ProjectSchema>;
+
+export const CommunitySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  level: z.number(),
+  signal_count: z.number(),
+  sub_community_count: z.number(),
+  parent_community_id: z.string().nullable(),
+  thumbnail_urls: z.array(z.string()).default([]),
+});
+
+export type Community = z.infer<typeof CommunitySchema>;
+
+export const CommunityDetailResponseSchema = CommunitySchema.extend({
+  sub_communities: z.array(CommunitySchema).default([]),
+});
+
+export type CommunityDetailResponse = z.infer<
+  typeof CommunityDetailResponseSchema
+>;

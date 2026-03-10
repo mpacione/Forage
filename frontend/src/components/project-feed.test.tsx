@@ -1,0 +1,101 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
+import { server } from "@/mocks/server";
+import { createQueryWrapper } from "@/lib/test-utils";
+import { ProjectFeed } from "./project-feed";
+
+const API_BASE = "http://localhost:8000";
+
+beforeAll(() => {
+  process.env.NEXT_PUBLIC_API_URL = API_BASE;
+  server.listen({ onUnhandledRequest: "error" });
+});
+
+afterEach(() => server.resetHandlers());
+
+afterAll(() => server.close());
+
+describe("ProjectFeed", () => {
+  it("should render the project name in the top bar", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    expect(screen.getByText("Human AI Futures")).toBeInTheDocument();
+  });
+
+  it("should render community cards after loading", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Large Language Models")).toBeInTheDocument();
+    expect(screen.getByText("Robotics & Embodied AI")).toBeInTheDocument();
+  });
+
+  it("should render signal counts for communities", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("121 signals")).toBeInTheDocument();
+    });
+  });
+
+  it("should render sub-topic counts for communities with children", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("8 sub-topics")).toBeInTheDocument();
+    });
+  });
+
+  it("should call onCommunityClick when a community card is clicked", async () => {
+    const onCommunityClick = vi.fn();
+
+    render(
+      <ProjectFeed
+        projectId="proj-human-ai"
+        projectName="Human AI Futures"
+        onCommunityClick={onCommunityClick}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
+    });
+
+    const { default: userEvent } = await import("@testing-library/user-event");
+    const user = userEvent.setup();
+
+    const ethicsCard = screen.getByText("Ethics & Regulation").closest("button");
+    await user.click(ethicsCard!);
+
+    expect(onCommunityClick).toHaveBeenCalledWith("comm-ethics");
+  });
+
+  it("should show empty state when no communities exist", async () => {
+    render(
+      <ProjectFeed projectId="proj-empty" projectName="Empty Project" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/no communities detected yet/i)
+      ).toBeInTheDocument();
+    });
+  });
+});

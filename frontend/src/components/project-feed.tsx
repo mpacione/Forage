@@ -1,0 +1,68 @@
+"use client";
+
+import { useState } from "react";
+import { useCommunities } from "@/hooks/use-projects";
+import { TopBar } from "./top-bar";
+import { MasonryGrid } from "./masonry-grid";
+import { CommunityCard } from "./community-card";
+
+type ProjectFeedProps = {
+  projectId: string;
+  projectName: string;
+  onCommunityClick?: (communityId: string) => void;
+  onSearchChange?: (value: string) => void;
+};
+
+export const ProjectFeed = ({
+  projectId,
+  projectName,
+  onCommunityClick,
+  onSearchChange,
+}: ProjectFeedProps) => {
+  const [searchQuery, setSearchQuery] = useState("");
+  const { data: communities, isLoading } = useCommunities(projectId);
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    onSearchChange?.(value);
+  };
+
+  const filteredCommunities = communities?.filter((c) =>
+    searchQuery.length === 0
+      ? true
+      : c.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const isEmpty = !isLoading && filteredCommunities?.length === 0;
+
+  return (
+    <div className="min-h-screen">
+      <TopBar
+        variant="project-feed"
+        projectName={projectName}
+        onSearchChange={handleSearchChange}
+      />
+
+      <main className="p-4">
+        {isEmpty && (
+          <p className="py-12 text-center text-muted-foreground">
+            No communities detected yet. Communities will appear as signals are
+            processed and clustered.
+          </p>
+        )}
+
+        {filteredCommunities && filteredCommunities.length > 0 && (
+          <MasonryGrid>
+            {filteredCommunities.map((community) => (
+              <CommunityCard
+                key={community.id}
+                community={community}
+                onClick={() => onCommunityClick?.(community.id)}
+              />
+            ))}
+          </MasonryGrid>
+        )}
+      </main>
+    </div>
+  );
+};

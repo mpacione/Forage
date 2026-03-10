@@ -43,7 +43,9 @@ Content extraction system: detection, routing, extractors, quality validation.
 
 ## Frontend
 
-Frontend documentation will live here as the UI is built.
+- **[UI Specification](frontend/ui-spec.md)** — MVP surfaces, information architecture, navigation model, component architecture
+- **[Frontend Implementation Log](frontend/frontend-implementation-log.md)** — Build plan (Phases 0-4) and implementation history
+- **[UI Specification V1 (superseded)](frontend/ui-spec-v1-superseded.md)** — Original 6-screen spec with full design history and rationale (retained as reference)
 
 ## Development
 
