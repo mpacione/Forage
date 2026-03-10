@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
+import { http, HttpResponse } from "msw";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
+import { getMockEntity, getMockEntityDetailResponse } from "@/mocks/fixtures/entities";
 import { SignalPanel } from "./signal-panel";
 
 const API_BASE = "http://localhost:8000";
@@ -169,6 +171,197 @@ describe("SignalPanel", () => {
     );
 
     expect(container.querySelector("[data-testid='signal-panel']")).not.toBeInTheDocument();
+  });
+
+  it("should render relationships when entities in the signal share connections", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+    server.use(
+      http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
+        const entityId = params.entityId as string;
+
+        if (entityId === "ent-openai") {
+          return HttpResponse.json(
+            getMockEntityDetailResponse({
+              entity: getMockEntity({ id: "ent-openai", name: "OpenAI" }),
+              connected_entities: [
+                {
+                  relationship_type: "REGULATED_BY",
+                  entities: [
+                    getMockEntity({
+                      id: "ent-eu",
+                      name: "European Union",
+                      type: "ORGANIZATION",
+                    }),
+                  ],
+                },
+              ],
+            })
+          );
+        }
+
+        return HttpResponse.json(
+          getMockEntityDetailResponse({
+            entity: getMockEntity({ id: entityId, name: "European Union" }),
+            connected_entities: [],
+          })
+        );
+      })
+    );
+
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Relationships")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("REGULATED_BY")).toBeInTheDocument();
+  });
+
+  it("should not render relationships section when no entities share connections", async () => {
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Entities")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Relationships")).not.toBeInTheDocument();
+  });
+
+  it("should render an open source link button after loading", async () => {
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByRole("button", { name: /open source/i })
+    ).toBeInTheDocument();
+  });
+
+  it("should open source URL in a new tab when open source button is clicked", async () => {
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /open source/i }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://techcrunch.com/2024/01/15/eu-ai-act",
+      "_blank"
+    );
+
+    openSpy.mockRestore();
+  });
+
+  it("should navigate to next signal on ArrowDown", async () => {
+    const onNavigate = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <SignalPanel
+        {...defaultProps}
+        signalIds={["sig-001", "sig-002", "sig-003"]}
+        onNavigate={onNavigate}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+
+    await user.keyboard("{ArrowDown}");
+    expect(onNavigate).toHaveBeenCalledWith("sig-002");
+  });
+
+  it("should navigate to previous signal on ArrowUp", async () => {
+    const onNavigate = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <SignalPanel
+        signalId="sig-002"
+        onClose={vi.fn()}
+        onEntityClick={vi.fn()}
+        signalIds={["sig-001", "sig-002", "sig-003"]}
+        onNavigate={onNavigate}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("signal-panel")).toBeInTheDocument();
+    });
+
+    await user.keyboard("{ArrowUp}");
+    expect(onNavigate).toHaveBeenCalledWith("sig-001");
+  });
+
+  it("should not navigate past first signal on ArrowUp", async () => {
+    const onNavigate = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <SignalPanel
+        {...defaultProps}
+        signalIds={["sig-001", "sig-002", "sig-003"]}
+        onNavigate={onNavigate}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+
+    await user.keyboard("{ArrowUp}");
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("should not navigate past last signal on ArrowDown", async () => {
+    const onNavigate = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <SignalPanel
+        signalId="sig-003"
+        onClose={vi.fn()}
+        onEntityClick={vi.fn()}
+        signalIds={["sig-001", "sig-002", "sig-003"]}
+        onNavigate={onNavigate}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("signal-panel")).toBeInTheDocument();
+    });
+
+    await user.keyboard("{ArrowDown}");
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("should lock body scroll when panel is open", () => {

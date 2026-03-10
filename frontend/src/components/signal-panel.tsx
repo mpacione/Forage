@@ -1,19 +1,27 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSignal } from "@/hooks/use-signals";
 import { fetchEntity } from "@/lib/api-client";
 import { EntityChip } from "./entity-chip";
 import { SignalPanelSkeleton } from "./skeletons";
-import type { Entity } from "@/schemas";
+import type { Entity, ConnectedEntityGroup } from "@/schemas";
+
+type Relationship = {
+  sourceName: string;
+  relationshipType: string;
+  targetName: string;
+};
 
 type SignalPanelProps = {
   signalId: string | null;
   onClose: () => void;
   onEntityClick: (entityId: string) => void;
+  signalIds?: string[];
+  onNavigate?: (signalId: string) => void;
 };
 
 const formatDate = (dateString: string): string => {
@@ -29,6 +37,8 @@ export const SignalPanel = ({
   signalId,
   onClose,
   onEntityClick,
+  signalIds,
+  onNavigate,
 }: SignalPanelProps) => {
   const { data: signal } = useSignal(signalId);
 
@@ -45,6 +55,36 @@ export const SignalPanel = ({
   const entities: Entity[] = entityQueries
     .filter((q) => q.data !== undefined)
     .map((q) => q.data.entity);
+
+  const entityIdSet = useMemo(() => new Set(entityIds), [entityIds]);
+
+  const relationships: Relationship[] = useMemo(() => {
+    const result: Relationship[] = [];
+
+    entityQueries.forEach((q) => {
+      if (!q.data) {
+        return;
+      }
+
+      const sourceEntity = q.data.entity;
+      const connectedGroups: ConnectedEntityGroup[] =
+        q.data.connected_entities ?? [];
+
+      connectedGroups.forEach((group) => {
+        group.entities.forEach((connectedEntity) => {
+          if (connectedEntity.id && entityIdSet.has(connectedEntity.id)) {
+            result.push({
+              sourceName: sourceEntity.name,
+              relationshipType: group.relationship_type,
+              targetName: connectedEntity.name,
+            });
+          }
+        });
+      });
+    });
+
+    return result;
+  }, [entityQueries, entityIdSet]);
 
   useEffect(() => {
     if (!signalId) {
@@ -65,12 +105,30 @@ export const SignalPanel = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
+        return;
+      }
+
+      if (!signalIds || !onNavigate) {
+        return;
+      }
+
+      const currentIndex = signalIds.indexOf(signalId);
+      if (currentIndex === -1) {
+        return;
+      }
+
+      if (e.key === "ArrowDown" && currentIndex < signalIds.length - 1) {
+        onNavigate(signalIds[currentIndex + 1]);
+      }
+
+      if (e.key === "ArrowUp" && currentIndex > 0) {
+        onNavigate(signalIds[currentIndex - 1]);
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [signalId, onClose]);
+  }, [signalId, onClose, signalIds, onNavigate]);
 
   if (!signalId) {
     return null;
@@ -89,7 +147,17 @@ export const SignalPanel = ({
         data-testid="signal-panel"
         className="fixed right-0 top-0 z-50 flex h-full w-[480px] flex-col overflow-y-auto bg-background shadow-xl"
       >
-        <div className="flex items-center justify-end p-4">
+        <div className="flex items-center justify-end gap-1 p-4">
+          {card && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Open source"
+              onClick={() => window.open(card.source_url, "_blank")}
+            >
+              <ExternalLink className="h-4 w-4" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -153,6 +221,25 @@ export const SignalPanel = ({
                         }
                       }}
                     />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {relationships.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Relationships
+                </h3>
+                <div className="flex flex-col gap-2">
+                  {relationships.map((rel, i) => (
+                    <p key={i} className="text-sm">
+                      {rel.sourceName}{" "}
+                      <span className="font-medium text-muted-foreground">
+                        {rel.relationshipType}
+                      </span>{" "}
+                      {rel.targetName}
+                    </p>
                   ))}
                 </div>
               </div>
