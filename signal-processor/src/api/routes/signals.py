@@ -43,6 +43,28 @@ def _compute_content_fingerprint(url: str) -> str:
     return hashlib.sha256(url.encode()).hexdigest()[:16]
 
 
+def _is_absolute_url(url: str | None) -> bool:
+    if not url:
+        return False
+    return url.startswith("http://") or url.startswith("https://")
+
+
+def _signal_to_search_result(s: Signal) -> SearchResultItem:
+    card = s.card
+    hero_image = card.hero_image if card else None
+    return SearchResultItem(
+        signal_id=s.id or "",
+        title=card.title if card else "",
+        description=card.description if card else None,
+        topics=card.topics if card else [],
+        processing_status=s.processing_status.value,
+        source_domain=card.source_domain if card else None,
+        source_url=card.source_url if card else None,
+        date=card.date if card else None,
+        hero_image=hero_image if _is_absolute_url(hero_image) else None,
+    )
+
+
 @router.post("/signals", status_code=201, response_model=None)
 async def create_signal(
     body: CreateSignalRequest,
@@ -112,16 +134,7 @@ async def search_signals(
 ) -> SearchResponse:
     signal_repo = request.app.state.signal_repo
     result = await signal_repo.search(query=q, limit=limit, offset=offset)
-    items = [
-        SearchResultItem(
-            signal_id=s.id or "",
-            title=s.card.title if s.card else "",
-            description=s.card.description if s.card else None,
-            topics=s.card.topics if s.card else [],
-            processing_status=s.processing_status.value,
-        )
-        for s in result.items
-    ]
+    items = [_signal_to_search_result(s) for s in result.items]
     return SearchResponse(
         results=items, total=result.total, limit=result.limit, offset=result.offset
     )
@@ -138,16 +151,7 @@ async def get_signals_by_entity(
     result = await signal_repo.find_signals_by_entity(
         entity_id=entity_id, limit=limit, offset=offset
     )
-    items = [
-        SearchResultItem(
-            signal_id=s.id or "",
-            title=s.card.title if s.card else "",
-            description=s.card.description if s.card else None,
-            topics=s.card.topics if s.card else [],
-            processing_status=s.processing_status.value,
-        )
-        for s in result.items
-    ]
+    items = [_signal_to_search_result(s) for s in result.items]
     return SearchResponse(
         results=items, total=result.total, limit=result.limit, offset=result.offset
     )
@@ -172,12 +176,40 @@ async def get_signal(
             ).model_dump(),
         )
 
+    card_data = None
+    if signal.card:
+        card_data = signal.card.model_dump()
+        if not _is_absolute_url(card_data.get("hero_image")):
+            card_data["hero_image"] = None
+
     return SignalDetailResponse(
         signal_id=signal.id or signal_id,
         processing_status=signal.processing_status.value,
-        card=signal.card.model_dump() if signal.card else None,
+        card=card_data,
         entity_ids=signal.entity_ids if signal.entity_ids else None,
     )
+
+
+@router.delete("/signals/{signal_id}", response_model=None)
+async def delete_signal(
+    signal_id: str,
+    request: Request,
+) -> JSONResponse:
+    signal_repo = request.app.state.signal_repo
+
+    deleted = await signal_repo.delete_by_id(signal_id)
+    if not deleted:
+        return JSONResponse(
+            status_code=404,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="SIGNAL_NOT_FOUND",
+                    message=f"No signal found with ID '{signal_id}'",
+                )
+            ).model_dump(),
+        )
+
+    return JSONResponse(status_code=204, content=None)
 
 
 @router.get("/signals/{signal_id}/related", response_model=None)
@@ -201,14 +233,5 @@ async def get_related_signals(
     related = await signal_repo.find_related_signals(
         signal_id=signal_id, limit=limit
     )
-    items = [
-        SearchResultItem(
-            signal_id=s.id or "",
-            title=s.card.title if s.card else "",
-            description=s.card.description if s.card else None,
-            topics=s.card.topics if s.card else [],
-            processing_status=s.processing_status.value,
-        )
-        for s in related
-    ]
+    items = [_signal_to_search_result(s) for s in related]
     return RelatedSignalsResponse(results=items)

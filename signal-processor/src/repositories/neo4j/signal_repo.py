@@ -499,6 +499,17 @@ class Neo4jSignalRepository:
                 ids.append(record["id"])
             return ids
 
+    async def delete_by_id(self, signal_id: str) -> bool:
+        query = """
+        MATCH (s:Signal {id: $id})
+        DETACH DELETE s
+        RETURN count(s) AS deleted
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"id": signal_id})
+            record = await result.single()
+            return record["deleted"] > 0
+
     async def search(
         self, query: str, limit: int = 20, offset: int = 0
     ) -> PaginatedResult:

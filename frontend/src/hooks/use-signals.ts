@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchSignal, fetchSearch, fetchSignalsByEntity, fetchEntity } from "@/lib/api-client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetchSignal, fetchSearch, fetchSignalsByEntity, fetchEntity, deleteSignal } from "@/lib/api-client";
 
 export const useSignal = (signalId: string | null) => {
   return useQuery({
@@ -26,6 +26,19 @@ export const useSignalsByEntity = (
     queryKey: ["signals-by-entity", entityId, limit, offset],
     queryFn: () => fetchSignalsByEntity({ entityId: entityId!, limit, offset }),
     enabled: entityId !== null,
+  });
+};
+
+export const useDeleteSignal = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteSignal,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["search"] });
+      queryClient.invalidateQueries({ queryKey: ["signals-by-entity"] });
+      queryClient.invalidateQueries({ queryKey: ["project-signals"] });
+      queryClient.invalidateQueries({ queryKey: ["community-signals"] });
+    },
   });
 };
 

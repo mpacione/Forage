@@ -7,11 +7,15 @@ type MswProviderProps = {
   children: ReactNode;
 };
 
+const shouldUseMocks = (): boolean =>
+  process.env.NODE_ENV === "development" &&
+  process.env.NEXT_PUBLIC_USE_MOCKS === "true";
+
 export const MswProvider = ({ children }: MswProviderProps) => {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== "development") {
+    if (!shouldUseMocks()) {
       setReady(true);
       return;
     }

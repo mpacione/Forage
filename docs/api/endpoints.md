@@ -19,6 +19,16 @@ http://localhost:8000
 | `GET` | `/signals/by-entity/{entity_id}` | Signals mentioning a specific entity |
 | `GET` | `/signals/{signal_id}` | Full signal detail |
 | `GET` | `/signals/{signal_id}/related` | Signals related via shared entities |
+| `DELETE` | `/signals/{signal_id}` | Delete a signal and all its relationships |
+| `GET` | `/projects` | List all projects |
+| `GET` | `/projects/{project_id}` | Get project detail |
+| `GET` | `/projects/{project_id}/communities` | Top-level communities for a project |
+| `GET` | `/projects/{project_id}/signals` | Paginated signals for a project |
+| `GET` | `/communities/{community_id}` | Community detail with sub-communities |
+| `GET` | `/communities/{community_id}/signals` | Paginated signals for a community |
+| `DELETE` | `/communities/{community_id}` | Delete a community and all its relationships |
+| `GET` | `/entities/{entity_id}` | Entity detail with connected entities |
+| `GET` | `/entities/{entity_id}/relationships` | Relationships for an entity |
 
 ---
 
@@ -278,6 +288,56 @@ Find signals related to a given signal. Traverses the graph via shared entities:
 
 ---
 
+## DELETE /signals/{signal_id}
+
+Delete a signal and all its relationships (MENTIONS, BELONGS_TO, etc.) from the graph.
+
+**Path Parameters**:
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `signal_id` | string | Signal UUID |
+
+**Response** `204 No Content`: Signal deleted successfully (empty body).
+
+**Error** `404 Not Found`:
+```json
+{
+  "error": {
+    "code": "SIGNAL_NOT_FOUND",
+    "message": "No signal found with ID 'invalid-id'",
+    "existing_signal_id": null
+  }
+}
+```
+
+---
+
+## DELETE /communities/{community_id}
+
+Delete a community and all its relationships from the graph.
+
+**Path Parameters**:
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `community_id` | string | Community UUID |
+
+**Response** `204 No Content`: Community deleted successfully (empty body).
+
+**Error** `404 Not Found`:
+```json
+{
+  "error": {
+    "code": "COMMUNITY_NOT_FOUND",
+    "message": "No community found with ID 'invalid-id'",
+    "existing_signal_id": null
+  }
+}
+```
+
+---
+
 ## Error Response Format
 
 All errors follow a consistent structure:
@@ -297,6 +357,7 @@ All errors follow a consistent structure:
 | `INVALID_URL` | 400 | URL doesn't start with http/https or has invalid domain |
 | `DUPLICATE_URL` | 409 | URL already exists (includes `existing_signal_id`) |
 | `SIGNAL_NOT_FOUND` | 404 | No signal with the given ID |
+| `COMMUNITY_NOT_FOUND` | 404 | No community with the given ID |
 
 ## Key Code Locations
 
@@ -304,6 +365,9 @@ All errors follow a consistent structure:
 |------|------|
 | `src/api/app.py` | FastAPI app factory |
 | `src/api/routes/health.py` | Health endpoint |
-| `src/api/routes/signals.py` | All signal endpoints |
+| `src/api/routes/signals.py` | Signal endpoints (GET, POST, DELETE) |
+| `src/api/routes/communities.py` | Community endpoints (GET, DELETE) |
 | `src/api/schemas/requests.py` | Request models (`CreateSignalRequest`) |
 | `src/api/schemas/responses.py` | Response models (`SearchResponse`, `StatusSummaryResponse`, etc.) |
+| `src/repositories/neo4j/signal_repo.py` | Signal repository (includes `delete_by_id`) |
+| `src/repositories/neo4j/community_repo.py` | Community repository (includes `delete_by_id`) |

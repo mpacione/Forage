@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from src.models.community import Community
 from src.models.dead_letter import DeadLetterEntry, ErrorType
-from src.models.entity import Entity
+from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, Signal, SignalCard
 from src.repositories.protocols import (
     LLMResponse,
@@ -418,6 +418,57 @@ class InMemoryDeadLetterRepository:
         entry = self._entries.get(entry_id)
         if entry is not None:
             entry.retry_count += 1
+
+
+class InMemoryEntityRepository:
+    def __init__(self) -> None:
+        self._entities: dict[str, Entity] = {}
+
+    async def create(self, entity: Entity) -> str:
+        from uuid import uuid4
+
+        entity_id = entity.id or str(uuid4())
+        entity.id = entity_id
+        self._entities[entity_id] = entity
+        return entity_id
+
+    async def get_by_ids(self, entity_ids: list[str]) -> list[Entity]:
+        return [
+            self._entities[eid]
+            for eid in entity_ids
+            if eid in self._entities
+        ]
+
+    async def find_by_name(self, name: str) -> Entity | None:
+        name_lower = name.lower()
+        return next(
+            (e for e in self._entities.values() if e.name.lower() == name_lower),
+            None,
+        )
+
+
+class InMemoryRelationshipRepository:
+    def __init__(self) -> None:
+        self._relationships: list[EntityRelationship] = []
+
+    async def create(self, relationship: EntityRelationship) -> str:
+        from uuid import uuid4
+
+        rel_id = str(uuid4())
+        self._relationships.append(relationship)
+        return rel_id
+
+    async def find_by_entity(self, entity_id: str) -> list[EntityRelationship]:
+        return [
+            r
+            for r in self._relationships
+            if r.source_entity_id == entity_id or r.target_entity_id == entity_id
+        ]
+
+    async def find_by_signal(self, signal_id: str) -> list[EntityRelationship]:
+        return [
+            r for r in self._relationships if r.signal_id == signal_id
+        ]
 
 
 class FakeLLMClient:

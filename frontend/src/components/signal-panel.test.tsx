@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
 import { getMockEntity, getMockEntityDetailResponse } from "@/mocks/fixtures/entities";
+import { getMockSignalDetailResponse } from "@/mocks/fixtures/signals";
 import { SignalPanel } from "./signal-panel";
 
 const API_BASE = "http://localhost:8000";
@@ -181,7 +182,7 @@ describe("SignalPanel", () => {
     expect(container.querySelector("[data-testid='signal-panel']")).not.toBeInTheDocument();
   });
 
-  it("should render relationships when entities in the signal share connections", async () => {
+  it("should render relationships grouped by source entity", async () => {
     const API_BASE = process.env.NEXT_PUBLIC_API_URL;
 
     server.use(
@@ -225,10 +226,14 @@ describe("SignalPanel", () => {
       expect(screen.getByText("Relationships")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("REGULATED_BY")).toBeInTheDocument();
+    const section = screen.getByTestId("relationships-section");
+    const entityGroup = within(section).getByTestId("entity-group-ent-openai");
+    expect(within(entityGroup).getByText("OpenAI")).toBeInTheDocument();
+    expect(within(entityGroup).getByText("REGULATED_BY")).toBeInTheDocument();
+    expect(within(entityGroup).getByText("European Union")).toBeInTheDocument();
   });
 
-  it("should call onEntityClick when clicking an entity name in a relationship row", async () => {
+  it("should call onEntityClick when clicking a target entity in a relationship group", async () => {
     const API_BASE = process.env.NEXT_PUBLIC_API_URL;
     const onEntityClick = vi.fn();
     const user = userEvent.setup();
@@ -275,10 +280,148 @@ describe("SignalPanel", () => {
       expect(screen.getByText("Relationships")).toBeInTheDocument();
     });
 
-    const relationshipsSection = screen.getByTestId("relationships-section");
-    await user.click(within(relationshipsSection).getByText("European Union"));
+    const entityGroup = screen.getByTestId("entity-group-ent-openai");
+    await user.click(within(entityGroup).getByText("European Union"));
 
     expect(onEntityClick).toHaveBeenCalledWith("ent-eu");
+  });
+
+  it("should deduplicate bidirectional relationships", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+    server.use(
+      http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
+        const entityId = params.entityId as string;
+
+        if (entityId === "ent-openai") {
+          return HttpResponse.json(
+            getMockEntityDetailResponse({
+              entity: getMockEntity({ id: "ent-openai", name: "OpenAI" }),
+              connected_entities: [
+                {
+                  relationship_type: "PARTNERS_WITH",
+                  entities: [
+                    getMockEntity({
+                      id: "ent-google",
+                      name: "Google",
+                      type: "ORGANIZATION",
+                    }),
+                  ],
+                },
+              ],
+            })
+          );
+        }
+
+        return HttpResponse.json(
+          getMockEntityDetailResponse({
+            entity: getMockEntity({ id: "ent-google", name: "Google" }),
+            connected_entities: [
+              {
+                relationship_type: "PARTNERS_WITH",
+                entities: [
+                  getMockEntity({
+                    id: "ent-openai",
+                    name: "OpenAI",
+                    type: "ORGANIZATION",
+                  }),
+                ],
+              },
+            ],
+          })
+        );
+      })
+    );
+
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Relationships")).toBeInTheDocument();
+    });
+
+    const section = screen.getByTestId("relationships-section");
+    const partnerLabels = within(section).getAllByText("PARTNERS_WITH");
+    expect(partnerLabels).toHaveLength(1);
+  });
+
+  it("should group multiple relationship types under a single entity", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+    server.use(
+      http.get(`${API_BASE}/signals/:signalId`, () => {
+        return HttpResponse.json(
+          getMockSignalDetailResponse({
+            signal_id: "sig-001",
+            entity_ids: ["ent-openai", "ent-eu", "ent-google"],
+          })
+        );
+      }),
+      http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
+        const entityId = params.entityId as string;
+
+        if (entityId === "ent-openai") {
+          return HttpResponse.json(
+            getMockEntityDetailResponse({
+              entity: getMockEntity({ id: "ent-openai", name: "OpenAI" }),
+              connected_entities: [
+                {
+                  relationship_type: "REGULATED_BY",
+                  entities: [
+                    getMockEntity({
+                      id: "ent-eu",
+                      name: "European Union",
+                      type: "ORGANIZATION",
+                    }),
+                  ],
+                },
+                {
+                  relationship_type: "COMPETES_WITH",
+                  entities: [
+                    getMockEntity({
+                      id: "ent-google",
+                      name: "Google",
+                      type: "ORGANIZATION",
+                    }),
+                  ],
+                },
+              ],
+            })
+          );
+        }
+
+        if (entityId === "ent-eu") {
+          return HttpResponse.json(
+            getMockEntityDetailResponse({
+              entity: getMockEntity({ id: "ent-eu", name: "European Union" }),
+              connected_entities: [],
+            })
+          );
+        }
+
+        return HttpResponse.json(
+          getMockEntityDetailResponse({
+            entity: getMockEntity({ id: "ent-google", name: "Google" }),
+            connected_entities: [],
+          })
+        );
+      })
+    );
+
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Relationships")).toBeInTheDocument();
+    });
+
+    const entityGroup = screen.getByTestId("entity-group-ent-openai");
+    expect(within(entityGroup).getByText("REGULATED_BY")).toBeInTheDocument();
+    expect(within(entityGroup).getByText("COMPETES_WITH")).toBeInTheDocument();
+    expect(within(entityGroup).getByText("European Union")).toBeInTheDocument();
+    expect(within(entityGroup).getByText("Google")).toBeInTheDocument();
   });
 
   it("should not render relationships section when no entities share connections", async () => {

@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { FolderOpen, Layers } from "lucide-react";
 import { useCommunitySignals } from "@/hooks/use-projects";
+import { useDeleteSignal } from "@/hooks/use-signals";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { SignalCard } from "./signal-card";
 import { SignalCardSkeleton } from "./skeletons";
+import { ConfirmDeleteDialog } from "./confirm-delete-dialog";
 
 type SignalMasonryProps = {
   projectId: string;
@@ -27,8 +29,19 @@ export const SignalMasonry = ({
 }: SignalMasonryProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest");
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const { data: signalsResponse, isLoading } =
     useCommunitySignals(communityId);
+  const deleteSignalMutation = useDeleteSignal();
+
+  const handleDeleteConfirm = () => {
+    if (!deleteTarget) return;
+    deleteSignalMutation.mutate(deleteTarget.id);
+    setDeleteTarget(null);
+  };
 
   const allSignals = signalsResponse?.results ?? [];
   const signals = [...allSignals]
@@ -85,11 +98,20 @@ export const SignalMasonry = ({
                 key={signal.signal_id}
                 signal={signal}
                 onClick={() => onSignalClick?.(signal.signal_id)}
+                onDelete={(id) => setDeleteTarget({ id, name: signal.title })}
               />
             ))}
           </MasonryGrid>
         )}
       </main>
+
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteTarget(null)}
+        title="Delete signal?"
+        description="This action cannot be undone."
+      />
     </div>
   );
 };

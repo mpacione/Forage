@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useCommunities, useProjects } from "@/hooks/use-projects";
-import { useSearch } from "@/hooks/use-signals";
+import { useCommunities, useProjectSignals, useProjects, useDeleteCommunity } from "@/hooks/use-projects";
+import { useSearch, useDeleteSignal } from "@/hooks/use-signals";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { CommunityCard } from "./community-card";
 import { SignalCard } from "./signal-card";
 import { CommunityCardSkeleton } from "./skeletons";
+import { ConfirmDeleteDialog } from "./confirm-delete-dialog";
 
 type ProjectFeedProps = {
   projectId: string;
@@ -30,9 +31,29 @@ export const ProjectFeed = ({
 }: ProjectFeedProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("signals");
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: "signal" | "community";
+    id: string;
+    name: string;
+  } | null>(null);
   const { data: projects } = useProjects();
-  const { data: communities, isLoading } = useCommunities(projectId);
+  const { data: communities, isLoading: communitiesLoading } = useCommunities(projectId);
+  const { data: projectSignals, isLoading: signalsLoading } = useProjectSignals(projectId);
   const { data: searchResults } = useSearch(searchQuery);
+  const deleteSignalMutation = useDeleteSignal();
+  const deleteCommunityMutation = useDeleteCommunity();
+
+  const isLoading = communitiesLoading || signalsLoading;
+
+  const handleDeleteConfirm = () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.type === "signal") {
+      deleteSignalMutation.mutate(deleteTarget.id);
+    } else {
+      deleteCommunityMutation.mutate(deleteTarget.id);
+    }
+    setDeleteTarget(null);
+  };
 
   const isSearchActive = searchQuery.length > 0;
 
@@ -53,7 +74,8 @@ export const ProjectFeed = ({
         : b.signal_count - a.signal_count
     );
 
-  const isEmpty = !isLoading && filteredCommunities?.length === 0;
+  const feedSignals = projectSignals?.results ?? [];
+  const isEmpty = !isLoading && filteredCommunities?.length === 0 && feedSignals.length === 0;
 
   const matchingSignals = searchResults?.results ?? [];
   const matchingCommunities = isSearchActive
@@ -99,6 +121,7 @@ export const ProjectFeed = ({
                     key={community.id}
                     community={community}
                     onClick={() => onCommunityClick?.(community.id)}
+                    onDelete={(id) => setDeleteTarget({ type: "community", id, name: community.name })}
                   />
                 ))}
                 {matchingSignals.map((signal) => (
@@ -106,6 +129,7 @@ export const ProjectFeed = ({
                     key={signal.signal_id}
                     signal={signal}
                     onClick={() => onSignalClick?.(signal.signal_id)}
+                    onDelete={(id) => setDeleteTarget({ type: "signal", id, name: signal.title })}
                   />
                 ))}
               </MasonryGrid>
@@ -123,18 +147,26 @@ export const ProjectFeed = ({
 
             {isEmpty && (
               <p className="py-12 text-center text-muted-foreground">
-                No communities detected yet. Communities will appear as signals
-                are processed and clustered.
+                No signals yet. Signals will appear here as they&apos;re processed.
               </p>
             )}
 
-            {filteredCommunities && filteredCommunities.length > 0 && (
+            {(!isEmpty && !isLoading) && (
               <MasonryGrid>
-                {filteredCommunities.map((community) => (
+                {(filteredCommunities ?? []).map((community) => (
                   <CommunityCard
                     key={community.id}
                     community={community}
                     onClick={() => onCommunityClick?.(community.id)}
+                    onDelete={(id) => setDeleteTarget({ type: "community", id, name: community.name })}
+                  />
+                ))}
+                {feedSignals.map((signal) => (
+                  <SignalCard
+                    key={signal.signal_id}
+                    signal={signal}
+                    onClick={() => onSignalClick?.(signal.signal_id)}
+                    onDelete={(id) => setDeleteTarget({ type: "signal", id, name: signal.title })}
                   />
                 ))}
               </MasonryGrid>
@@ -142,6 +174,14 @@ export const ProjectFeed = ({
           </>
         )}
       </main>
+
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteTarget(null)}
+        title={`Delete ${deleteTarget?.type === "community" ? "collection" : "signal"}?`}
+        description="This action cannot be undone."
+      />
     </div>
   );
 };

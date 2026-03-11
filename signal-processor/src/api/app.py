@@ -3,32 +3,64 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from src.api.routes.communities import router as communities_router
+from src.api.routes.entities import router as entities_router
 from src.api.routes.health import router as health_router
+from src.api.routes.projects import router as projects_router
 from src.api.routes.signals import router as signals_router
 
 
 def create_app(
     signal_repo: Any = None,
     llm_client: Any = None,
+    entity_repo: Any = None,
+    community_repo: Any = None,
+    relationship_repo: Any = None,
 ) -> FastAPI:
     if signal_repo is None:
         from src.config.settings import Settings
         from src.llm.client import LiteLLMClient
+        from src.repositories.neo4j.community_repo import Neo4jCommunityRepository
         from src.repositories.neo4j.driver import create_async_driver
+        from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
+        from src.repositories.neo4j.relationship_repo import (
+            Neo4jRelationshipRepository,
+        )
         from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 
         settings = Settings()
         driver = create_async_driver(settings.neo4j)
         signal_repo = Neo4jSignalRepository(driver)
+        entity_repo = Neo4jEntityRepository(driver)
+        community_repo = Neo4jCommunityRepository(driver)
+        relationship_repo = Neo4jRelationshipRepository(driver)
         llm_client = LiteLLMClient(settings.llm)
 
     app = FastAPI(title="Forage Signal Processor", version="0.1.0")
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:3000",
+            "http://frontend:3000",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     app.state.signal_repo = signal_repo
     app.state.llm_client = llm_client
+    app.state.entity_repo = entity_repo
+    app.state.community_repo = community_repo
+    app.state.relationship_repo = relationship_repo
 
     app.include_router(signals_router)
+    app.include_router(communities_router)
+    app.include_router(entities_router)
+    app.include_router(projects_router)
     app.include_router(health_router)
 
     return app

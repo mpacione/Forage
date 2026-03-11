@@ -58,6 +58,17 @@ class Neo4jCommunityRepository:
                 communities.append(self._record_to_community(record["c"]))
             return communities
 
+    async def delete_by_id(self, community_id: str) -> bool:
+        query = """
+        MATCH (c:Community {id: $id})
+        DETACH DELETE c
+        RETURN count(c) AS deleted
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"id": community_id})
+            record = await result.single()
+            return record["deleted"] > 0
+
     async def delete_all(self) -> int:
         query = """
         MATCH (c:Community)

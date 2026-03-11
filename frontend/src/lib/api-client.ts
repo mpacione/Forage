@@ -161,6 +161,26 @@ export const fetchProject = (projectId: string): Promise<Project> => {
   return fetchApi(`/projects/${projectId}`, ProjectSchema);
 };
 
+type ProjectSignalsOptions = {
+  projectId: string;
+  limit?: number;
+  offset?: number;
+};
+
+export const fetchProjectSignals = (
+  options: ProjectSignalsOptions
+): Promise<SearchResponse> => {
+  const { projectId, limit = 30, offset = 0 } = options;
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return fetchApi(
+    `/projects/${projectId}/signals?${params}`,
+    SearchResponseSchema
+  );
+};
+
 export const fetchCommunities = (projectId: string): Promise<Community[]> => {
   return fetchApi(
     `/projects/${projectId}/communities`,
@@ -201,4 +221,50 @@ export const fetchEntity = (
   entityId: string
 ): Promise<EntityDetailResponse> => {
   return fetchApi(`/entities/${entityId}`, EntityDetailResponseSchema);
+};
+
+const deleteApi = async (path: string): Promise<void> => {
+  const url = `${getBaseUrl()}${path}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "DELETE" });
+  } catch {
+    throw new ApiError({
+      code: "NETWORK_ERROR",
+      message: "Network request failed",
+      status: 0,
+    });
+  }
+
+  if (response.status === 204) {
+    return;
+  }
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const parsed = ErrorResponseSchema.safeParse(body);
+
+    if (parsed.success) {
+      throw new ApiError({
+        code: parsed.data.error.code,
+        message: parsed.data.error.message,
+        status: response.status,
+      });
+    }
+
+    throw new ApiError({
+      code: "UNKNOWN_ERROR",
+      message: `Request failed with status ${response.status}`,
+      status: response.status,
+    });
+  }
+};
+
+export const deleteSignal = (signalId: string): Promise<void> => {
+  return deleteApi(`/signals/${signalId}`);
+};
+
+export const deleteCommunity = (communityId: string): Promise<void> => {
+  return deleteApi(`/communities/${communityId}`);
 };

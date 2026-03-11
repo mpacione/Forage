@@ -36,6 +36,10 @@ class SearchResultItem(BaseModel):
     description: str | None = None
     topics: list[str] = []
     processing_status: str
+    source_domain: str | None = None
+    source_url: str | None = None
+    date: str | None = None
+    hero_image: str | None = None
 
 
 class SearchResponse(BaseModel):

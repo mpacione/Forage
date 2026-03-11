@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { CommunityCard } from "./community-card";
@@ -80,11 +80,11 @@ describe("CommunityCard", () => {
   it("should call onClick when clicked", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
-    const community = getMockCommunity();
+    const community = getMockCommunity({ name: "Ethics & Regulation" });
 
     render(<CommunityCard community={community} onClick={onClick} />);
 
-    await user.click(screen.getByRole("button"));
+    await user.click(screen.getByRole("button", { name: /Ethics & Regulation/i }));
     expect(onClick).toHaveBeenCalledOnce();
   });
 
@@ -165,13 +165,64 @@ describe("CommunityCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("should render a collection type icon in the card footer", () => {
+  it("should render the collection type icon as the first element in the metadata row", () => {
     const community = getMockCommunity();
 
-    const { container } = render(
-      <CommunityCard community={community} onClick={() => {}} />
-    );
+    render(<CommunityCard community={community} onClick={() => {}} />);
 
-    expect(container.querySelector("[data-testid='collection-icon']")).toBeInTheDocument();
+    const metadata = screen.getByTestId("community-metadata");
+    const firstChild = metadata.firstElementChild;
+    expect(firstChild).toHaveAttribute("data-testid", "collection-icon");
+  });
+
+  it("should render a more menu button", () => {
+    const community = getMockCommunity();
+
+    render(<CommunityCard community={community} onClick={() => {}} onDelete={() => {}} />);
+
+    expect(screen.getByRole("button", { name: /more/i })).toBeInTheDocument();
+  });
+
+  it("should show delete option when more menu is opened", async () => {
+    const user = userEvent.setup();
+    const community = getMockCommunity();
+
+    render(<CommunityCard community={community} onClick={() => {}} onDelete={() => {}} />);
+
+    await user.click(screen.getByRole("button", { name: /more/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("menuitem", { name: /delete/i })).toBeInTheDocument();
+    });
+  });
+
+  it("should call onDelete with community id when delete is clicked", async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn();
+    const community = getMockCommunity({ id: "comm-123" });
+
+    render(<CommunityCard community={community} onClick={() => {}} onDelete={onDelete} />);
+
+    await user.click(screen.getByRole("button", { name: /more/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("menuitem", { name: /delete/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("menuitem", { name: /delete/i }));
+
+    expect(onDelete).toHaveBeenCalledWith("comm-123");
+  });
+
+  it("should not call onClick when the more menu button is clicked", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    const community = getMockCommunity();
+
+    render(<CommunityCard community={community} onClick={onClick} onDelete={() => {}} />);
+
+    await user.click(screen.getByRole("button", { name: /more/i }));
+
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

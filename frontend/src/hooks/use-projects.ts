@@ -1,15 +1,25 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   fetchProjects,
+  fetchProjectSignals,
   fetchCommunities,
   fetchCommunity,
   fetchCommunitySignals,
+  deleteCommunity,
 } from "@/lib/api-client";
 
 export const useProjects = () => {
   return useQuery({
     queryKey: ["projects"],
     queryFn: fetchProjects,
+  });
+};
+
+export const useProjectSignals = (projectId: string | null) => {
+  return useQuery({
+    queryKey: ["project-signals", projectId],
+    queryFn: () => fetchProjectSignals({ projectId: projectId! }),
+    enabled: projectId !== null,
   });
 };
 
@@ -26,6 +36,17 @@ export const useCommunity = (communityId: string | null) => {
     queryKey: ["community", communityId],
     queryFn: () => fetchCommunity(communityId!),
     enabled: communityId !== null,
+  });
+};
+
+export const useDeleteCommunity = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteCommunity,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["communities"] });
+      queryClient.invalidateQueries({ queryKey: ["community"] });
+    },
   });
 };
 

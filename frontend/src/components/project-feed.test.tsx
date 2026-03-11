@@ -179,6 +179,45 @@ describe("ProjectFeed", () => {
     expect(onProjectSelect).toHaveBeenCalledWith("proj-climate");
   });
 
+  it("should render signal cards at the project root", async () => {
+    render(
+      <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("should call onSignalClick when a signal card at project root is clicked", async () => {
+    const user = userEvent.setup();
+    const onSignalClick = vi.fn();
+
+    render(
+      <ProjectFeed
+        projectId="proj-human-ai"
+        projectName="Human AI Futures"
+        onSignalClick={onSignalClick}
+      />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The Future of AI Regulation in Europe")
+      ).toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByText("The Future of AI Regulation in Europe").closest("button")!
+    );
+
+    expect(onSignalClick).toHaveBeenCalledWith("sig-001");
+  });
+
   it("should show empty state when no communities exist", async () => {
     render(
       <ProjectFeed projectId="proj-empty" projectName="Empty Project" />,
@@ -187,7 +226,7 @@ describe("ProjectFeed", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/no communities detected yet/i)
+        screen.getByText(/no signals yet/i)
       ).toBeInTheDocument();
     });
   });
@@ -289,7 +328,7 @@ describe("ProjectFeed", () => {
       });
 
       expect(
-        screen.queryByText("Quantum Computing Breakthrough at Google")
+        screen.queryByPlaceholderText("Search signals...")
       ).not.toBeInTheDocument();
     });
 

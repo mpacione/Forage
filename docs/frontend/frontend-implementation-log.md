@@ -410,7 +410,37 @@ Implementation history recorded as work is completed.
 - `TopBar` search input wired to `onSearchChange` callback in `project-feed` variant
 - `ProjectFeed` filters communities by name match
 
-#### 5.2 Community Descriptions & Images (in progress)
+#### 5.2 Card Delete Functionality (completed)
+
+**Backend — DELETE endpoints**:
+- `signal_repo.py` — added `delete_by_id(signal_id)` using `DETACH DELETE` (removes node and all relationships)
+- `community_repo.py` — added `delete_by_id(community_id)` using `DETACH DELETE`
+- `signals.py` — added `DELETE /signals/{signal_id}` route returning 204 on success, 404 if not found
+- `communities.py` — added `DELETE /communities/{community_id}` route returning 204 on success, 404 if not found
+
+**API client** (`src/lib/api-client.ts`):
+- Added `deleteApi` helper function for DELETE requests (handles 204 empty body)
+- Added `deleteSignal(signalId)` and `deleteCommunity(communityId)` exports
+
+**Mutation hooks**:
+- `use-signals.ts` — added `useDeleteSignal()` mutation with cache invalidation (search, signals-by-entity, project-signals, community-signals)
+- `use-projects.ts` — added `useDeleteCommunity()` mutation with cache invalidation (communities, community)
+
+**Components**:
+- `ConfirmDeleteDialog` (`src/components/confirm-delete-dialog.tsx`) — reusable confirmation dialog using AlertDialog. Props: `open`, `onConfirm`, `onCancel`, `title`, `description`. Action button uses `variant="destructive"`. 4 tests.
+- `SignalCard` — increased more menu icon from `h-3.5 w-3.5` to `h-4 w-4`, made persistently visible (removed hover-only opacity). Added `onDelete` prop. 18 tests total.
+- `CommunityCard` — added `DropdownMenu` with delete option at bottom-right (same pattern as SignalCard). Added `onDelete` prop. 19 tests total.
+
+**Page wiring**:
+- `ProjectFeed` — added `deleteTarget` state tracking type (signal/community), id, and name. Wired `onDelete` to all cards. Renders `ConfirmDeleteDialog` with dynamic title ("Delete collection?" vs "Delete signal?").
+- `SignalMasonry` — same pattern with `deleteTarget` state, `onDelete` prop, `ConfirmDeleteDialog`.
+
+**MSW handlers** (`src/mocks/handlers.ts`):
+- Added DELETE handlers for both signals and communities that mutate mock arrays (splice) so test-time deletions persist across refetches.
+
+**Test totals**: 251 tests across 30 files, all passing. Zero TypeScript errors.
+
+#### 5.3 Community Descriptions & Images (in progress)
 
 **Schema changes** (backend — `signal-processor`):
 - Rename `Community.report` → `Community.description` across model, repository, and tests

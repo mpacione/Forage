@@ -184,6 +184,20 @@ class TestGetStatusSummary:
         assert body["total"] == 0
 
 
+class TestCORS:
+    def test_cors_allows_localhost_3000(
+        self, client: TestClient
+    ) -> None:
+        response = client.options(
+            "/signals/search",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert response.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+
 class TestGetHealth:
     def test_returns_200(self, client: TestClient) -> None:
         response = client.get("/health")
@@ -285,6 +299,8 @@ class TestSearchSignals:
                 source_domain="example.com",
                 source_url="https://example.com/1",
                 topics=["ai", "healthcare"],
+                date="2025-01-15",
+                hero_image="https://example.com/hero.jpg",
             ),
         )
 
@@ -296,6 +312,10 @@ class TestSearchSignals:
         assert result["description"] == "Major AI advances"
         assert result["topics"] == ["ai", "healthcare"]
         assert result["processing_status"] == "completed"
+        assert result["source_domain"] == "example.com"
+        assert result["source_url"] == "https://example.com/1"
+        assert result["date"] == "2025-01-15"
+        assert result["hero_image"] == "https://example.com/hero.jpg"
 
 
 class TestRelatedSignals:

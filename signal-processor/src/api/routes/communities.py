@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from src.api.routes.signals import _signal_to_search_result
+from src.api.schemas.responses import (
+    ErrorDetail,
+    ErrorResponse,
+    SearchResponse,
+)
+
+router = APIRouter()
+
+
+@router.get("/communities/{community_id}", response_model=None)
+async def get_community(
+    community_id: str,
+    request: Request,
+) -> dict | JSONResponse:
+    community_repo = request.app.state.community_repo
+
+    community = await community_repo.get_by_id(community_id)
+    if community is None:
+        return JSONResponse(
+            status_code=404,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="COMMUNITY_NOT_FOUND",
+                    message=f"No community found with ID '{community_id}'",
+                )
+            ).model_dump(),
+        )
+
+    all_communities = await community_repo.get_all_by_level(community.level + 1)
+    sub_communities = [
+        c for c in all_communities if c.parent_community_id == community_id
+    ]
+
+    signal_repo = request.app.state.signal_repo
+    sub_community_responses = []
+    for sub in sub_communities:
+        sub_signal_count = len(sub.member_signal_ids)
+        all_sub_children = await community_repo.get_all_by_level(sub.level + 1)
+        sub_sub_count = len([
+            c for c in all_sub_children if c.parent_community_id == sub.id
+        ])
+        thumbnail_urls = await _get_thumbnail_urls(signal_repo, sub.member_signal_ids)
+        sub_community_responses.append({
+            "id": sub.id,
+            "name": sub.name,
+            "level": sub.level,
+            "signal_count": sub_signal_count,
+            "sub_community_count": sub_sub_count,
+            "parent_community_id": sub.parent_community_id,
+            "thumbnail_urls": thumbnail_urls,
+            "description": sub.description,
+            "hero_image": sub.hero_image,
+        })
+
+    signal_count = len(community.member_signal_ids)
+    sub_community_count = len(sub_communities)
+    thumbnail_urls = await _get_thumbnail_urls(signal_repo, community.member_signal_ids)
+
+    return {
+        "id": community.id,
+        "name": community.name,
+        "level": community.level,
+        "signal_count": signal_count,
+        "sub_community_count": sub_community_count,
+        "parent_community_id": community.parent_community_id,
+        "thumbnail_urls": thumbnail_urls,
+        "description": community.description,
+        "hero_image": community.hero_image,
+        "sub_communities": sub_community_responses,
+    }
+
+
+@router.delete("/communities/{community_id}", response_model=None)
+async def delete_community(
+    community_id: str,
+    request: Request,
+) -> JSONResponse:
+    community_repo = request.app.state.community_repo
+
+    deleted = await community_repo.delete_by_id(community_id)
+    if not deleted:
+        return JSONResponse(
+            status_code=404,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="COMMUNITY_NOT_FOUND",
+                    message=f"No community found with ID '{community_id}'",
+                )
+            ).model_dump(),
+        )
+
+    return JSONResponse(status_code=204, content=None)
+
+
+@router.get("/communities/{community_id}/signals", response_model=None)
+async def get_community_signals(
+    community_id: str,
+    request: Request,
+    limit: int = 30,
+    offset: int = 0,
+) -> SearchResponse | JSONResponse:
+    community_repo = request.app.state.community_repo
+    signal_repo = request.app.state.signal_repo
+
+    community = await community_repo.get_by_id(community_id)
+    if community is None:
+        return JSONResponse(
+            status_code=404,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="COMMUNITY_NOT_FOUND",
+                    message=f"No community found with ID '{community_id}'",
+                )
+            ).model_dump(),
+        )
+
+    all_signal_ids = community.member_signal_ids
+    total = len(all_signal_ids)
+    page_ids = all_signal_ids[offset : offset + limit]
+
+    signals = []
+    for sid in page_ids:
+        signal = await signal_repo.get_by_id(sid)
+        if signal is not None:
+            signals.append(signal)
+
+    items = [_signal_to_search_result(s) for s in signals]
+    return SearchResponse(results=items, total=total, limit=limit, offset=offset)
+
+
+async def _get_thumbnail_urls(
+    signal_repo: object, signal_ids: list[str], max_count: int = 8
+) -> list[str]:
+    urls: list[str] = []
+    for sid in signal_ids:
+        if len(urls) >= max_count:
+            break
+        signal = await signal_repo.get_by_id(sid)  # type: ignore[union-attr]
+        if signal is not None and signal.card is not None and signal.card.hero_image:
+            urls.append(signal.card.hero_image)
+    return urls
