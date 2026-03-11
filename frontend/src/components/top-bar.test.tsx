@@ -1,8 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { FolderOpen, Layers } from "lucide-react";
 import { TopBar } from "./top-bar";
+
+vi.mock("next-themes", () => ({
+  useTheme: () => ({
+    theme: "light",
+    setTheme: vi.fn(),
+  }),
+}));
 
 describe("TopBar", () => {
   describe("project feed variant", () => {
@@ -18,7 +25,7 @@ describe("TopBar", () => {
       expect(screen.getByText("Human AI Futures")).toBeInTheDocument();
     });
 
-    it("should render the search input", () => {
+    it("should render a search icon button", () => {
       render(
         <TopBar
           variant="project-feed"
@@ -27,25 +34,7 @@ describe("TopBar", () => {
         />
       );
 
-      expect(screen.getByPlaceholderText("Search signals...")).toBeInTheDocument();
-    });
-
-    it("should call onSearchChange when typing in search", async () => {
-      const user = userEvent.setup();
-      const onSearchChange = vi.fn();
-
-      render(
-        <TopBar
-          variant="project-feed"
-          projectName="Human AI Futures"
-          onSearchChange={onSearchChange}
-        />
-      );
-
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "AI");
-
-      expect(onSearchChange).toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: /search/i })).toBeInTheDocument();
     });
 
     it("should render the add URL button", () => {
@@ -147,7 +136,7 @@ describe("TopBar", () => {
   });
 
   describe("sort dropdown", () => {
-    it("should render a sort dropdown when sortOptions are provided", () => {
+    it("should render a sort button when sortOptions are provided", () => {
       render(
         <TopBar
           variant="project-feed"
@@ -161,10 +150,10 @@ describe("TopBar", () => {
         />
       );
 
-      expect(screen.getByRole("combobox", { name: /sort/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /sort/i })).toBeInTheDocument();
     });
 
-    it("should not render a sort dropdown when sortOptions are not provided", () => {
+    it("should not render a sort button when sortOptions are not provided", () => {
       render(
         <TopBar
           variant="project-feed"
@@ -173,10 +162,10 @@ describe("TopBar", () => {
         />
       );
 
-      expect(screen.queryByRole("combobox", { name: /sort/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /sort/i })).not.toBeInTheDocument();
     });
 
-    it("should call onSortChange when a sort option is selected", async () => {
+    it("should call onSortChange when a sort option is clicked", async () => {
       const user = userEvent.setup();
       const onSortChange = vi.fn();
 
@@ -186,73 +175,138 @@ describe("TopBar", () => {
           projectName="Test"
           onSearchChange={() => {}}
           sortOptions={[
-            { value: "name", label: "Name (A-Z)" },
             { value: "signals", label: "Signal count" },
+            { value: "name", label: "Name (A-Z)" },
           ]}
           onSortChange={onSortChange}
         />
       );
 
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: /sort/i }),
-        "name"
-      );
+      await user.click(screen.getByRole("button", { name: /sort/i }));
+      await waitFor(() => {
+        expect(screen.getByText("Name (A-Z)")).toBeInTheDocument();
+      });
+      await user.click(screen.getByText("Name (A-Z)"));
 
       expect(onSortChange).toHaveBeenCalledWith("name");
     });
   });
 
-  describe("search results variant", () => {
-    it("should render a back button with the project name", () => {
+  describe("search mode", () => {
+    it("should show search input when search icon is clicked", async () => {
+      const user = userEvent.setup();
+
       render(
         <TopBar
-          variant="search-results"
+          variant="project-feed"
           projectName="Human AI Futures"
-          searchValue="Quantum"
           onSearchChange={() => {}}
-          onBack={() => {}}
         />
       );
 
+      await user.click(screen.getByRole("button", { name: /search/i }));
+
+      expect(screen.getByPlaceholderText("Search signals...")).toBeInTheDocument();
+    });
+
+    it("should show a close search button when search is open", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={() => {}}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /search/i }));
+
       expect(
-        screen.getByRole("button", { name: /back to human ai futures/i })
+        screen.getByRole("button", { name: /close search/i })
       ).toBeInTheDocument();
     });
 
-    it("should render the search input with the current search value", () => {
+    it("should call onSearchChange when typing in search mode", async () => {
+      const user = userEvent.setup();
+      const onSearchChange = vi.fn();
+
       render(
         <TopBar
-          variant="search-results"
+          variant="project-feed"
           projectName="Human AI Futures"
-          searchValue="Quantum"
-          onSearchChange={() => {}}
-          onBack={() => {}}
+          onSearchChange={onSearchChange}
         />
       );
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      expect(searchInput).toHaveValue("Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "AI");
+
+      expect(onSearchChange).toHaveBeenCalled();
     });
 
-    it("should call onBack when back button is clicked", async () => {
+    it("should exit search mode when close search button is clicked", async () => {
       const user = userEvent.setup();
-      const onBack = vi.fn();
 
       render(
         <TopBar
-          variant="search-results"
+          variant="project-feed"
           projectName="Human AI Futures"
-          searchValue="Quantum"
           onSearchChange={() => {}}
-          onBack={onBack}
         />
       );
 
-      await user.click(
-        screen.getByRole("button", { name: /back to human ai futures/i })
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      expect(screen.getByPlaceholderText("Search signals...")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /close search/i }));
+
+      expect(screen.queryByPlaceholderText("Search signals...")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /search/i })).toBeInTheDocument();
+    });
+
+    it("should call onSearchChange with empty string when close search button is clicked", async () => {
+      const user = userEvent.setup();
+      const onSearchChange = vi.fn();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={onSearchChange}
+        />
       );
 
-      expect(onBack).toHaveBeenCalledOnce();
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
+      onSearchChange.mockClear();
+
+      await user.click(screen.getByRole("button", { name: /close search/i }));
+
+      expect(onSearchChange).toHaveBeenCalledWith("");
+    });
+
+    it("should hide sort and add URL buttons when search is open", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Human AI Futures"
+          onSearchChange={() => {}}
+          onAddUrl={() => {}}
+          sortOptions={[
+            { value: "signals", label: "Signal count" },
+            { value: "name", label: "Name (A-Z)" },
+          ]}
+          onSortChange={() => {}}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /search/i }));
+
+      expect(screen.queryByRole("button", { name: /sort/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /add url/i })).not.toBeInTheDocument();
     });
   });
 
@@ -319,6 +373,68 @@ describe("TopBar", () => {
 
       const lastCrumb = screen.getByText("Ethics & Regulation");
       expect(lastCrumb.tagName).not.toBe("A");
+    });
+  });
+
+  describe("theme toggle and logo", () => {
+    it("should render a toggle theme button", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+        />
+      );
+
+      expect(
+        screen.getByRole("button", { name: /toggle theme/i })
+      ).toBeInTheDocument();
+    });
+
+    it("should render the Forage logo", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+        />
+      );
+
+      expect(screen.getByTestId("forage-logo")).toBeInTheDocument();
+    });
+
+    it("should show the Forage logo in search mode", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /search/i }));
+
+      expect(screen.getByTestId("forage-logo")).toBeInTheDocument();
+    });
+
+    it("should show the toggle theme button in search mode", async () => {
+      const user = userEvent.setup();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+        />
+      );
+
+      await user.click(screen.getByRole("button", { name: /search/i }));
+
+      expect(
+        screen.getByRole("button", { name: /toggle theme/i })
+      ).toBeInTheDocument();
     });
   });
 });

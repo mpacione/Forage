@@ -116,18 +116,21 @@ describe("EntityPage", () => {
     });
   });
 
-  it("should render a sort dropdown with newest and oldest options", async () => {
+  it("should render a sort button with newest and oldest options", async () => {
+    const user = userEvent.setup();
+
     render(<EntityPage {...defaultProps} />, {
       wrapper: createQueryWrapper(),
     });
 
-    const sortSelect = screen.getByRole("combobox", { name: /sort/i });
-    expect(sortSelect).toBeInTheDocument();
+    const sortButton = screen.getByRole("button", { name: /sort/i });
+    expect(sortButton).toBeInTheDocument();
 
-    const options = sortSelect.querySelectorAll("option");
-    expect(options).toHaveLength(2);
-    expect(options[0]?.textContent).toBe("Newest first");
-    expect(options[1]?.textContent).toBe("Oldest first");
+    await user.click(sortButton);
+    await waitFor(() => {
+      expect(screen.getByText("Newest first")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Oldest first")).toBeInTheDocument();
   });
 
   it("should filter signals when typing in the search input", async () => {
@@ -143,6 +146,7 @@ describe("EntityPage", () => {
       ).toBeInTheDocument();
     });
 
+    await user.click(screen.getByRole("button", { name: /search/i }));
     await user.type(screen.getByPlaceholderText("Search signals..."), "GPT-5");
 
     expect(screen.getByText("OpenAI Releases GPT-5")).toBeInTheDocument();

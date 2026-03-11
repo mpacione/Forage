@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText, ImageIcon } from "lucide-react";
 import type { SearchResultItem } from "@/schemas";
 
 type SignalCardProps = {
@@ -27,20 +27,27 @@ export const SignalCard = ({ signal, onClick }: SignalCardProps) => {
       onClick={onClick}
       className="flex aspect-[5/8] w-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
     >
-      {signal.hero_image && (
-        <div className="relative aspect-video w-full shrink-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="relative aspect-[32/27] w-full shrink-0">
+        {signal.hero_image ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={signal.hero_image}
             alt=""
             className="absolute inset-0 h-full w-full object-cover"
           />
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+        ) : (
+          <div
+            data-testid="image-placeholder"
+            className="flex h-full w-full items-center justify-center bg-muted"
+          >
+            <ImageIcon className="h-8 w-8 text-muted-foreground/40" />
+          </div>
+        )}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col p-4">
         <h3 className="line-clamp-2 font-bold leading-snug">{signal.title}</h3>
         {signal.description && (
-          <p data-testid="signal-description" className="line-clamp-3 text-sm text-muted-foreground">
+          <p data-testid="signal-description" className="mt-2 flex-1 overflow-hidden text-sm text-muted-foreground">
             {signal.description}
           </p>
         )}

@@ -11,9 +11,9 @@ import { SignalPanelSkeleton } from "./skeletons";
 import type { Entity, ConnectedEntityGroup } from "@/schemas";
 
 type Relationship = {
-  sourceName: string;
+  sourceEntity: Entity;
   relationshipType: string;
-  targetName: string;
+  targetEntity: Entity;
 };
 
 type SignalPanelProps = {
@@ -74,9 +74,9 @@ export const SignalPanel = ({
         group.entities.forEach((connectedEntity) => {
           if (connectedEntity.id && entityIdSet.has(connectedEntity.id)) {
             result.push({
-              sourceName: sourceEntity.name,
+              sourceEntity,
               relationshipType: group.relationship_type,
-              targetName: connectedEntity.name,
+              targetEntity: connectedEntity,
             });
           }
         });
@@ -145,7 +145,7 @@ export const SignalPanel = ({
       />
       <aside
         data-testid="signal-panel"
-        className="fixed right-0 top-0 z-50 flex h-full w-[480px] flex-col overflow-y-auto bg-background shadow-xl"
+        className="fixed right-0 top-0 z-50 flex h-full w-[576px] flex-col overflow-y-auto bg-background shadow-xl"
       >
         <div className="flex items-center justify-between p-4">
           <span className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
@@ -179,7 +179,7 @@ export const SignalPanel = ({
         {card && (
           <div className="flex flex-col gap-6 px-6 pb-6">
             {card.hero_image && (
-              <div className="relative max-h-60 w-full overflow-hidden rounded-lg">
+              <div className="relative min-h-40 max-h-72 w-full overflow-hidden rounded-lg">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={card.hero_image}
@@ -233,19 +233,35 @@ export const SignalPanel = ({
             )}
 
             {relationships.length > 0 && (
-              <div>
+              <div data-testid="relationships-section">
                 <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Relationships
                 </h3>
                 <div className="flex flex-col gap-2">
                   {relationships.map((rel, i) => (
-                    <p key={i} className="text-sm">
-                      {rel.sourceName}{" "}
-                      <span className="font-medium text-muted-foreground">
+                    <div key={i} className="flex items-center gap-1.5 text-sm">
+                      <EntityChip
+                        entity={rel.sourceEntity}
+                        onClick={() => {
+                          if (rel.sourceEntity.id) {
+                            onEntityClick(rel.sourceEntity.id);
+                          }
+                        }}
+                      />
+                      <span className="text-muted-foreground/60">→</span>
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                         {rel.relationshipType}
-                      </span>{" "}
-                      {rel.targetName}
-                    </p>
+                      </span>
+                      <span className="text-muted-foreground/60">→</span>
+                      <EntityChip
+                        entity={rel.targetEntity}
+                        onClick={() => {
+                          if (rel.targetEntity.id) {
+                            onEntityClick(rel.targetEntity.id);
+                          }
+                        }}
+                      />
+                    </div>
                   ))}
                 </div>
               </div>

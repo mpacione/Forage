@@ -50,14 +50,20 @@ describe("SignalCard", () => {
     expect(container.querySelector("img")).toBeInTheDocument();
   });
 
-  it("should not render any images when hero_image and source_domain are null", () => {
-    const signal = getMockSearchResultItem({ hero_image: null, source_domain: null });
+  it("should render an image placeholder when hero_image is null", () => {
+    const signal = getMockSearchResultItem({ hero_image: null });
 
-    const { container } = render(
-      <SignalCard signal={signal} onClick={() => {}} />
-    );
+    render(<SignalCard signal={signal} onClick={() => {}} />);
 
-    expect(container.querySelector("img")).not.toBeInTheDocument();
+    expect(screen.getByTestId("image-placeholder")).toBeInTheDocument();
+  });
+
+  it("should not render the image placeholder when hero_image is provided", () => {
+    const signal = getMockSearchResultItem({ hero_image: "/images/hero.png" });
+
+    render(<SignalCard signal={signal} onClick={() => {}} />);
+
+    expect(screen.queryByTestId("image-placeholder")).not.toBeInTheDocument();
   });
 
   it("should call onClick when clicked", async () => {

@@ -106,11 +106,11 @@ export const CommunityCard = ({ community, onClick }: CommunityCardProps) => {
       )}
 
       <div className="min-h-0 flex-1 p-4 pb-2">
-        <h3 className="text-lg font-bold leading-tight">{community.name}</h3>
+        <h3 className="text-2xl font-bold leading-tight">{community.name}</h3>
         {community.description && (
           <p
             data-testid="community-description"
-            className="mt-1 line-clamp-5 text-sm text-muted-foreground"
+            className="mt-2 line-clamp-5 text-sm text-muted-foreground"
           >
             {community.description}
           </p>

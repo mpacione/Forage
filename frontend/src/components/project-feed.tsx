@@ -67,30 +67,11 @@ export const ProjectFeed = ({
     matchingSignals.length === 0 &&
     matchingCommunities.length === 0;
 
-  const handleBack = () => {
-    setSearchQuery("");
-    onSearchChange?.("");
-  };
-
-  const renderTopBar = () => {
-    if (isSearchActive) {
-      return (
-        <TopBar
-          variant="search-results"
-          projectName={projectName}
-          searchValue={searchQuery}
-          onSearchChange={handleSearchChange}
-          onAddUrl={onAddUrl}
-          onBack={handleBack}
-        />
-      );
-    }
-
-    return (
+  return (
+    <div className="min-h-screen">
       <TopBar
         variant="project-feed"
         projectName={projectName}
-        searchValue={searchQuery}
         onSearchChange={handleSearchChange}
         onAddUrl={onAddUrl}
         sortOptions={[
@@ -101,12 +82,6 @@ export const ProjectFeed = ({
         projects={projects}
         onProjectSelect={onProjectSelect}
       />
-    );
-  };
-
-  return (
-    <div className="min-h-screen">
-      {renderTopBar()}
 
       <main className="p-4">
         {isSearchActive ? (

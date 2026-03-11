@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
 import { server } from "@/mocks/server";
@@ -96,17 +96,22 @@ describe("ProjectFeed", () => {
     expect(onCommunityClick).toHaveBeenCalledWith("comm-ethics");
   });
 
-  it("should render a sort dropdown with options", async () => {
+  it("should render a sort button with options", async () => {
+    const user = userEvent.setup();
+
     render(
       <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
       { wrapper: createQueryWrapper() }
     );
 
-    const sortSelect = screen.getByRole("combobox", { name: /sort/i });
-    expect(sortSelect).toBeInTheDocument();
+    const sortButton = screen.getByRole("button", { name: /sort/i });
+    expect(sortButton).toBeInTheDocument();
 
-    const options = within(sortSelect).getAllByRole("option");
-    expect(options).toHaveLength(2);
+    await user.click(sortButton);
+    await waitFor(() => {
+      expect(screen.getByText("Signal count")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Name (A-Z)")).toBeInTheDocument();
   });
 
   it("should sort communities by signal count by default", async () => {
@@ -119,11 +124,8 @@ describe("ProjectFeed", () => {
       expect(screen.getByText("Large Language Models")).toBeInTheDocument();
     });
 
-    const buttons = screen.getAllByRole("button").filter(
-      (btn) => btn.getAttribute("aria-label") !== "Add URL"
-    );
-    const firstCardName = buttons[0]?.textContent;
-    expect(firstCardName).toContain("Large Language Models");
+    const headings = screen.getAllByRole("heading", { level: 3 });
+    expect(headings[0]?.textContent).toBe("Large Language Models");
   });
 
   it("should sort communities by name when name sort is selected", async () => {
@@ -138,16 +140,16 @@ describe("ProjectFeed", () => {
       expect(screen.getByText("Large Language Models")).toBeInTheDocument();
     });
 
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: /sort/i }),
-      "name"
-    );
+    await user.click(screen.getByRole("button", { name: /sort/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Name (A-Z)")).toBeInTheDocument();
+    });
+    await user.click(screen.getByText("Name (A-Z)"));
 
-    const buttons = screen.getAllByRole("button").filter(
-      (btn) => btn.getAttribute("aria-label") !== "Add URL"
-    );
-    const firstCardName = buttons[0]?.textContent;
-    expect(firstCardName).toContain("Biotechnology");
+    await waitFor(() => {
+      const headings = screen.getAllByRole("heading", { level: 3 });
+      expect(headings[0]?.textContent).toContain("Biotechnology");
+    });
   });
 
   it("should render project switcher when projects are provided", async () => {
@@ -203,8 +205,8 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
 
       await waitFor(() => {
         expect(
@@ -225,8 +227,8 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
 
       await waitFor(() => {
         expect(
@@ -237,7 +239,7 @@ describe("ProjectFeed", () => {
       expect(screen.getByText("Quantum Computing")).toBeInTheDocument();
     });
 
-    it("should show a back button with the project name when searching", async () => {
+    it("should show a close search button when searching", async () => {
       const user = userEvent.setup();
 
       render(
@@ -249,17 +251,15 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole("button", { name: /back to human ai futures/i })
-        ).toBeInTheDocument();
-      });
+      expect(
+        screen.getByRole("button", { name: /close search/i })
+      ).toBeInTheDocument();
     });
 
-    it("should return to community grid when back button is clicked", async () => {
+    it("should return to community grid when close search button is clicked", async () => {
       const user = userEvent.setup();
 
       render(
@@ -271,8 +271,8 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
 
       await waitFor(() => {
         expect(
@@ -281,7 +281,7 @@ describe("ProjectFeed", () => {
       });
 
       await user.click(
-        screen.getByRole("button", { name: /back to human ai futures/i })
+        screen.getByRole("button", { name: /close search/i })
       );
 
       await waitFor(() => {
@@ -310,8 +310,8 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
 
       await waitFor(() => {
         expect(
@@ -343,8 +343,8 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "Quantum");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "Quantum");
 
       await waitFor(() => {
         expect(screen.getByText("Quantum Computing")).toBeInTheDocument();
@@ -369,8 +369,8 @@ describe("ProjectFeed", () => {
         expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText("Search signals...");
-      await user.type(searchInput, "zzzznonexistent");
+      await user.click(screen.getByRole("button", { name: /search/i }));
+      await user.type(screen.getByPlaceholderText("Search signals..."), "zzzznonexistent");
 
       await waitFor(() => {
         expect(

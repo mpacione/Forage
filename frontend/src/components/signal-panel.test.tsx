@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -226,6 +226,59 @@ describe("SignalPanel", () => {
     });
 
     expect(screen.getByText("REGULATED_BY")).toBeInTheDocument();
+  });
+
+  it("should call onEntityClick when clicking an entity name in a relationship row", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+    const onEntityClick = vi.fn();
+    const user = userEvent.setup();
+
+    server.use(
+      http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
+        const entityId = params.entityId as string;
+
+        if (entityId === "ent-openai") {
+          return HttpResponse.json(
+            getMockEntityDetailResponse({
+              entity: getMockEntity({ id: "ent-openai", name: "OpenAI" }),
+              connected_entities: [
+                {
+                  relationship_type: "REGULATED_BY",
+                  entities: [
+                    getMockEntity({
+                      id: "ent-eu",
+                      name: "European Union",
+                      type: "ORGANIZATION",
+                    }),
+                  ],
+                },
+              ],
+            })
+          );
+        }
+
+        return HttpResponse.json(
+          getMockEntityDetailResponse({
+            entity: getMockEntity({ id: entityId, name: "European Union" }),
+            connected_entities: [],
+          })
+        );
+      })
+    );
+
+    render(
+      <SignalPanel {...defaultProps} onEntityClick={onEntityClick} />,
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Relationships")).toBeInTheDocument();
+    });
+
+    const relationshipsSection = screen.getByTestId("relationships-section");
+    await user.click(within(relationshipsSection).getByText("European Union"));
+
+    expect(onEntityClick).toHaveBeenCalledWith("ent-eu");
   });
 
   it("should not render relationships section when no entities share connections", async () => {
