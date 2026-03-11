@@ -46,7 +46,7 @@ export const SignalPanel = ({
 }: SignalPanelProps) => {
   const { data: signal } = useSignal(signalId);
 
-  const entityIds = signal?.entity_ids ?? [];
+  const entityIds = [...new Set(signal?.entity_ids ?? [])];
 
   const entityQueries = useQueries({
     queries: entityIds.map((id) => ({

@@ -568,6 +568,33 @@ describe("SignalPanel", () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it("should deduplicate entity chips when backend returns duplicate entity IDs", async () => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+
+    server.use(
+      http.get(`${API_BASE}/signals/:signalId`, () => {
+        return HttpResponse.json(
+          getMockSignalDetailResponse({
+            signal_id: "sig-001",
+            entity_ids: ["ent-openai", "ent-eu", "ent-openai"],
+          })
+        );
+      })
+    );
+
+    render(<SignalPanel {...defaultProps} />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Entities")).toBeInTheDocument();
+    });
+
+    const entitySection = screen.getByText("Entities").closest("div")!;
+    const chips = within(entitySection).getAllByText("OpenAI");
+    expect(chips).toHaveLength(1);
+  });
+
   it("should lock body scroll when panel is open", () => {
     render(<SignalPanel {...defaultProps} />, {
       wrapper: createQueryWrapper(),
