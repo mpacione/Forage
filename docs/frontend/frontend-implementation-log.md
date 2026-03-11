@@ -385,25 +385,30 @@ Implementation history recorded as work is completed.
 #### 5.1 Card Redesign (completed)
 
 **SignalCard** (`src/components/signal-card.tsx`):
+- Golden ratio aspect (`aspect-[5/8]`) for consistent card proportions
 - Added description paragraph with `line-clamp-3`, conditionally rendered when `description` is non-null
 - Larger title (`font-bold`)
-- Rearranged footer: favicon + source_domain on left, date on right (`ml-auto`), signal type icon at far right
+- Rearranged footer: favicon + source name on left (TLD stripped, e.g. "techcrunch.com" → "techcrunch"), date on right (`ml-auto`), signal type icon at far right
 - Active press state (`active:scale-[0.98]`)
-- 2 new tests (description rendering, null description). 12 tests total.
+- 12 tests total.
 
 **CommunityCard** (`src/components/community-card.tsx`):
-- Redesigned to match spec: title at top (`text-lg font-bold`), flowing thumbnail grid (`ThumbnailGrid` — flex-wrap of 40x40px squares), sub-topics on left / signal count on right in footer
+- Golden ratio aspect (`aspect-[5/8]`) matching SignalCard proportions
+- Title at top (`text-lg font-bold`), description below (`line-clamp-5`)
+- Hero image as full-width header when present
+- Thumbnail grid driven by `sub_community_count`: one slot per sub-community (up to 8). Slots show sub-community hero images where available, grey `bg-muted` placeholders where missing. When >8 sub-communities, 8th slot shows "+N" overflow count.
+- Leaf communities (no sub-communities) show no thumbnail section
 - Stacked depth indicators (two `data-depth-indicator` divs) for communities with sub-communities
-- Active press state (`active:scale-[0.98]`)
-- Collection type icon (Layers) in footer
-- 11 tests total.
+- Sub-topics on left / signal count on right in footer
+- Active press state (`active:scale-[0.98]`), collection type icon (Layers)
+- 15 tests total.
+
+**MasonryGrid** (`src/components/masonry-grid.tsx`):
+- Increased column counts: 5 at default, 4 at 1280px, 3 at 1024px, 2 at 768px, 1 at 640px
 
 **Cross-level search** (prior sub-phase):
 - `TopBar` search input wired to `onSearchChange` callback in `project-feed` variant
 - `ProjectFeed` filters communities by name match
-- 213 tests across all files.
-
-**Test totals**: 215 tests across 25+ files, all passing. Zero TypeScript errors.
 
 #### 5.2 Community Descriptions & Images (in progress)
 

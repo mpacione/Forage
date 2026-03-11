@@ -80,8 +80,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 7 | Signal claiming & race condition prevention | ✅ Done | Atomic fetch-and-claim, compare-and-swap dispatch, TTL-based stuck signal recovery |
 | 8 | Extraction quality refinement | ✅ Done | Entity type alignment, expanded blocklist, product/person disambiguation, IS_A abbreviation filtering, horizon calibration, sentiment calibration, CREATED direction guard |
 | 9 | Multi-signal concurrency | ✅ Done | `max_concurrent_signals=10` for parallel pipeline processing; per-stage semaphores, batch APIs, and LiteLLM Router documented for future implementation |
-| 10 | Frontend | Pending | Web UI for browsing signals, entities, relationships, communities |
-| 11 | Community descriptions & images | In progress | LLM-generated descriptions and hero images for each community cluster |
+| 10 | Frontend | In progress | Web UI for browsing signals, entities, relationships, communities. Card redesign, masonry grid, search, sort, signal panel, entity pages all implemented. 219 tests passing. |
+| 11 | Community descriptions & images | In progress | Schema done (backend + frontend). Card UI wired. Generation pipeline pending. |
 | 12 | Batch API mode | Pending | Anthropic/Gemini batch APIs for 50% cost savings on bulk processing (14K Slack URLs) |
 | 13 | Per-stage concurrency | Pending | Separate semaphores per pipeline stage tuned to each API's rate limits |
 | 14 | YouTube extraction fallback chain | ✅ Done | 4-tier fallback in web-extractor: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata-only → oEmbed; handles PO token issues and IP blocking |
@@ -92,7 +92,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 - [x] Image generation (Gemini API) for missing hero images
 - [ ] Community description & image generation (schema done, generation pipeline pending)
 - [ ] Span anchoring — store character positions for provenance/citation features (deferred)
-- [ ] Frontend — web UI for browsing signals, entities, relationships, communities
+- [ ] Frontend — card redesign, masonry grid, search/sort, signal panel, entity pages done; URL import, remaining spec gaps in progress
 - [x] Signal claiming & race condition prevention — atomic claim, CAS dispatch, TTL stuck signal recovery
 - [x] Extraction quality refinement — entity type alignment, expanded blocklist, product/person disambiguation, prompt calibration
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage

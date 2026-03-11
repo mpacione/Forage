@@ -152,13 +152,15 @@ Each community is a card in the masonry grid:
 
 | Element | Source | Notes |
 |---------|--------|-------|
+| Hero image | `community.hero_image` | Full-width at top. Only rendered when present. |
 | Name | `community.name` | Bold title |
-| Signal count | `len(community.member_signal_ids)` | e.g., "121 signals" |
-| Sub-community count | Count of child communities | Only shown if > 0, e.g., "8 sub-topics" |
-| Thumbnail grid | Hero images from top 4 member signals | 2x2 mosaic, cropped to fill |
-| Depth indicator | Presence of sub-communities | Subtle stacked shadow to convey depth |
+| Description | `community.description` | Up to 5 lines (`line-clamp-5`). Only rendered when non-null. |
+| Signal count | `community.signal_count` | e.g., "121 Signals" |
+| Sub-community count | `community.sub_community_count` | Only shown if > 0, e.g., "11 sub-topics" |
+| Thumbnail grid | Sub-community hero images | One slot per sub-community (max 8). Shows hero image where available, grey placeholder where missing. If >8 sub-communities, 8th slot shows "+N" overflow count. Not rendered for leaf communities. |
+| Depth indicator | Presence of sub-communities | Two stacked divs behind card for depth effect |
 
-Cards have uniform width within masonry columns, variable height based on image aspect ratio.
+Cards use a golden ratio aspect (`aspect-[5/8]`) for consistent proportions within masonry columns.
 
 #### Recursive Behavior
 
@@ -205,15 +207,16 @@ Each signal is a masonry card:
 
 | Element | Source | Notes |
 |---------|--------|-------|
-| Hero image | `signal_card.hero_image` | Full-width at top. Variable height from aspect ratio. Card starts with title if no image. |
-| Source favicon | Derived from `signal_card.source_domain` | 16x16 icon |
-| Source domain | `signal_card.source_domain` | Small text next to favicon |
+| Hero image | `signal_card.hero_image` | Full-width at top. Card starts with title if no image. |
 | Title | `signal_card.title` | Bold, 2-line max truncation |
-| Date | `signal_card.date` | Relative or absolute depending on recency |
+| Description | `signal_card.description` | Up to 3 lines (`line-clamp-3`). Only rendered when non-null. |
+| Source favicon | Derived from `signal_card.source_domain` | 16x16 Google favicon |
+| Source name | `signal_card.source_domain` | TLD stripped (e.g. "techcrunch.com" → "techcrunch") |
+| Date | `signal_card.date` | Formatted as "Mon D, YYYY". Only rendered when non-null. |
 
-Cards have uniform width, variable height (image aspect ratio + title length). This creates the Pinterest waterfall effect.
+Cards use a golden ratio aspect (`aspect-[5/8]`) for consistent proportions. Footer pins to bottom via flexbox `mt-auto`.
 
-**What is NOT on the signal card**: description, implications, entities, relationships, sentiment, metrics. The card is intentionally minimal — image, title, source, date — to keep the masonry scannable.
+**What is NOT on the signal card**: implications, entities, relationships, sentiment, metrics. These live in the Signal Panel.
 
 #### Empty State
 
@@ -685,9 +688,11 @@ System font stack (Inter or similar sans-serif). No custom fonts for MVP.
 | Breakpoint | Width | Masonry Columns | Signal Panel | Notes |
 |-----------|-------|-----------------|--------------|-------|
 | Mobile | < 640px | 1 | Full screen | Breadcrumb collapses |
-| Tablet | 640-1024px | 2 | Full screen | Breadcrumb truncates middle |
-| Desktop | 1024-1440px | 3 | Right panel ~480px | Primary target |
-| Wide | > 1440px | 4 | Right panel ~480px | Max content width container |
+| Small tablet | 640-768px | 1 | Full screen | |
+| Tablet | 768-1024px | 2 | Full screen | Breadcrumb truncates middle |
+| Desktop | 1024-1280px | 3 | Right panel ~480px | |
+| Wide | 1280-1536px | 4 | Right panel ~480px | Primary target |
+| Extra wide | > 1536px | 5 | Right panel ~480px | Max content width container |
 
 ### Mobile Adaptations
 
