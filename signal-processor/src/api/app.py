@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from src.api.routes.communities import router as communities_router
 from src.api.routes.entities import router as entities_router
@@ -62,5 +64,13 @@ def create_app(
     app.include_router(entities_router)
     app.include_router(projects_router)
     app.include_router(health_router)
+
+    hero_images_dir = Path(__file__).resolve().parents[2] / "data" / "hero-images"
+    if hero_images_dir.is_dir():
+        app.mount(
+            "/hero-images",
+            StaticFiles(directory=str(hero_images_dir)),
+            name="hero-images",
+        )
 
     return app

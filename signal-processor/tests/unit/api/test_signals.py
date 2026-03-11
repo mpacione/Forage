@@ -318,6 +318,76 @@ class TestSearchSignals:
         assert result["hero_image"] == "https://example.com/hero.jpg"
 
 
+class TestHeroImageResolution:
+    def test_search_returns_local_hero_image_as_servable_path(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="AI Article",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+                hero_image="/some/local/path/data/hero-images/abc123.png",
+            ),
+        )
+
+        response = client.get("/signals/search?q=AI")
+        body = response.json()
+        assert body["results"][0]["hero_image"] == "/hero-images/abc123.png"
+
+    def test_search_preserves_absolute_url_hero_image(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="AI Article",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+                hero_image="https://example.com/hero.jpg",
+            ),
+        )
+
+        response = client.get("/signals/search?q=AI")
+        body = response.json()
+        assert body["results"][0]["hero_image"] == "https://example.com/hero.jpg"
+
+    def test_get_signal_returns_local_hero_image_as_servable_path(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        signal_id = _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="AI Article",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+                hero_image="/data/hero-images/xyz789.png",
+            ),
+        )
+
+        response = client.get(f"/signals/{signal_id}")
+        body = response.json()
+        assert body["card"]["hero_image"] == "/hero-images/xyz789.png"
+
+    def test_get_signal_preserves_absolute_url_hero_image(
+        self, client: TestClient, signal_repo: InMemorySignalRepository
+    ) -> None:
+        signal_id = _seed_signal(
+            signal_repo,
+            card=SignalCard(
+                title="AI Article",
+                source_domain="example.com",
+                source_url="https://example.com/1",
+                hero_image="https://cdn.example.com/img.jpg",
+            ),
+        )
+
+        response = client.get(f"/signals/{signal_id}")
+        body = response.json()
+        assert body["card"]["hero_image"] == "https://cdn.example.com/img.jpg"
+
+
 class TestRelatedSignals:
     def test_returns_200_with_related_signals(
         self, client: TestClient, signal_repo: InMemorySignalRepository

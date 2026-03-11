@@ -43,10 +43,15 @@ def _compute_content_fingerprint(url: str) -> str:
     return hashlib.sha256(url.encode()).hexdigest()[:16]
 
 
-def _is_absolute_url(url: str | None) -> bool:
-    if not url:
-        return False
-    return url.startswith("http://") or url.startswith("https://")
+def _resolve_hero_image(path: str | None) -> str | None:
+    if not path:
+        return None
+    if path.startswith("http://") or path.startswith("https://"):
+        return path
+    if "hero-images/" in path:
+        filename = path.split("hero-images/")[-1]
+        return f"/hero-images/{filename}"
+    return None
 
 
 def _signal_to_search_result(s: Signal) -> SearchResultItem:
@@ -61,7 +66,7 @@ def _signal_to_search_result(s: Signal) -> SearchResultItem:
         source_domain=card.source_domain if card else None,
         source_url=card.source_url if card else None,
         date=card.date if card else None,
-        hero_image=hero_image if _is_absolute_url(hero_image) else None,
+        hero_image=_resolve_hero_image(hero_image),
     )
 
 
@@ -179,8 +184,7 @@ async def get_signal(
     card_data = None
     if signal.card:
         card_data = signal.card.model_dump()
-        if not _is_absolute_url(card_data.get("hero_image")):
-            card_data["hero_image"] = None
+        card_data["hero_image"] = _resolve_hero_image(card_data.get("hero_image"))
 
     return SignalDetailResponse(
         signal_id=signal.id or signal_id,
