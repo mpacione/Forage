@@ -13,7 +13,10 @@ class TestCommunityDefaults:
         assert community.member_signal_ids == []
         assert community.member_entity_ids == []
         assert community.entity_count == 0
-        assert community.report is None
+        assert community.description is None
+        assert community.description_generated_at is None
+        assert community.hero_image is None
+        assert community.hero_image_prompt is None
         assert community.parent_community_id is None
 
     def test_can_construct_with_all_fields(self) -> None:
@@ -24,7 +27,7 @@ class TestCommunityDefaults:
             member_signal_ids=["sig-1", "sig-2"],
             member_entity_ids=["ent-1", "ent-2", "ent-3"],
             entity_count=3,
-            report="A cluster of AI research entities.",
+            description="A cluster of AI research entities.",
             parent_community_id="comm-parent",
         )
 
@@ -34,5 +37,5 @@ class TestCommunityDefaults:
         assert community.member_signal_ids == ["sig-1", "sig-2"]
         assert community.member_entity_ids == ["ent-1", "ent-2", "ent-3"]
         assert community.entity_count == 3
-        assert community.report == "A cluster of AI research entities."
+        assert community.description == "A cluster of AI research entities."
         assert community.parent_community_id == "comm-parent"

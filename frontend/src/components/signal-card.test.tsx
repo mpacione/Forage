@@ -13,12 +13,13 @@ describe("SignalCard", () => {
     expect(screen.getByText("The Future of AI")).toBeInTheDocument();
   });
 
-  it("should render the source domain", () => {
-    const signal = getMockSearchResultItem({ source_domain: "example.com" });
+  it("should render the source domain without the TLD suffix", () => {
+    const signal = getMockSearchResultItem({ source_domain: "techcrunch.com" });
 
     render(<SignalCard signal={signal} onClick={() => {}} />);
 
-    expect(screen.getByText("example.com")).toBeInTheDocument();
+    expect(screen.getByText("techcrunch")).toBeInTheDocument();
+    expect(screen.queryByText("techcrunch.com")).not.toBeInTheDocument();
   });
 
   it("should render the date when provided", () => {
@@ -99,5 +100,23 @@ describe("SignalCard", () => {
     );
 
     expect(container.querySelector("[data-testid='signal-icon']")).toBeInTheDocument();
+  });
+
+  it("should render the description when provided", () => {
+    const signal = getMockSearchResultItem({
+      description: "A detailed description of the signal content that might be quite long.",
+    });
+
+    render(<SignalCard signal={signal} onClick={() => {}} />);
+
+    expect(screen.getByText(/A detailed description/)).toBeInTheDocument();
+  });
+
+  it("should not render a description element when description is null", () => {
+    const signal = getMockSearchResultItem({ description: null });
+
+    render(<SignalCard signal={signal} onClick={() => {}} />);
+
+    expect(screen.queryByTestId("signal-description")).not.toBeInTheDocument();
   });
 });

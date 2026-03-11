@@ -1189,7 +1189,7 @@ Implemented as Neo4j GDS Leiden batch job. See section 12 below for full details
 <summary>Implementation details</summary>
 
 - [x] Leiden clustering implementation (Neo4j GDS Leiden algorithm)
-- [ ] Community report generation (deprioritized)
+- [ ] Community description generation (schema done, pipeline pending)
 - [x] Periodic batch job (`scripts/detect_communities.py`)
 
 </details>
@@ -1788,6 +1788,28 @@ Requires adding `yt-dlp` package to web-extractor. Implementation tracked in roa
 - 1093 unit tests pass
 - 36 integration tests pass
 - Lint clean on all modified files
+
+---
+
+## Community Descriptions & Images (in progress)
+
+Rename `Community.report` → `Community.description` and add new fields to support community-level description generation and hero image generation.
+
+### Model changes
+
+- `Community.report` → `Community.description` (rename for consistency with SignalCard naming)
+- New field: `description_generated_at` (datetime, nullable) — tracks when description was last generated
+- New field: `hero_image` (str, nullable) — path to generated hero image
+- New field: `hero_image_prompt` (str, nullable) — the prompt used to generate the hero image
+
+### Generation strategy (planned)
+
+- **Model**: Claude Haiku (fast, cost-effective for summaries)
+- **Inputs**: Signal titles + descriptions from community member signals, entity names
+- **Timing**: Incremental or on-demand
+- **Image pipeline**: Reuse existing 2-stage approach (Haiku art direction → Gemini 2.5 Flash rendering)
+
+See **[decisions.md](decisions.md)** § "Community Descriptions & Images" for full rationale.
 
 ---
 

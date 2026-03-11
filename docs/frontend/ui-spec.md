@@ -718,8 +718,8 @@ Complex search domain construction. AI agents explore and bring back relevant UR
 ### Signal Metrics Display
 Contextualized metrics (e.g., "stronger than 80% of signals in this community") rather than raw numbers. Requires enough signals to make relative comparisons meaningful.
 
-### Community Reports
-LLM-generated summaries per community. Activates an AI Summary section at the top of community views.
+### Community Descriptions & Images
+LLM-generated descriptions per community (Haiku model). Hero images via 2-stage pipeline (Haiku → Gemini Flash). Schema fields: `description`, `description_generated_at`, `hero_image`, `hero_image_prompt`.
 
 ### Curation Feedback
 "More like this" / "Less like this" on cards. Feedback trains clustering and relevance.
@@ -762,7 +762,7 @@ Forage has been through 5 major design eras. The full design history with detail
 | Settings page | Deferred to V2 | Not needed for MVP |
 | Filter panel | Deferred to V2 | Search + sort covers MVP |
 | Topic pills | Deferred to V2 | Community structure provides thematic organization |
-| AI Summary section | Deferred to V2 | community.report not yet in pipeline |
+| AI Summary section | Description on CommunityCard | community.description now in schema; generation pipeline pending |
 | No URL input mechanism | URL Import Drawer | Essential — no way to add content otherwise |
 | No processing visibility | Processing queue in drawer | User needs to see pipeline status |
 

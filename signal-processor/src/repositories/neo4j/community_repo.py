@@ -112,6 +112,6 @@ class Neo4jCommunityRepository:
             entity_count=node.get("entity_count", 0),
             member_entity_ids=list(node.get("member_entity_ids") or []),
             member_signal_ids=list(node.get("member_signal_ids") or []),
-            report=node.get("report"),
+            description=node.get("description"),
             parent_community_id=node.get("parent_community_id"),
         )

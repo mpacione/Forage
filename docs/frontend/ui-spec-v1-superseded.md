@@ -338,11 +338,11 @@ At the top of the community grid, below the top bar:
 
 | Element | Source | Notes |
 |---------|--------|-------|
-| Summary text | `community.report` field | LLM-generated summary of the community/project. Collapsible — expanded on first visit, collapsed on return visits. |
+| Summary text | `community.description` field | LLM-generated summary of the community/project. Collapsible — expanded on first visit, collapsed on return visits. |
 | Hero image | Best signal hero image in the community | Large image to the right of summary text |
 | "Is this helpful?" | Feedback mechanism | V2 — placeholder for training feedback loop |
 
-**Note**: Community reports (`community.report`) are not yet implemented in the pipeline. For MVP, this section can be omitted or show a placeholder. When community reports are built, this section activates automatically.
+**Note**: Community descriptions (`community.description`) are now part of the schema. When descriptions are generated, this section activates automatically.
 
 #### Community Cards
 
@@ -351,7 +351,7 @@ Each community is represented as a card in the masonry grid:
 | Element | Source | Notes |
 |---------|--------|-------|
 | Name | `community.name` | Bold title |
-| Summary snippet | First 2 lines of `community.report` | Truncated with ellipsis. Placeholder text if report not yet generated. |
+| Summary snippet | First 2 lines of `community.description` | Truncated with ellipsis. Placeholder text if description not yet generated. |
 | Signal count | `len(community.member_signal_ids)` | e.g., "121 signals" |
 | Sub-community count | Count of child communities | Only shown if > 0, e.g., "8 sub-topics" |
 | Thumbnail grid | Hero images from top 4 member signals | 2x2 mosaic, cropped to fill |
@@ -808,7 +808,7 @@ App
 |----------------|--------------|-----------------|
 | Signal (card JSON) | SignalCard, SignalDetailSheet | title, subtitle, hero_image, source_domain, date, description, implications, topics, sentiment, signal_strength, novelty_score, maturity, signal_horizon_type |
 | Entity | EntityChip, EntityDetail header | name, type, description, mention_count |
-| Community | CommunityCard | name, level, member_signal_ids (count), member_entity_ids, report, parent_community_id |
+| Community | CommunityCard | name, level, member_signal_ids (count), member_entity_ids, description, hero_image, parent_community_id |
 | MENTIONS (Signal → Entity) | EntityChipList in SignalDetail | Populates entity chips for a signal |
 | RELATES_TO (Entity → Entity) | RelationshipList in SignalDetail, ConnectedEntities in EntityDetail | relationship_type, strength, reasoning |
 | Signal fulltext index | SearchInput results | card_title, card_description, card_implications, card_topics, card_entity_names, card_relationships |
@@ -1019,11 +1019,11 @@ Features explicitly deferred from MVP, with design notes for future implementati
 - "Keep" action to mark signals as high-value
 - "Is this helpful?" on AI summaries (from Era 2 designs)
 
-### Community Reports
+### Community Descriptions & Images
 
-- LLM-generated summaries for each community
-- Activates the AI Summary section at the top of Project View / Community View
-- Report includes: key themes, notable entities, emerging trends, cross-community connections
+- LLM-generated descriptions for each community (Haiku model)
+- Hero images generated via 2-stage pipeline (Haiku art direction → Gemini Flash)
+- Description includes: key themes, notable entities, emerging trends
 
 ### Enhanced Entity Features
 

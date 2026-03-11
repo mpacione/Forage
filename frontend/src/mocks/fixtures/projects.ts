@@ -26,6 +26,9 @@ export const getMockCommunity = (
     "/images/thumb-003.png",
     "/images/thumb-004.png",
   ],
+  description:
+    "Exploring the ethical frameworks, policy debates, and regulatory approaches shaping how AI technologies are governed worldwide.",
+  hero_image: null,
   ...overrides,
 });
 
@@ -52,7 +55,7 @@ export const MOCK_COMMUNITIES: Community[] = [
     id: "comm-ethics",
     name: "Ethics & Regulation",
     signal_count: 121,
-    sub_community_count: 8,
+    sub_community_count: 11,
   }),
   getMockCommunity({
     id: "comm-llm",

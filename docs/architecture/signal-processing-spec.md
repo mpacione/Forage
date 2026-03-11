@@ -1256,9 +1256,9 @@ Build an entity co-occurrence graph from the extraction pipeline:
   the entity co-occurrence graph remains meaningful as the corpus grows without
   manual tuning.
 
-**Community report generation (LLM-generated summaries):**
+**Community description generation (LLM-generated summaries):**
 
-For each community, generate a natural language report via LLM (Haiku, batched):
+For each community, generate a natural language description via LLM (Haiku, batched):
 
 ```json
 {
@@ -1286,7 +1286,7 @@ For each community, generate a natural language report via LLM (Haiku, batched):
 }
 ```
 
-**Community report prompt input:** The entity names, types, their
+**Community description prompt input:** The entity names, types, their
 relationships, and the titles + descriptions of the signals they appear in.
 
 **Execution schedule:**
@@ -1363,9 +1363,9 @@ Community detection is NOT run per-signal (it's a global algorithm). Instead:
 - **Batch mode:** Full re-run after batch completes
 - **Scheduled re-run:** After every N new signals (configurable, default: 100)
   or on a daily schedule
-- **Optimisation:** Only regenerate community reports for communities whose
+- **Optimisation:** Only regenerate community descriptions for communities whose
   membership changed since the last run. The Leiden algorithm runs on the full
-  entity graph (fast — seconds for 100K entities), but LLM report generation
+  entity graph (fast — seconds for 100K entities), but LLM description generation
   (expensive) is limited to changed communities.
 
 **Content-level deduplication:**

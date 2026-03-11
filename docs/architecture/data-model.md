@@ -110,7 +110,10 @@ A cluster of related entities detected by the Leiden algorithm.
 | `member_signal_ids` | list[string] | Signals in this community |
 | `member_entity_ids` | list[string] | Entities in this community |
 | `entity_count` | int | Count of member entities |
-| `report` | string? | LLM-generated summary (future) |
+| `description` | string? | LLM-generated 2-3 sentence summary |
+| `description_generated_at` | datetime? | When description was last generated |
+| `hero_image` | string? | Path to generated hero image |
+| `hero_image_prompt` | string? | Prompt used to generate hero image |
 | `parent_community_id` | string? | Parent in hierarchy |
 
 ### DeadLetterEntry

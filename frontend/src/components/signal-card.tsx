@@ -6,6 +6,11 @@ type SignalCardProps = {
   onClick: () => void;
 };
 
+const stripTld = (domain: string): string => {
+  const lastDot = domain.lastIndexOf(".");
+  return lastDot > 0 ? domain.slice(0, lastDot) : domain;
+};
+
 const formatDate = (dateString: string): string => {
   const date = new Date(dateString + "T00:00:00");
   return date.toLocaleDateString("en-US", {
@@ -20,10 +25,10 @@ export const SignalCard = ({ signal, onClick }: SignalCardProps) => {
     <button
       type="button"
       onClick={onClick}
-      className="w-full cursor-pointer overflow-hidden rounded-lg border bg-card text-left shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
+      className="flex aspect-[5/8] w-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
     >
       {signal.hero_image && (
-        <div className="relative aspect-video w-full">
+        <div className="relative aspect-video w-full shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={signal.hero_image}
@@ -32,9 +37,14 @@ export const SignalCard = ({ signal, onClick }: SignalCardProps) => {
           />
         </div>
       )}
-      <div className="flex flex-col gap-1 p-3">
-        <h3 className="line-clamp-2 text-sm font-semibold">{signal.title}</h3>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+        <h3 className="line-clamp-2 font-bold leading-snug">{signal.title}</h3>
+        {signal.description && (
+          <p data-testid="signal-description" className="line-clamp-3 text-sm text-muted-foreground">
+            {signal.description}
+          </p>
+        )}
+        <div className="mt-auto flex items-center gap-2 text-xs text-muted-foreground">
           {signal.source_domain && (
             <span className="flex items-center gap-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -44,11 +54,11 @@ export const SignalCard = ({ signal, onClick }: SignalCardProps) => {
                 width={16}
                 height={16}
               />
-              {signal.source_domain}
+              {stripTld(signal.source_domain)}
             </span>
           )}
           {signal.date && (
-            <span data-testid="signal-date">{formatDate(signal.date)}</span>
+            <span data-testid="signal-date" className="ml-auto">{formatDate(signal.date)}</span>
           )}
           <FileText data-testid="signal-icon" className="ml-auto h-3.5 w-3.5 opacity-40" />
         </div>

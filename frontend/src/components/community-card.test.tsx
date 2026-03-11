@@ -18,7 +18,7 @@ describe("CommunityCard", () => {
 
     render(<CommunityCard community={community} onClick={() => {}} />);
 
-    expect(screen.getByText("121 signals")).toBeInTheDocument();
+    expect(screen.getByText("121 Signals")).toBeInTheDocument();
   });
 
   it("should render sub-community count when greater than zero", () => {
@@ -37,26 +37,44 @@ describe("CommunityCard", () => {
     expect(screen.queryByText(/sub-topics/)).not.toBeInTheDocument();
   });
 
-  it("should render thumbnail images when available", () => {
+  it("should render grey placeholders for sub-communities without hero images", () => {
     const community = getMockCommunity({
-      thumbnail_urls: ["/img/1.png", "/img/2.png", "/img/3.png", "/img/4.png"],
+      sub_community_count: 4,
+      thumbnail_urls: ["/img/1.png", "/img/2.png"],
     });
 
     const { container } = render(
       <CommunityCard community={community} onClick={() => {}} />
     );
 
-    const images = container.querySelectorAll("img");
-    expect(images.length).toBe(4);
+    const images = container.querySelectorAll(
+      "[data-testid='thumbnail-grid'] img"
+    );
+    const placeholders = container.querySelectorAll(
+      "[data-testid='thumbnail-empty']"
+    );
+    expect(images).toHaveLength(2);
+    expect(placeholders).toHaveLength(2);
   });
 
-  it("should render a placeholder when no thumbnails exist", () => {
-    const community = getMockCommunity({ thumbnail_urls: [] });
+  it("should show overflow count inside a grey placeholder when more than 8 sub-communities exist", () => {
+    const community = getMockCommunity({
+      sub_community_count: 11,
+      thumbnail_urls: [
+        "/img/1.png",
+        "/img/2.png",
+        "/img/3.png",
+        "/img/4.png",
+        "/img/5.png",
+        "/img/6.png",
+        "/img/7.png",
+      ],
+    });
 
     render(<CommunityCard community={community} onClick={() => {}} />);
 
-    expect(screen.queryAllByRole("img").length).toBe(0);
-    expect(screen.getByTestId("thumbnail-placeholder")).toBeInTheDocument();
+    const overflow = screen.getByTestId("thumbnail-overflow");
+    expect(overflow).toHaveTextContent("+4");
   });
 
   it("should call onClick when clicked", async () => {
@@ -98,6 +116,53 @@ describe("CommunityCard", () => {
     );
 
     expect(container.querySelector("[data-depth-indicator]")).not.toBeInTheDocument();
+  });
+
+  it("should render the description when provided", () => {
+    const community = getMockCommunity({
+      description: "A cluster exploring ethical frameworks and AI governance.",
+    });
+
+    render(<CommunityCard community={community} onClick={() => {}} />);
+
+    expect(
+      screen.getByText(/A cluster exploring ethical frameworks/)
+    ).toBeInTheDocument();
+  });
+
+  it("should not render a description element when description is null", () => {
+    const community = getMockCommunity({ description: null });
+
+    render(<CommunityCard community={community} onClick={() => {}} />);
+
+    expect(
+      screen.queryByTestId("community-description")
+    ).not.toBeInTheDocument();
+  });
+
+  it("should render a hero image when provided", () => {
+    const community = getMockCommunity({
+      hero_image: "/data/hero-images/community-001.png",
+    });
+
+    const { container } = render(
+      <CommunityCard community={community} onClick={() => {}} />
+    );
+
+    const heroImg = container.querySelector("[data-testid='community-hero-image']");
+    expect(heroImg).toBeInTheDocument();
+  });
+
+  it("should not render a hero image when hero_image is null", () => {
+    const community = getMockCommunity({ hero_image: null });
+
+    const { container } = render(
+      <CommunityCard community={community} onClick={() => {}} />
+    );
+
+    expect(
+      container.querySelector("[data-testid='community-hero-image']")
+    ).not.toBeInTheDocument();
   });
 
   it("should render a collection type icon in the card footer", () => {

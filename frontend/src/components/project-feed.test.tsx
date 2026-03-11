@@ -56,7 +56,7 @@ describe("ProjectFeed", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("121 signals")).toBeInTheDocument();
+      expect(screen.getByText("121 Signals")).toBeInTheDocument();
     });
   });
 
@@ -67,7 +67,7 @@ describe("ProjectFeed", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("8 sub-topics")).toBeInTheDocument();
+      expect(screen.getByText("11 sub-topics")).toBeInTheDocument();
     });
   });
 

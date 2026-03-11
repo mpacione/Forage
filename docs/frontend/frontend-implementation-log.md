@@ -379,3 +379,48 @@ Implementation history recorded as work is completed.
 - `url-import-drawer.tsx` — mutation `onError` handler now catches API errors. `ApiError` messages shown inline (e.g., "This URL has already been submitted" for 409), generic fallback "Something went wrong" for unknown errors. 2 new tests.
 
 **Test totals**: 159 tests across 25 files, all passing. Zero TypeScript errors.
+
+### Phase 5: Spec Gap Closure (in progress)
+
+#### 5.1 Card Redesign (completed)
+
+**SignalCard** (`src/components/signal-card.tsx`):
+- Added description paragraph with `line-clamp-3`, conditionally rendered when `description` is non-null
+- Larger title (`font-bold`)
+- Rearranged footer: favicon + source_domain on left, date on right (`ml-auto`), signal type icon at far right
+- Active press state (`active:scale-[0.98]`)
+- 2 new tests (description rendering, null description). 12 tests total.
+
+**CommunityCard** (`src/components/community-card.tsx`):
+- Redesigned to match spec: title at top (`text-lg font-bold`), flowing thumbnail grid (`ThumbnailGrid` — flex-wrap of 40x40px squares), sub-topics on left / signal count on right in footer
+- Stacked depth indicators (two `data-depth-indicator` divs) for communities with sub-communities
+- Active press state (`active:scale-[0.98]`)
+- Collection type icon (Layers) in footer
+- 11 tests total.
+
+**Cross-level search** (prior sub-phase):
+- `TopBar` search input wired to `onSearchChange` callback in `project-feed` variant
+- `ProjectFeed` filters communities by name match
+- 213 tests across all files.
+
+**Test totals**: 215 tests across 25+ files, all passing. Zero TypeScript errors.
+
+#### 5.2 Community Descriptions & Images (in progress)
+
+**Schema changes** (backend — `signal-processor`):
+- Rename `Community.report` → `Community.description` across model, repository, and tests
+- Add fields: `description_generated_at` (datetime, nullable), `hero_image` (str, nullable), `hero_image_prompt` (str, nullable)
+
+**Schema changes** (frontend — `src/schemas/projects.ts`):
+- Add `description` (string, nullable), `hero_image` (string, nullable) to `CommunitySchema`
+
+**CommunityCard UI**:
+- Wire `description` into card body (between title and thumbnail grid)
+- Wire `hero_image` as card header image (same pattern as SignalCard)
+
+**Mock data & handlers**:
+- Update `getMockCommunity` factory with `description` and `hero_image` defaults
+- Update MSW handlers to include new fields
+
+**Documentation**:
+- Update all references from `report` → `description` across docs/

@@ -7,33 +7,66 @@ type CommunityCardProps = {
   onClick: () => void;
 };
 
-const ThumbnailGrid = ({ urls }: { urls: string[] }) => {
-  if (urls.length === 0) {
-    return (
-      <div
-        data-testid="thumbnail-placeholder"
-        className="flex h-32 items-center justify-center rounded-t-lg bg-muted text-muted-foreground text-sm"
-      >
-        No images
-      </div>
-    );
+const MAX_THUMBNAIL_SLOTS = 8;
+
+type ThumbnailGridProps = {
+  thumbnailUrls: string[];
+  subCommunityCount: number;
+};
+
+const ThumbnailGrid = ({
+  thumbnailUrls,
+  subCommunityCount,
+}: ThumbnailGridProps) => {
+  if (subCommunityCount === 0) {
+    return null;
   }
 
-  const displayed = urls.slice(0, 4);
+  const hasOverflow = subCommunityCount > MAX_THUMBNAIL_SLOTS;
+  const contentSlotCount = hasOverflow
+    ? MAX_THUMBNAIL_SLOTS - 1
+    : Math.min(subCommunityCount, MAX_THUMBNAIL_SLOTS);
+  const overflowCount = hasOverflow
+    ? subCommunityCount - contentSlotCount
+    : 0;
+
+  const slots = Array.from({ length: contentSlotCount }, (_, i) => ({
+    url: thumbnailUrls[i] ?? null,
+    key: thumbnailUrls[i] ?? `empty-${i}`,
+  }));
 
   return (
-    <div className="grid grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-t-lg">
-      {displayed.map((url) => (
-        <div key={url} className="relative aspect-square">
-          <Image
-            src={url}
-            alt=""
-            fill
-            className="object-cover"
-            sizes="(max-width: 640px) 50vw, 25vw"
+    <div data-testid="thumbnail-grid" className="grid grid-cols-4 gap-1 px-4 pb-2">
+      {slots.map((slot) =>
+        slot.url ? (
+          <div
+            key={slot.key}
+            className="relative aspect-square overflow-hidden rounded"
+          >
+            <Image
+              src={slot.url}
+              alt=""
+              fill
+              className="object-cover"
+              sizes="25vw"
+            />
+          </div>
+        ) : (
+          <div
+            key={slot.key}
+            data-testid="thumbnail-empty"
+            className="aspect-square rounded bg-muted"
           />
+        )
+      )}
+      {hasOverflow && (
+        <div
+          data-testid="thumbnail-overflow"
+          className="flex aspect-square items-center justify-center rounded bg-muted text-xs font-medium text-muted-foreground"
+        >
+          +{overflowCount}
         </div>
-      ))}
+      )}
     </div>
   );
 };
@@ -45,7 +78,7 @@ export const CommunityCard = ({ community, onClick }: CommunityCardProps) => {
     <button
       type="button"
       onClick={onClick}
-      className="group relative w-full cursor-pointer rounded-lg border bg-card text-left shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
+      className="group relative flex aspect-[5/8] w-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left shadow-sm transition-all hover:shadow-md active:scale-[0.98]"
     >
       {hasSubCommunities && (
         <>
@@ -60,18 +93,48 @@ export const CommunityCard = ({ community, onClick }: CommunityCardProps) => {
         </>
       )}
 
-      <ThumbnailGrid urls={community.thumbnail_urls} />
+      {community.hero_image && (
+        <div className="relative aspect-video w-full overflow-hidden rounded-t-lg">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            data-testid="community-hero-image"
+            src={community.hero_image}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        </div>
+      )}
 
-      <div className="p-3">
-        <h3 className="font-semibold leading-tight">{community.name}</h3>
-        <div className="mt-1 flex items-end justify-between">
-          <div className="text-sm text-muted-foreground">
-            <p>{community.signal_count} signals</p>
-            {hasSubCommunities && (
-              <p>{community.sub_community_count} sub-topics</p>
-            )}
-          </div>
-          <Layers data-testid="collection-icon" className="h-3.5 w-3.5 text-muted-foreground opacity-40" />
+      <div className="min-h-0 flex-1 p-4 pb-2">
+        <h3 className="text-lg font-bold leading-tight">{community.name}</h3>
+        {community.description && (
+          <p
+            data-testid="community-description"
+            className="mt-1 line-clamp-5 text-sm text-muted-foreground"
+          >
+            {community.description}
+          </p>
+        )}
+      </div>
+
+      {hasSubCommunities && (
+        <div className="shrink-0">
+          <ThumbnailGrid
+            thumbnailUrls={community.thumbnail_urls}
+            subCommunityCount={community.sub_community_count}
+          />
+        </div>
+      )}
+
+      <div className="flex shrink-0 items-end justify-between px-4 pb-3">
+        <div className="text-sm text-muted-foreground">
+          {hasSubCommunities && (
+            <p>{community.sub_community_count} sub-topics</p>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <span>{community.signal_count} Signals</span>
+          <Layers data-testid="collection-icon" className="h-3.5 w-3.5 opacity-40" />
         </div>
       </div>
     </button>

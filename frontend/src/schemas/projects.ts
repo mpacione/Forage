@@ -20,6 +20,8 @@ export const CommunitySchema = z.object({
   sub_community_count: z.number(),
   parent_community_id: z.string().nullable(),
   thumbnail_urls: z.array(z.string()).default([]),
+  description: z.string().nullable().default(null),
+  hero_image: z.string().nullable().default(null),
 });
 
 export type Community = z.infer<typeof CommunitySchema>;

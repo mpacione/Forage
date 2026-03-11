@@ -221,6 +221,18 @@ router = Router(model_list=[
 ], routing_strategy="latency-based-routing")
 ```
 
+## Community Descriptions & Images
+
+| Decision | Rationale |
+|----------|-----------|
+| Rename `report` → `description` on Community model | "Description" is a clearer name for a 2-3 sentence card summary. The `report` field existed but was never populated. Renamed across model, repository, tests, and documentation. |
+| Add `description_generated_at` timestamp | Tracks when the description was last generated. Enables incremental regeneration when community composition drifts (e.g., >10% new signals since last generation). |
+| Add `hero_image` + `hero_image_prompt` to Community | Reuses the same two-stage image generation approach as signals (Haiku art director → Gemini Flash render). Community images represent the cluster's theme rather than a single article. |
+| Haiku for community descriptions (start) | Community descriptions are short summaries (~2-3 sentences). Haiku is fast and cheap enough for bulk generation. Upgrade to Sonnet selectively if quality is insufficient. |
+| Inputs: signal titles + descriptions + entity names | Entity names ground the description in concrete nouns. Signal titles and descriptions provide thematic context. This matches the spec: "entity names, types, their relationships, and the titles + descriptions of the signals they appear in." |
+| Incremental generation timing | Generate at cluster time, regenerate when signal composition changes meaningfully. On-demand generation deferred — most communities will be viewed eventually, and pre-generation avoids latency on first view. |
+| Frontend schema: nullable `description` + `hero_image` | Both fields are nullable so the UI gracefully handles communities that haven't been enriched yet. Card renders title + thumbnails when description is absent. |
+
 ### Key Libraries for Future Implementation
 
 | Library | Purpose | Notes |

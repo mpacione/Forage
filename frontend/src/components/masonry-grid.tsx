@@ -6,9 +6,10 @@ type MasonryGridProps = {
 };
 
 const DEFAULT_BREAKPOINTS = {
-  default: 4,
-  1280: 3,
-  1024: 2,
+  default: 5,
+  1280: 4,
+  1024: 3,
+  768: 2,
   640: 1,
 };
 

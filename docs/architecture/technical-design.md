@@ -36,7 +36,7 @@ forage/
 │   │   ├── entity_extraction/
 │   │   ├── verification/
 │   │   ├── implications/
-│   │   └── community_reports/
+│   │   └── community_descriptions/
 │   ├── src/
 │   │   ├── __init__.py
 │   │   ├── api/                    # FastAPI routes + request/response models
@@ -74,7 +74,7 @@ forage/
 │   │   │   │   ├── __init__.py
 │   │   │   │   ├── service.py      # Orchestrates graph operations
 │   │   │   │   ├── ingestion.py    # Signal + entity node/edge creation
-│   │   │   │   ├── communities.py  # Hierarchical Leiden + report generation
+│   │   │   │   ├── communities.py  # Hierarchical Leiden + description generation
 │   │   │   │   └── foresight.py    # Corpus-level metrics (novelty, diversity, etc.)
 │   │   │   ├── relationships/      # Stage 5: relationship discovery
 │   │   │   │   ├── __init__.py
@@ -99,7 +99,7 @@ forage/
 │   │   │   ├── __init__.py
 │   │   │   ├── signal.py           # Signal, SignalCard, ProcessingStatus
 │   │   │   ├── entity.py           # Entity, EntityRelationship
-│   │   │   ├── community.py        # Community, CommunityReport
+│   │   │   ├── community.py        # Community (with description, hero_image)
 │   │   │   └── dead_letter.py      # DeadLetterEntry
 │   │   └── config/                 # Pydantic Settings
 │   │       ├── __init__.py

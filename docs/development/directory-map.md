@@ -167,7 +167,7 @@ prompts/
 │   └── user.txt            # User prompt with {card_context}, {entities}, {relationships}
 ├── image_generation/
 │   └── system.txt          # Image generation prompt with {title}, {description}, {topics}
-├── community_reports/      # (Future) Community summary prompts
+├── community_descriptions/ # (Planned) Community description generation prompts
 └── verification/           # Content verification prompts
 ```
 
