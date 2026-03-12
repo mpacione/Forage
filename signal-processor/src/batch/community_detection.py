@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 
 from src.models.community import Community
@@ -11,6 +12,12 @@ class LeidenAssignment:
     entity_id: str
     community_id: int
     intermediate_community_ids: list[int] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class CommunityWithMembers:
+    community: Community
+    entity_ids: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -47,11 +54,12 @@ def generate_community_name(
     return f"{shown} (+{remaining})"
 
 
-def build_communities_from_leiden_results(
+
+def build_communities_with_members(
     assignments: list[LeidenAssignment],
     entity_names: dict[str, str],
     min_community_size: int = 2,
-) -> list[Community]:
+) -> list[CommunityWithMembers]:
     if not assignments:
         return []
 
@@ -61,35 +69,88 @@ def build_communities_from_leiden_results(
             assignment.entity_id
         )
 
-    communities: list[Community] = []
-    for community_id, entity_ids in sorted(groups.items()):
+    results: list[CommunityWithMembers] = []
+    for _community_id, entity_ids in sorted(groups.items()):
         if len(entity_ids) < min_community_size:
             continue
 
-        names = [
-            entity_names.get(eid, eid) for eid in entity_ids
-        ]
+        names = [entity_names.get(eid, eid) for eid in entity_ids]
         community = Community(
+            id=str(uuid.uuid4()),
             name=generate_community_name(names),
             level=0,
-            member_entity_ids=entity_ids,
             entity_count=len(entity_ids),
         )
-        communities.append(community)
+        results.append(
+            CommunityWithMembers(
+                community=community,
+                entity_ids=frozenset(entity_ids),
+            )
+        )
 
-    return communities
+    return results
 
 
-def build_entity_to_community_map(
-    communities: list[Community],
-) -> dict[str, str]:
-    result: dict[str, str] = {}
-    for community in communities:
-        if community.id is None:
-            continue
-        for entity_id in community.member_entity_ids:
-            result[entity_id] = community.id
-    return result
+def calculate_entity_overlap(
+    existing_entity_ids: frozenset[str],
+    new_entity_ids: frozenset[str],
+) -> float:
+    if not existing_entity_ids or not new_entity_ids:
+        return 0.0
+
+    intersection = existing_entity_ids & new_entity_ids
+    union = existing_entity_ids | new_entity_ids
+    return len(intersection) / len(union)
+
+
+def match_communities(
+    new_communities: list[CommunityWithMembers],
+    existing_communities: list[CommunityWithMembers],
+    overlap_threshold: float = 0.5,
+) -> list[CommunityWithMembers]:
+    matched_existing_ids: set[str] = set()
+    results: list[CommunityWithMembers] = []
+
+    for new_cwm in new_communities:
+        best_match: CommunityWithMembers | None = None
+        best_overlap = 0.0
+
+        for existing_cwm in existing_communities:
+            existing_id = existing_cwm.community.id
+            if existing_id is None or existing_id in matched_existing_ids:
+                continue
+
+            overlap = calculate_entity_overlap(
+                existing_cwm.entity_ids, new_cwm.entity_ids
+            )
+            if overlap >= overlap_threshold and overlap > best_overlap:
+                best_overlap = overlap
+                best_match = existing_cwm
+
+        if best_match is not None and best_match.community.id is not None:
+            matched_existing_ids.add(best_match.community.id)
+            updated_community = new_cwm.community.model_copy(
+                update={"id": best_match.community.id}
+            )
+            results.append(
+                CommunityWithMembers(
+                    community=updated_community,
+                    entity_ids=new_cwm.entity_ids,
+                )
+            )
+        else:
+            community_id = new_cwm.community.id or str(uuid.uuid4())
+            updated_community = new_cwm.community.model_copy(
+                update={"id": community_id}
+            )
+            results.append(
+                CommunityWithMembers(
+                    community=updated_community,
+                    entity_ids=new_cwm.entity_ids,
+                )
+            )
+
+    return results
 
 
 def derive_signal_community_memberships(
@@ -140,21 +201,3 @@ def summarize_community_detection(
     )
 
 
-COMMUNITY_CSV_HEADER = [
-    "community_id", "name", "level", "entity_count", "member_entity_ids",
-]
-
-
-def format_communities_as_csv_rows(
-    communities: list[Community],
-) -> list[list[str]]:
-    rows: list[list[str]] = [COMMUNITY_CSV_HEADER]
-    for c in communities:
-        rows.append([
-            c.id or "",
-            c.name,
-            str(c.level),
-            str(c.entity_count),
-            ";".join(c.member_entity_ids),
-        ])
-    return rows

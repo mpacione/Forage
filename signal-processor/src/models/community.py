@@ -2,15 +2,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class Community(BaseModel):
     id: str | None = None
     name: str
     level: int = 0
-    member_signal_ids: list[str] = Field(default_factory=list)
-    member_entity_ids: list[str] = Field(default_factory=list)
     entity_count: int = 0
     description: str | None = None
     description_generated_at: datetime | None = None

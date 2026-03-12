@@ -119,11 +119,13 @@ class TestListProjectCommunities:
         community = make_community({
             "name": "AI Research",
             "level": 0,
-            "member_signal_ids": [sid],
             "description": "AI community",
         })
-        asyncio.get_event_loop().run_until_complete(
+        community_id = asyncio.get_event_loop().run_until_complete(
             community_repo.create(community)
+        )
+        asyncio.get_event_loop().run_until_complete(
+            community_repo.set_signal_memberships(community_id, [sid])
         )
 
         response = client.get("/projects/default/communities")

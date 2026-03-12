@@ -33,3 +33,12 @@ export const CommunityDetailResponseSchema = CommunitySchema.extend({
 export type CommunityDetailResponse = z.infer<
   typeof CommunityDetailResponseSchema
 >;
+
+export const DetectCommunitiesResponseSchema = z.object({
+  communities_created: z.number(),
+  status: z.string(),
+});
+
+export type DetectCommunitiesResponse = z.infer<
+  typeof DetectCommunitiesResponseSchema
+>;

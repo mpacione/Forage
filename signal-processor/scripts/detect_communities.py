@@ -4,23 +4,16 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import csv
-from pathlib import Path
 
 from src.batch.community_detection import (
-    CommunityDetectionResult,
-    build_communities_from_leiden_results,
-    build_entity_to_community_map,
+    build_communities_with_members,
     derive_signal_community_memberships,
-    format_communities_as_csv_rows,
-    summarize_community_detection,
 )
 from src.batch.gds_community_service import (
     check_gds_available,
     drop_graph,
     project_entity_graph,
     run_leiden,
-    write_community_ids_to_entities,
 )
 from src.config.settings import Settings
 from src.models.signal import Signal
@@ -78,7 +71,6 @@ async def _run(
     resolution: float,
     max_levels: int,
     min_community_size: int,
-    output: Path | None,
     persist: bool,
     quiet: bool,
 ) -> None:
@@ -116,87 +108,69 @@ async def _run(
 
         entity_names = await _fetch_entity_names(driver)
 
-        communities = build_communities_from_leiden_results(
+        communities_with_members = build_communities_with_members(
             assignments, entity_names, min_community_size=min_community_size
         )
 
-        entity_to_community = build_entity_to_community_map(communities)
-
-        detection_result = CommunityDetectionResult(
-            communities=communities,
-            entity_to_community=entity_to_community,
-            total_entities=len(assignments),
-            total_communities=len(communities),
-            levels=len({c.level for c in communities}) if communities else 0,
-        )
-
         if not quiet:
-            summary = summarize_community_detection(detection_result)
             print(f"\n--- Community Detection Summary ---")
-            print(f"Total entities:      {summary.total_entities}")
-            print(f"Total communities:   {summary.total_communities}")
-            print(f"Levels:              {summary.levels}")
-            print(f"Avg community size:  {summary.avg_community_size:.1f}")
-            print(f"Max community size:  {summary.max_community_size}")
-            print(f"Min community size:  {summary.min_community_size}")
+            print(f"Total entities:      {len(assignments)}")
+            print(f"Total communities:   {len(communities_with_members)}")
 
-            if summary.communities_by_level:
-                print(f"\nCommunities by level:")
-                for level, count in sorted(summary.communities_by_level.items()):
-                    print(f"  Level {level}: {count} communities")
-
-            print(f"\nTop communities:")
-            for c in sorted(communities, key=lambda c: -c.entity_count)[:10]:
-                print(f"  [{c.entity_count} entities] {c.name}")
-
-        if output is not None:
-            rows = format_communities_as_csv_rows(communities)
-            with open(output, "w", newline="") as f:
-                writer = csv.writer(f)
-                writer.writerows(rows)
-            if not quiet:
-                print(f"\nCSV written to {output}")
+            for cwm in sorted(
+                communities_with_members,
+                key=lambda c: -c.community.entity_count,
+            )[:10]:
+                print(f"  [{cwm.community.entity_count} entities] {cwm.community.name}")
 
         if persist:
             if not quiet:
                 print("\nPersisting to Neo4j...")
 
             community_repo = Neo4jCommunityRepository(driver)
-            deleted = await community_repo.delete_all()
+
+            existing = await community_repo.get_all_with_entity_ids(0)
+            from src.batch.community_detection import match_communities
+            matched = match_communities(communities_with_members, existing)
+
+            communities = [cwm.community for cwm in matched]
+            ids = await community_repo.upsert_batch(communities)
             if not quiet:
-                print(f"Cleared {deleted} existing communities")
+                print(f"Upserted {len(ids)} community nodes")
 
-            if communities:
-                ids = await community_repo.upsert_batch(communities)
-                if not quiet:
-                    print(f"Created {len(ids)} community nodes")
+            for cwm in matched:
+                if cwm.community.id is not None:
+                    await community_repo.set_entity_memberships(
+                        cwm.community.id, list(cwm.entity_ids)
+                    )
 
-                entity_to_community = build_entity_to_community_map(communities)
-                updated = await write_community_ids_to_entities(
-                    driver, entity_to_community
+            entity_to_community: dict[str, str] = {}
+            for cwm in matched:
+                if cwm.community.id is None:
+                    continue
+                for entity_id in cwm.entity_ids:
+                    entity_to_community[entity_id] = cwm.community.id
+
+            signal_repo = Neo4jSignalRepository(driver)
+            signals = await _fetch_signals(signal_repo)
+            signal_memberships = derive_signal_community_memberships(
+                signals, entity_to_community
+            )
+
+            community_to_signals: dict[str, list[str]] = {}
+            for signal_id, community_ids in signal_memberships.items():
+                for cid in community_ids:
+                    community_to_signals.setdefault(cid, []).append(signal_id)
+
+            for community_id, signal_ids in community_to_signals.items():
+                await community_repo.set_signal_memberships(
+                    community_id, signal_ids
                 )
-                if not quiet:
-                    print(f"Updated {updated} entity nodes with community_id")
 
-                signal_repo = Neo4jSignalRepository(driver)
-                signals = await _fetch_signals(signal_repo)
-                signal_memberships = derive_signal_community_memberships(
-                    signals, entity_to_community
-                )
-                for community in communities:
-                    if community.id is None:
-                        continue
-                    member_signals = [
-                        sid for sid, cids in signal_memberships.items()
-                        if community.id in cids
-                    ]
-                    community.member_signal_ids = member_signals
-
-                await community_repo.upsert_batch(communities)
-                if not quiet:
-                    print("Updated community nodes with signal memberships")
+            removed = await community_repo.cleanup_empty_communities()
 
             if not quiet:
+                print(f"Cleaned up {removed} empty communities")
                 print("Done!")
         elif not quiet:
             print("\nDry run (use --persist to write to Neo4j)")
@@ -228,12 +202,6 @@ def main() -> None:
         help="Minimum entities per community (default: 3)",
     )
     parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help="CSV output path (optional)",
-    )
-    parser.add_argument(
         "--persist",
         action="store_true",
         help="Write communities to Neo4j (default: dry run)",
@@ -249,7 +217,6 @@ def main() -> None:
             resolution=args.resolution,
             max_levels=args.max_levels,
             min_community_size=args.min_community_size,
-            output=args.output,
             persist=args.persist,
             quiet=args.quiet,
         )

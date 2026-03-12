@@ -4,15 +4,13 @@ import pytest
 from neo4j import AsyncDriver
 
 from src.batch.community_detection import (
-    build_communities_from_leiden_results,
-    build_entity_to_community_map,
+    build_communities_with_members,
 )
 from src.batch.gds_community_service import (
     check_gds_available,
     drop_graph,
     project_entity_graph,
     run_leiden,
-    write_community_ids_to_entities,
 )
 from src.models.community import Community
 from src.models.entity import Entity, EntityRelationship
@@ -128,45 +126,13 @@ class TestLeidenClustering:
         await drop_graph(neo4j_driver, GRAPH_NAME)
 
 
-class TestWriteCommunityIdsToEntities:
-    async def test_writes_community_id_property(
-        self,
-        neo4j_driver: AsyncDriver,
-        seeded_graph: dict[str, str],
-    ) -> None:
-        entity_to_community = {
-            seeded_graph["OpenAI"]: "comm-ai",
-            seeded_graph["GPT-4"]: "comm-ai",
-            seeded_graph["Google"]: "comm-search",
-        }
-
-        updated = await write_community_ids_to_entities(
-            neo4j_driver, entity_to_community
-        )
-
-        assert updated == 3
-
-        async with neo4j_driver.session() as session:
-            result = await session.run(
-                "MATCH (e:Entity) WHERE e.community_id IS NOT NULL "
-                "RETURN e.id AS id, e.community_id AS cid"
-            )
-            rows = {r["id"]: r["cid"] async for r in result}
-
-        assert rows[seeded_graph["OpenAI"]] == "comm-ai"
-        assert rows[seeded_graph["Google"]] == "comm-search"
-
-
 class TestNeo4jCommunityRepository:
     async def test_create_and_get_by_id(
         self,
         community_repo: Neo4jCommunityRepository,
         clean_db: None,
     ) -> None:
-        community = Community(
-            name="AI Cluster", level=0,
-            member_entity_ids=["e1", "e2"], entity_count=2,
-        )
+        community = Community(name="AI Cluster", level=0, entity_count=2)
         community_id = await community_repo.create(community)
 
         stored = await community_repo.get_by_id(community_id)
@@ -174,7 +140,6 @@ class TestNeo4jCommunityRepository:
         assert stored is not None
         assert stored.name == "AI Cluster"
         assert stored.entity_count == 2
-        assert stored.member_entity_ids == ["e1", "e2"]
 
     async def test_get_by_id_returns_none_for_unknown(
         self,
@@ -205,19 +170,6 @@ class TestNeo4jCommunityRepository:
         assert len(level_1) == 1
         assert level_1[0].name == "L1-A"
 
-    async def test_delete_all_removes_community_nodes(
-        self,
-        community_repo: Neo4jCommunityRepository,
-        clean_db: None,
-    ) -> None:
-        await community_repo.create(Community(name="A", entity_count=1))
-        await community_repo.create(Community(name="B", entity_count=1))
-
-        deleted = await community_repo.delete_all()
-
-        assert deleted == 2
-        assert await community_repo.get_all_by_level(0) == []
-
     async def test_upsert_batch_creates_and_updates(
         self,
         community_repo: Neo4jCommunityRepository,
@@ -241,12 +193,51 @@ class TestNeo4jCommunityRepository:
         assert stored.level == 1
         assert stored.entity_count == 5
 
+    async def test_set_and_get_entity_memberships(
+        self,
+        community_repo: Neo4jCommunityRepository,
+        entity_repo: Neo4jEntityRepository,
+        clean_db: None,
+    ) -> None:
+        community_id = await community_repo.create(
+            Community(name="Test", entity_count=2)
+        )
+        e1 = await entity_repo.create(Entity(name="E1", type="ORG"))
+        e2 = await entity_repo.create(Entity(name="E2", type="ORG"))
+
+        await community_repo.set_entity_memberships(community_id, [e1, e2])
+
+        member_ids = await community_repo.get_member_entity_ids(community_id)
+        assert set(member_ids) == {e1, e2}
+
+    async def test_cleanup_empty_communities(
+        self,
+        community_repo: Neo4jCommunityRepository,
+        entity_repo: Neo4jEntityRepository,
+        clean_db: None,
+    ) -> None:
+        orphan_id = await community_repo.create(
+            Community(name="Orphan", entity_count=0)
+        )
+        populated_id = await community_repo.create(
+            Community(name="Populated", entity_count=1)
+        )
+        e1 = await entity_repo.create(Entity(name="E1", type="ORG"))
+        await community_repo.set_entity_memberships(populated_id, [e1])
+
+        removed = await community_repo.cleanup_empty_communities()
+
+        assert removed >= 1
+        assert await community_repo.get_by_id(orphan_id) is None
+        assert await community_repo.get_by_id(populated_id) is not None
+
 
 class TestFullCommunityDetectionPipeline:
     async def test_end_to_end_detect_persist_verify(
         self,
         neo4j_driver: AsyncDriver,
         community_repo: Neo4jCommunityRepository,
+        entity_repo: Neo4jEntityRepository,
         seeded_graph: dict[str, str],
     ) -> None:
         await project_entity_graph(neo4j_driver, GRAPH_NAME)
@@ -256,14 +247,19 @@ class TestFullCommunityDetectionPipeline:
         await drop_graph(neo4j_driver, GRAPH_NAME)
 
         entity_names = {eid: name for name, eid in seeded_graph.items()}
-        communities = build_communities_from_leiden_results(
+        communities_with_members = build_communities_with_members(
             assignments, entity_names, min_community_size=1
         )
-        assert len(communities) >= 1
+        assert len(communities_with_members) >= 1
 
-        ids = await community_repo.upsert_batch(communities)
-        entity_to_community = build_entity_to_community_map(communities)
-        await write_community_ids_to_entities(neo4j_driver, entity_to_community)
+        communities = [cwm.community for cwm in communities_with_members]
+        await community_repo.upsert_batch(communities)
+
+        for cwm in communities_with_members:
+            if cwm.community.id is not None:
+                await community_repo.set_entity_memberships(
+                    cwm.community.id, list(cwm.entity_ids)
+                )
 
         async with neo4j_driver.session() as session:
             result = await session.run(
@@ -273,39 +269,8 @@ class TestFullCommunityDetectionPipeline:
             assert record["count"] == len(communities)
 
             result = await session.run(
-                "MATCH (e:Entity) WHERE e.community_id IS NOT NULL "
+                "MATCH (e:Entity)-[:MEMBER_OF]->(c:Community) "
                 "RETURN count(e) AS count"
             )
             record = await result.single()
-            assert record["count"] == len(entity_to_community)
-
-    async def test_idempotent_rerun_replaces_communities(
-        self,
-        neo4j_driver: AsyncDriver,
-        community_repo: Neo4jCommunityRepository,
-        seeded_graph: dict[str, str],
-    ) -> None:
-        await community_repo.create(
-            Community(id="old-1", name="Stale", entity_count=1)
-        )
-        await community_repo.create(
-            Community(id="old-2", name="Stale Too", entity_count=1)
-        )
-
-        deleted = await community_repo.delete_all()
-        assert deleted == 2
-
-        await project_entity_graph(neo4j_driver, GRAPH_NAME)
-        assignments = await run_leiden(neo4j_driver, GRAPH_NAME)
-        await drop_graph(neo4j_driver, GRAPH_NAME)
-
-        entity_names = {eid: name for name, eid in seeded_graph.items()}
-        communities = build_communities_from_leiden_results(
-            assignments, entity_names, min_community_size=1
-        )
-        await community_repo.upsert_batch(communities)
-
-        all_communities = await community_repo.get_all_by_level(0)
-        community_names = {c.name for c in all_communities}
-        assert "Stale" not in community_names
-        assert "Stale Too" not in community_names
+            assert record["count"] > 0

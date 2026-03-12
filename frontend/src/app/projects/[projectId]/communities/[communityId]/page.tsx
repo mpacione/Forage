@@ -19,7 +19,7 @@ export default function CommunityPage() {
   const project = projects?.find((p) => p.id === params.projectId);
   const projectName = project?.name ?? "Loading...";
   const communityName = community?.name ?? "Loading...";
-  const signalIds = signalsResponse?.results.map((s) => s.signal_id) ?? [];
+  const signalIds = signalsResponse?.pages.flatMap((p) => p.results).map((s) => s.signal_id) ?? [];
 
   const handleEntityClick = (entityId: string) => {
     setSelectedSignalId(null);

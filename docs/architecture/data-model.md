@@ -10,7 +10,8 @@ Signal Processor uses Neo4j as its sole datastore. Everything — signals, entit
 graph LR
     S["Signal"] -->|"MENTIONS"| E["Entity"]
     E -->|"RELATES_TO"| E
-    E -.->|"community_id"| C["Community"]
+    E -->|"MEMBER_OF"| C["Community"]
+    S -->|"BELONGS_TO"| C
     S -.->|"on failure"| DL["DeadLetter"]
 ```
 
@@ -100,15 +101,13 @@ A named thing found in one or more signals.
 
 ### Community
 
-A cluster of related entities detected by the Leiden algorithm.
+A cluster of related entities detected by the Leiden algorithm. Membership is stored as graph relationships (`MEMBER_OF`, `BELONGS_TO`) rather than property lists on the node.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | string | Unique identifier |
+| `id` | string | Unique identifier (UUID) |
 | `name` | string | Community name |
 | `level` | int | Hierarchy level (0 = top) |
-| `member_signal_ids` | list[string] | Signals in this community |
-| `member_entity_ids` | list[string] | Entities in this community |
 | `entity_count` | int | Count of member entities |
 | `description` | string? | LLM-generated 2-3 sentence summary |
 | `description_generated_at` | datetime? | When description was last generated |
@@ -138,6 +137,22 @@ A record of a failed processing attempt, used for retry logic.
 ### MENTIONS (Signal → Entity)
 
 Created when an entity is found in a signal. One edge per signal-entity pair.
+
+| Property | Description |
+|----------|-------------|
+| (none) | Simple directed edge |
+
+### MEMBER_OF (Entity → Community)
+
+Created when Leiden clustering assigns an entity to a community. Managed by `CommunityDetectionService` — old memberships are cleared and rebuilt on each detection run.
+
+| Property | Description |
+|----------|-------------|
+| (none) | Simple directed edge |
+
+### BELONGS_TO (Signal → Community)
+
+Created when a signal's entities overlap with a community's members. Derived from entity memberships — if a signal mentions entities in a community, it belongs to that community.
 
 | Property | Description |
 |----------|-------------|
@@ -236,7 +251,8 @@ erDiagram
 
     Signal ||--o{ Entity : "MENTIONS"
     Entity ||--o{ Entity : "RELATES_TO"
-    Entity }o--o| Community : "belongs to"
+    Entity }o--o{ Community : "MEMBER_OF"
+    Signal }o--o{ Community : "BELONGS_TO"
     Signal ||--o| DeadLetter : "on failure"
 ```
 
@@ -253,3 +269,5 @@ erDiagram
 | Neo4j signal repository | `src/repositories/neo4j/signal_repo.py` |
 | Neo4j entity repository | `src/repositories/neo4j/entity_repo.py` |
 | Neo4j relationship repository | `src/repositories/neo4j/relationship_repo.py` |
+| Neo4j community repository | `src/repositories/neo4j/community_repo.py` |
+| Community detection service | `src/pipeline/community/service.py` |

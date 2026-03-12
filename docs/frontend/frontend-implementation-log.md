@@ -459,3 +459,28 @@ Implementation history recorded as work is completed.
 
 **Documentation**:
 - Update all references from `report` → `description` across docs/
+
+#### 5.4 Infinite Scroll Pagination (completed)
+
+**TanStack Query hooks** (`src/hooks/use-projects.ts`):
+- `useProjectSignals` and `useCommunitySignals` migrated from `useQuery` to `useInfiniteQuery` — paginated fetching with `getNextPageParam` based on `offset + limit < total`
+- `initialPageParam: 0`, offset passed as `pageParam`
+
+**Components**:
+- `ProjectFeed` — signals rendered from `pages.flatMap(p => p.results)`, "Load more" button at bottom when `hasNextPage`, disabled while `isFetchingNextPage`. 3 new tests.
+- `SignalMasonry` — same infinite scroll pattern with "Load more" button. 2 new tests.
+
+#### 5.5 On-Demand Community Detection (completed)
+
+**Schema** (`src/schemas/projects.ts`):
+- Added `DetectCommunitiesResponseSchema` (`communities_created: number`, `status: string`)
+
+**API client** (`src/lib/api-client.ts`):
+- Added `detectCommunities(projectId)` — `POST /projects/{project_id}/detect-communities`
+
+**Mutation hooks** (`src/hooks/use-projects.ts`):
+- Added `useDetectCommunities(projectId)` — mutation with cache invalidation (communities, project-signals)
+
+**Components**:
+- `TopBar` — added "Detect communities" button (Network icon) with loading spinner (Loader2). Props: `onDetectCommunities`, `isDetecting`. 2 new tests.
+- `ProjectFeed` — wires detect communities mutation to TopBar button

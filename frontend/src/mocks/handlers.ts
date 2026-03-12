@@ -155,6 +155,13 @@ export const handlers = [
     return HttpResponse.json(MOCK_COMMUNITIES);
   }),
 
+  http.post(`${API_BASE}/projects/:projectId/detect-communities`, () => {
+    return HttpResponse.json({
+      communities_created: 3,
+      status: "completed",
+    });
+  }),
+
   http.get(`${API_BASE}/projects/:projectId/signals`, ({ request, params }) => {
     const url = new URL(request.url);
     const projectId = params.projectId as string;

@@ -8,6 +8,36 @@ from src.batch.community_detection import LeidenAssignment
 logger = structlog.get_logger()
 
 
+class Neo4jGDSService:
+    def __init__(self, driver: AsyncDriver) -> None:
+        self._driver = driver
+
+    async def check_gds_available(self) -> bool:
+        return await check_gds_available(self._driver)
+
+    async def project_entity_graph(self, graph_name: str) -> tuple[int, int]:
+        return await project_entity_graph(self._driver, graph_name)
+
+    async def run_leiden(
+        self, graph_name: str, resolution: float, max_levels: int
+    ) -> list[LeidenAssignment]:
+        return await run_leiden(
+            self._driver, graph_name, resolution=resolution, max_levels=max_levels
+        )
+
+    async def drop_graph(self, graph_name: str) -> None:
+        await drop_graph(self._driver, graph_name)
+
+    async def fetch_entity_names(self) -> dict[str, str]:
+        query = "MATCH (e:Entity) RETURN e.id AS id, e.name AS name"
+        entity_names: dict[str, str] = {}
+        async with self._driver.session() as session:
+            result = await session.run(query)
+            async for record in result:
+                entity_names[record["id"]] = record["name"]
+        return entity_names
+
+
 async def check_gds_available(driver: AsyncDriver) -> bool:
     query = "RETURN gds.version() AS version"
     try:
@@ -110,35 +140,3 @@ async def drop_graph(
     logger.info("graph_dropped", graph_name=graph_name)
 
 
-WRITE_BATCH_SIZE = 5000
-
-
-async def write_community_ids_to_entities(
-    driver: AsyncDriver,
-    entity_to_community: dict[str, str],
-    batch_size: int = WRITE_BATCH_SIZE,
-) -> int:
-    if not entity_to_community:
-        return 0
-
-    query = """
-    UNWIND $mappings AS mapping
-    MATCH (e:Entity {id: mapping.entity_id})
-    SET e.community_id = mapping.community_id
-    RETURN count(e) AS updated
-    """
-    mappings = [
-        {"entity_id": eid, "community_id": cid}
-        for eid, cid in entity_to_community.items()
-    ]
-
-    total_updated = 0
-    for i in range(0, len(mappings), batch_size):
-        chunk = mappings[i : i + batch_size]
-        async with driver.session() as session:
-            result = await session.run(query, {"mappings": chunk})
-            record = await result.single()
-            total_updated += record["updated"]
-
-    logger.info("community_ids_written", count=total_updated)
-    return total_updated

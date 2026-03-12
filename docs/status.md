@@ -1,6 +1,6 @@
 # System Status
 
-Last updated: 2026-03-09
+Last updated: 2026-03-11
 
 ## Pipeline stages
 
@@ -31,7 +31,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Alias deduplication | Embedding-based entity resolution (exact match → cosine similarity → create new) | `entities/embedding.py` |
 | Relationship critic | Haiku-based validation pass corrects relationship types and directions | `graph/critic.py` |
 | Foresight metrics | Corpus-relative signal strength, maturity, novelty with persistence | `structuring/service.py` |
-| Community detection | Neo4j GDS Leiden clustering — batch job grouping entities into thematic communities | `scripts/detect_communities.py` |
+| Community detection | Neo4j GDS Leiden clustering with graph-based memberships (MEMBER_OF/BELONGS_TO edges), entity-overlap matching to preserve community IDs across re-runs, automated worker-integrated periodic detection (600s), on-demand API trigger | `pipeline/community/service.py`, `batch/community_detection.py` |
 | Dead letter queue | Failed signals retried with exponential backoff, periodic DLQ sweep | `worker/polling.py` |
 | Content quality gates | Three-tier signal strength gating (`DegradedContentError` for 0.0 and None+no-description, `LowStrengthSignalError` for <0.3, multi-indicator for None+description), legal page detection, sidebar detection, 404 detection | `entities/service.py`, `content_fetching/service.py` |
 | Image generation quality gate | Skips Haiku prompt engineering and Gemini rendering when `signal_strength` is None or below 0.3, saving API costs on low-quality signals | `image_generation/service.py` |
@@ -66,13 +66,18 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Self-contained HTML signal cards | Hero images embedded as base64 data URIs — cards are portable and work when opened directly from disk | `test_url_pipeline.py` |
 | Prompt quality upgrade | Two-stage image generation, implications entity ID bug fix + grounded prompt, graph linking XML-structured prompt with direction rules and examples | `prompts/`, `image_generation/service.py`, `implications/service.py` |
 | Signal quality hardening | `DegradedContentError` for 404/garbage content (distinct from `LowStrengthSignalError`), multi-indicator None-strength detection, image gen quality gate, structuring prompt rewrite with XML/examples/calibration tables, image gen prompt rewrite with XML/examples, entity type disambiguation guidance, HTML card prompt display | `entities/service.py`, `image_generation/service.py`, `prompts/structuring/`, `prompts/image_generation/`, `prompts/entity_extraction/` |
+| Community detection service | Full orchestration service: GDS graph projection → Leiden clustering → entity-overlap matching (Jaccard ≥ 0.5 preserves IDs) → MEMBER_OF/BELONGS_TO edge writes → empty community cleanup. Replaces property-list membership with graph relationships. | `pipeline/community/service.py`, `batch/community_detection.py` |
+| Worker-integrated community detection | PollingWorker runs community detection on configurable interval (default 600s). Skips if below signal threshold. Protocol-based injection via `CommunityDetector`. | `worker/polling.py`, `worker/main.py` |
+| On-demand community detection API | `POST /projects/{project_id}/detect-communities` endpoint triggers detection and returns count/status | `api/routes/communities.py` |
+| Graph linking text chunking | LLMRelationshipExtractor chunks long documents (15k words, 500-word overlap) for relationship extraction, deduplicates bidirectional relationships across chunks | `llm/relationship_extractor.py`, `utils/text.py` |
+| Infinite scroll pagination | Frontend project signals and community signals use `useInfiniteQuery` with "Load more" button | `hooks/use-projects.ts`, `components/project-feed.tsx`, `components/signal-masonry.tsx` |
 
 ## Roadmap
 
 | # | Item | Status | Description |
 |---|------|--------|-------------|
 | 1 | Extraction pipeline reliability | ✅ Done | Content quality detection, dead link recovery, low-strength signal termination |
-| 2 | Community detection | ✅ Done | Neo4j GDS Leiden clustering (24 communities from 441 entities) |
+| 2 | Community detection | ✅ Done | Neo4j GDS Leiden clustering with graph-based memberships, entity-overlap matching, worker-integrated periodic detection, on-demand API trigger |
 | 3 | Hybrid NER (GLiNER + LLM) | ✅ Done | Two-stage entity extraction with text chunking for long documents |
 | 4 | Monitoring & observability | ✅ Done | Structured logging, context propagation, stage timing, entity extraction quality metrics |
 | 5 | Image generation (Gemini API) | ✅ Done | Gemini 2.5 Flash Image hero images as pipeline stage 6 |
@@ -81,7 +86,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 8 | Extraction quality refinement | ✅ Done | Entity type alignment, expanded blocklist, product/person disambiguation, IS_A abbreviation filtering, horizon calibration, sentiment calibration, CREATED direction guard |
 | 9 | Multi-signal concurrency | ✅ Done | `max_concurrent_signals=10` for parallel pipeline processing; per-stage semaphores, batch APIs, and LiteLLM Router documented for future implementation |
 | 10 | Frontend | In progress | Web UI for browsing signals, entities, relationships, communities. Card redesign, masonry grid, search, sort, signal panel, entity pages all implemented. 219 tests passing. |
-| 11 | Community descriptions & images | In progress | Schema done (backend + frontend). Card UI wired. Generation pipeline pending. |
+| 11 | Community descriptions & images | In progress | Schema done (backend + frontend). Card UI wired. Community detection refactored to graph relationships. Generation pipeline pending. |
 | 12 | Batch API mode | Pending | Anthropic/Gemini batch APIs for 50% cost savings on bulk processing (14K Slack URLs) |
 | 13 | Per-stage concurrency | Pending | Separate semaphores per pipeline stage tuned to each API's rate limits |
 | 14 | YouTube extraction fallback chain | ✅ Done | 4-tier fallback in web-extractor: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata-only → oEmbed; handles PO token issues and IP blocking |
@@ -90,7 +95,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 
 - [x] Full-text search & graph traversal (6 denormalized fields, MENTIONS edges, 3 API endpoints)
 - [x] Image generation (Gemini API) for missing hero images
-- [ ] Community description & image generation (schema done, generation pipeline pending)
+- [ ] Community description & image generation (schema done, detection refactored to graph relationships, generation pipeline pending)
 - [ ] Span anchoring — store character positions for provenance/citation features (deferred)
 - [ ] Frontend — card redesign, masonry grid, search/sort, signal panel, entity pages done; URL import, remaining spec gaps in progress
 - [x] Signal claiming & race condition prevention — atomic claim, CAS dispatch, TTL stuck signal recovery
@@ -99,7 +104,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 - [ ] Batch API mode — Anthropic/Gemini batch APIs for 50% cost savings on 14K+ Slack URL backlog
 - [ ] Per-stage concurrency — separate semaphores per pipeline stage (fetch: 20, LLM: 5, image: 3)
 - [x] YouTube extraction fallback — 4-tier chain (youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata → oEmbed) in web-extractor; `yt-dlp` added, VTT parser, confidence degradation per tier
-- [ ] Hero image serving — base64 embedding makes HTML cards ~1.5MB each; need a lightweight serving solution (e.g., local dev server, API-served images, or optimized thumbnails) for scalable card browsing
+- [x] Hero image serving — API-served images with Next.js proxy
+- [ ] Graph linking chunking — long-document relationship extraction via 15k-word chunks with 500-word overlap
 
 ## Empirical results (35-URL e2e batch reprocess)
 

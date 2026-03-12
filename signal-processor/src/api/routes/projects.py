@@ -95,8 +95,9 @@ async def list_project_communities(
             c for c in all_children if c.parent_community_id == community.id
         ])
 
+        signal_ids = await community_repo.get_member_signal_ids(community.id)
         thumbnail_urls: list[str] = []
-        for sid in community.member_signal_ids[:8]:
+        for sid in signal_ids[:8]:
             signal = await signal_repo.get_by_id(sid)
             if signal is not None and signal.card is not None and signal.card.hero_image:
                 thumbnail_urls.append(signal.card.hero_image)
@@ -105,7 +106,7 @@ async def list_project_communities(
             "id": community.id,
             "name": community.name,
             "level": community.level,
-            "signal_count": len(community.member_signal_ids),
+            "signal_count": len(signal_ids),
             "sub_community_count": sub_count,
             "parent_community_id": community.parent_community_id,
             "thumbnail_urls": thumbnail_urls,

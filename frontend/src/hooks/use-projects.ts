@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   fetchProjects,
   fetchProjectSignals,
@@ -6,7 +6,9 @@ import {
   fetchCommunity,
   fetchCommunitySignals,
   deleteCommunity,
+  detectCommunities,
 } from "@/lib/api-client";
+import type { SearchResponse } from "@/schemas/signals";
 
 export const useProjects = () => {
   return useQuery({
@@ -16,9 +18,15 @@ export const useProjects = () => {
 };
 
 export const useProjectSignals = (projectId: string | null) => {
-  return useQuery({
+  return useInfiniteQuery<SearchResponse>({
     queryKey: ["project-signals", projectId],
-    queryFn: () => fetchProjectSignals({ projectId: projectId! }),
+    queryFn: ({ pageParam }) =>
+      fetchProjectSignals({ projectId: projectId!, offset: pageParam as number }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.offset + lastPage.limit < lastPage.total
+        ? lastPage.offset + lastPage.limit
+        : undefined,
     enabled: projectId !== null,
   });
 };
@@ -50,10 +58,27 @@ export const useDeleteCommunity = () => {
   });
 };
 
+export const useDetectCommunities = (projectId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => detectCommunities(projectId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["communities"] });
+      queryClient.invalidateQueries({ queryKey: ["project-signals"] });
+    },
+  });
+};
+
 export const useCommunitySignals = (communityId: string | null) => {
-  return useQuery({
+  return useInfiniteQuery<SearchResponse>({
     queryKey: ["community-signals", communityId],
-    queryFn: () => fetchCommunitySignals({ communityId: communityId! }),
+    queryFn: ({ pageParam }) =>
+      fetchCommunitySignals({ communityId: communityId!, offset: pageParam as number }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) =>
+      lastPage.offset + lastPage.limit < lastPage.total
+        ? lastPage.offset + lastPage.limit
+        : undefined,
     enabled: communityId !== null,
   });
 };

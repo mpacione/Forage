@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useCommunities, useProjectSignals, useProjects, useDeleteCommunity } from "@/hooks/use-projects";
+import { useCommunities, useProjectSignals, useProjects, useDeleteCommunity, useDetectCommunities } from "@/hooks/use-projects";
 import { useSearch, useDeleteSignal } from "@/hooks/use-signals";
+import { Button } from "@/components/ui/button";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { CommunityCard } from "./community-card";
@@ -38,10 +39,17 @@ export const ProjectFeed = ({
   } | null>(null);
   const { data: projects } = useProjects();
   const { data: communities, isLoading: communitiesLoading } = useCommunities(projectId);
-  const { data: projectSignals, isLoading: signalsLoading } = useProjectSignals(projectId);
+  const {
+    data: projectSignals,
+    isLoading: signalsLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useProjectSignals(projectId);
   const { data: searchResults } = useSearch(searchQuery);
   const deleteSignalMutation = useDeleteSignal();
   const deleteCommunityMutation = useDeleteCommunity();
+  const detectCommunitiesMutation = useDetectCommunities(projectId);
 
   const isLoading = communitiesLoading || signalsLoading;
 
@@ -74,7 +82,7 @@ export const ProjectFeed = ({
         : b.signal_count - a.signal_count
     );
 
-  const feedSignals = projectSignals?.results ?? [];
+  const feedSignals = projectSignals?.pages.flatMap((p) => p.results) ?? [];
   const isEmpty = !isLoading && filteredCommunities?.length === 0 && feedSignals.length === 0;
 
   const matchingSignals = searchResults?.results ?? [];
@@ -103,6 +111,8 @@ export const ProjectFeed = ({
         onSortChange={setSortBy}
         projects={projects}
         onProjectSelect={onProjectSelect}
+        onDetectCommunities={() => detectCommunitiesMutation.mutate()}
+        isDetecting={detectCommunitiesMutation.isPending}
       />
 
       <main className="p-4">
@@ -152,24 +162,38 @@ export const ProjectFeed = ({
             )}
 
             {(!isEmpty && !isLoading) && (
-              <MasonryGrid>
-                {(filteredCommunities ?? []).map((community) => (
-                  <CommunityCard
-                    key={community.id}
-                    community={community}
-                    onClick={() => onCommunityClick?.(community.id)}
-                    onDelete={(id) => setDeleteTarget({ type: "community", id, name: community.name })}
-                  />
-                ))}
-                {feedSignals.map((signal) => (
-                  <SignalCard
-                    key={signal.signal_id}
-                    signal={signal}
-                    onClick={() => onSignalClick?.(signal.signal_id)}
-                    onDelete={(id) => setDeleteTarget({ type: "signal", id, name: signal.title })}
-                  />
-                ))}
-              </MasonryGrid>
+              <>
+                <MasonryGrid>
+                  {(filteredCommunities ?? []).map((community) => (
+                    <CommunityCard
+                      key={community.id}
+                      community={community}
+                      onClick={() => onCommunityClick?.(community.id)}
+                      onDelete={(id) => setDeleteTarget({ type: "community", id, name: community.name })}
+                    />
+                  ))}
+                  {feedSignals.map((signal) => (
+                    <SignalCard
+                      key={signal.signal_id}
+                      signal={signal}
+                      onClick={() => onSignalClick?.(signal.signal_id)}
+                      onDelete={(id) => setDeleteTarget({ type: "signal", id, name: signal.title })}
+                    />
+                  ))}
+                </MasonryGrid>
+
+                {hasNextPage && (
+                  <div className="flex justify-center py-6">
+                    <Button
+                      variant="outline"
+                      onClick={() => fetchNextPage()}
+                      disabled={isFetchingNextPage}
+                    >
+                      {isFetchingNextPage ? "Loading..." : "Load more"}
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </>
         )}

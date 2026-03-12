@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FolderOpen, Layers } from "lucide-react";
 import { useCommunitySignals } from "@/hooks/use-projects";
 import { useDeleteSignal } from "@/hooks/use-signals";
+import { Button } from "@/components/ui/button";
 import { TopBar } from "./top-bar";
 import { MasonryGrid } from "./masonry-grid";
 import { SignalCard } from "./signal-card";
@@ -33,8 +34,13 @@ export const SignalMasonry = ({
     id: string;
     name: string;
   } | null>(null);
-  const { data: signalsResponse, isLoading } =
-    useCommunitySignals(communityId);
+  const {
+    data: signalsResponse,
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useCommunitySignals(communityId);
   const deleteSignalMutation = useDeleteSignal();
 
   const handleDeleteConfirm = () => {
@@ -43,7 +49,7 @@ export const SignalMasonry = ({
     setDeleteTarget(null);
   };
 
-  const allSignals = signalsResponse?.results ?? [];
+  const allSignals = signalsResponse?.pages.flatMap((p) => p.results) ?? [];
   const signals = [...allSignals]
     .filter(
       (s) =>
@@ -92,16 +98,30 @@ export const SignalMasonry = ({
         )}
 
         {signals.length > 0 && (
-          <MasonryGrid>
-            {signals.map((signal) => (
-              <SignalCard
-                key={signal.signal_id}
-                signal={signal}
-                onClick={() => onSignalClick?.(signal.signal_id)}
-                onDelete={(id) => setDeleteTarget({ id, name: signal.title })}
-              />
-            ))}
-          </MasonryGrid>
+          <>
+            <MasonryGrid>
+              {signals.map((signal) => (
+                <SignalCard
+                  key={signal.signal_id}
+                  signal={signal}
+                  onClick={() => onSignalClick?.(signal.signal_id)}
+                  onDelete={(id) => setDeleteTarget({ id, name: signal.title })}
+                />
+              ))}
+            </MasonryGrid>
+
+            {hasNextPage && (
+              <div className="flex justify-center py-6">
+                <Button
+                  variant="outline"
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? "Loading..." : "Load more"}
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </main>
 

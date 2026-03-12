@@ -18,7 +18,7 @@ class DeadLetterEntry(BaseModel):
     error_type: ErrorType
     error_message: str
     retry_count: int = 0
-    max_retries: int = 4
+    max_retries: int = 1
     next_retry_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     payload_snapshot: dict | None = None

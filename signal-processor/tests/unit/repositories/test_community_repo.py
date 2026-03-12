@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from src.batch.community_detection import CommunityWithMembers
 from tests.conftest import InMemoryCommunityRepository, make_community
 
 
@@ -70,26 +71,6 @@ class TestCommunityRepositoryGetAllByLevel:
         assert len(level_2) == 0
 
 
-class TestCommunityRepositoryDeleteAll:
-    async def test_clears_all_communities(self) -> None:
-        repo = InMemoryCommunityRepository()
-        await repo.create(make_community({"name": "A"}))
-        await repo.create(make_community({"name": "B"}))
-        await repo.create(make_community({"name": "C"}))
-
-        count = await repo.delete_all()
-
-        assert count == 3
-        assert await repo.get_all_by_level(0) == []
-
-    async def test_returns_zero_when_empty(self) -> None:
-        repo = InMemoryCommunityRepository()
-
-        count = await repo.delete_all()
-
-        assert count == 0
-
-
 class TestCommunityRepositoryUpsertBatch:
     async def test_stores_multiple_communities(self) -> None:
         repo = InMemoryCommunityRepository()
@@ -119,3 +100,148 @@ class TestCommunityRepositoryUpsertBatch:
         assert stored is not None
         assert stored.name == "Updated"
         assert stored.level == 2
+
+
+class TestCommunityRepositoryEntityMemberships:
+    async def test_set_and_get_entity_memberships(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+
+        await repo.set_entity_memberships("comm-1", ["ent-1", "ent-2"])
+
+        result = await repo.get_member_entity_ids("comm-1")
+        assert set(result) == {"ent-1", "ent-2"}
+
+    async def test_replaces_previous_memberships(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+
+        await repo.set_entity_memberships("comm-1", ["ent-1", "ent-2"])
+        await repo.set_entity_memberships("comm-1", ["ent-3"])
+
+        result = await repo.get_member_entity_ids("comm-1")
+        assert set(result) == {"ent-3"}
+
+    async def test_returns_empty_for_unknown_community(self) -> None:
+        repo = InMemoryCommunityRepository()
+
+        result = await repo.get_member_entity_ids("nonexistent")
+        assert result == []
+
+
+class TestCommunityRepositorySignalMemberships:
+    async def test_set_and_get_signal_memberships(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+
+        await repo.set_signal_memberships("comm-1", ["sig-1", "sig-2"])
+
+        result = await repo.get_member_signal_ids("comm-1")
+        assert set(result) == {"sig-1", "sig-2"}
+
+    async def test_replaces_previous_signal_memberships(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+
+        await repo.set_signal_memberships("comm-1", ["sig-1"])
+        await repo.set_signal_memberships("comm-1", ["sig-2", "sig-3"])
+
+        result = await repo.get_member_signal_ids("comm-1")
+        assert set(result) == {"sig-2", "sig-3"}
+
+    async def test_returns_empty_for_unknown_community(self) -> None:
+        repo = InMemoryCommunityRepository()
+
+        result = await repo.get_member_signal_ids("nonexistent")
+        assert result == []
+
+
+class TestCommunityRepositorySignalCommunityIds:
+    async def test_signal_can_belong_to_multiple_communities(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+        await repo.create(make_community({"id": "comm-2", "name": "B"}))
+
+        await repo.set_signal_memberships("comm-1", ["sig-1"])
+        await repo.set_signal_memberships("comm-2", ["sig-1"])
+
+        result = await repo.get_signal_community_ids("sig-1")
+        assert set(result) == {"comm-1", "comm-2"}
+
+    async def test_returns_empty_for_unknown_signal(self) -> None:
+        repo = InMemoryCommunityRepository()
+
+        result = await repo.get_signal_community_ids("nonexistent")
+        assert result == []
+
+
+class TestCommunityRepositoryCleanupEmpty:
+    async def test_removes_communities_with_no_entity_memberships(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "Has Members"}))
+        await repo.create(make_community({"id": "comm-2", "name": "Empty"}))
+        await repo.set_entity_memberships("comm-1", ["ent-1"])
+
+        removed = await repo.cleanup_empty_communities()
+
+        assert removed == 1
+        assert await repo.get_by_id("comm-1") is not None
+        assert await repo.get_by_id("comm-2") is None
+
+    async def test_returns_zero_when_all_have_members(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+        await repo.set_entity_memberships("comm-1", ["ent-1"])
+
+        removed = await repo.cleanup_empty_communities()
+        assert removed == 0
+
+
+class TestCommunityRepositoryGetAllWithEntityIds:
+    async def test_returns_communities_with_entity_ids(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A", "level": 0}))
+        await repo.create(make_community({"id": "comm-2", "name": "B", "level": 0}))
+        await repo.set_entity_memberships("comm-1", ["ent-1", "ent-2"])
+        await repo.set_entity_memberships("comm-2", ["ent-3"])
+
+        result = await repo.get_all_with_entity_ids(0)
+
+        assert len(result) == 2
+        cwm_1 = next(r for r in result if r.community.id == "comm-1")
+        assert cwm_1.entity_ids == frozenset({"ent-1", "ent-2"})
+        cwm_2 = next(r for r in result if r.community.id == "comm-2")
+        assert cwm_2.entity_ids == frozenset({"ent-3"})
+
+    async def test_filters_by_level(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "c0", "name": "L0", "level": 0}))
+        await repo.create(make_community({"id": "c1", "name": "L1", "level": 1}))
+        await repo.set_entity_memberships("c0", ["ent-1"])
+        await repo.set_entity_memberships("c1", ["ent-2"])
+
+        result = await repo.get_all_with_entity_ids(0)
+
+        assert len(result) == 1
+        assert result[0].community.id == "c0"
+
+
+class TestCommunityRepositoryDeleteById:
+    async def test_deletes_community_and_its_memberships(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+        await repo.set_entity_memberships("comm-1", ["ent-1"])
+        await repo.set_signal_memberships("comm-1", ["sig-1"])
+
+        deleted = await repo.delete_by_id("comm-1")
+
+        assert deleted is True
+        assert await repo.get_by_id("comm-1") is None
+        assert await repo.get_member_entity_ids("comm-1") == []
+        assert await repo.get_member_signal_ids("comm-1") == []
+
+    async def test_returns_false_for_unknown_community(self) -> None:
+        repo = InMemoryCommunityRepository()
+
+        deleted = await repo.delete_by_id("nonexistent")
+        assert deleted is False

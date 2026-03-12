@@ -162,19 +162,6 @@ class TestEnsureSchemaCommunity:
         matching = [q for q in queries if "community_level" in q and "c.level" in q]
         assert len(matching) == 1
 
-    async def test_creates_entity_community_id_index(self) -> None:
-        from src.repositories.neo4j.schema import ensure_schema
-
-        driver = make_mock_driver()
-        session = get_session(driver)
-        session.run.return_value = AsyncMock()
-
-        await ensure_schema(driver)
-
-        queries = [c.args[0] for c in session.run.call_args_list]
-        matching = [q for q in queries if "entity_community_id" in q and "e.community_id" in q]
-        assert len(matching) == 1
-
 
 class TestEnsureSchemaIdempotent:
     async def test_all_statements_use_if_not_exists(self) -> None:

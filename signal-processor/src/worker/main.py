@@ -25,6 +25,9 @@ from src.pipeline.image_generation.generator import GeminiImageGenerator
 from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
+from src.batch.gds_community_service import Neo4jGDSService
+from src.pipeline.community.service import CommunityDetectionService
+from src.repositories.neo4j.community_repo import Neo4jCommunityRepository
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
 from src.repositories.neo4j.driver import create_async_driver
 from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
@@ -91,6 +94,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
 
     signal_repo = Neo4jSignalRepository(driver)
     entity_repo = Neo4jEntityRepository(driver)
+    community_repo = Neo4jCommunityRepository(driver)
     relationship_repo = Neo4jRelationshipRepository(driver)
     dead_letter_repo = Neo4jDeadLetterRepository(driver)
 
@@ -150,6 +154,14 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client,
     )
 
+    gds_service = Neo4jGDSService(driver)
+    community_detection_service = CommunityDetectionService(
+        gds_service=gds_service,
+        signal_repo=signal_repo,
+        community_repo=community_repo,
+        settings=settings.pipeline,
+    )
+
     dispatcher = create_pipeline_dispatcher(
         signal_repo=signal_repo,
         dead_letter_repo=dead_letter_repo,
@@ -166,6 +178,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         dispatcher=dispatcher,
         worker_settings=settings.worker,
         dead_letter_repo=dead_letter_repo,
+        community_detection_service=community_detection_service,
     )
 
     return {
@@ -215,6 +228,7 @@ def create_polling_worker(
     dispatcher: PipelineDispatcher,
     worker_settings: WorkerSettings,
     dead_letter_repo: Any = None,
+    community_detection_service: Any = None,
 ) -> PollingWorker:
     return PollingWorker(
         signal_repo=signal_repo,
@@ -225,6 +239,8 @@ def create_polling_worker(
         max_concurrent=worker_settings.max_concurrent_signals,
         stuck_signal_ttl_minutes=worker_settings.stuck_signal_ttl_minutes,
         stuck_sweep_interval=worker_settings.stuck_signal_sweep_interval_seconds,
+        community_detection_service=community_detection_service,
+        community_detection_interval=worker_settings.community_detection_interval_seconds,
     )
 
 

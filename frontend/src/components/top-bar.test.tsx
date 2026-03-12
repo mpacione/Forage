@@ -376,6 +376,71 @@ describe("TopBar", () => {
     });
   });
 
+  describe("detect communities button", () => {
+    it("should render detect communities button when onDetectCommunities is provided", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+          onDetectCommunities={() => {}}
+        />
+      );
+
+      expect(
+        screen.getByRole("button", { name: /detect communities/i })
+      ).toBeInTheDocument();
+    });
+
+    it("should not render detect communities button when onDetectCommunities is not provided", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+        />
+      );
+
+      expect(
+        screen.queryByRole("button", { name: /detect communities/i })
+      ).not.toBeInTheDocument();
+    });
+
+    it("should call onDetectCommunities when clicked", async () => {
+      const user = userEvent.setup();
+      const onDetectCommunities = vi.fn();
+
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+          onDetectCommunities={onDetectCommunities}
+        />
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: /detect communities/i })
+      );
+      expect(onDetectCommunities).toHaveBeenCalledOnce();
+    });
+
+    it("should show loading state when isDetecting is true", () => {
+      render(
+        <TopBar
+          variant="project-feed"
+          projectName="Test"
+          onSearchChange={() => {}}
+          onDetectCommunities={() => {}}
+          isDetecting={true}
+        />
+      );
+
+      const button = screen.getByRole("button", { name: /detect communities/i });
+      expect(button).toBeDisabled();
+    });
+  });
+
   describe("theme toggle and logo", () => {
     it("should render a toggle theme button", () => {
       render(

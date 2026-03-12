@@ -28,11 +28,12 @@ class LLMSettings(BaseSettings):
 
 class WorkerSettings(BaseSettings):
     poll_interval_seconds: float = 2.0
-    max_retries: int = 4
+    max_retries: int = 1
     dlq_sweep_interval_seconds: float = 300.0
     max_concurrent_signals: int = 10
     stuck_signal_ttl_minutes: int = 30
     stuck_signal_sweep_interval_seconds: float = 120.0
+    community_detection_interval_seconds: float = 600.0
 
     model_config = {"env_prefix": "WORKER_"}
 
@@ -54,6 +55,8 @@ class PipelineSettings(BaseSettings):
     leiden_resolution: float = 1.5
     leiden_max_levels: int = 3
     min_community_size: int = 3
+    graph_linking_chunk_size_words: int = 15000
+    graph_linking_chunk_overlap_words: int = 500
 
     model_config = {"env_prefix": "PIPELINE_"}
 

@@ -16,8 +16,9 @@ import {
   ProjectSchema,
   CommunitySchema,
   CommunityDetailResponseSchema,
+  DetectCommunitiesResponseSchema,
 } from "@/schemas/projects";
-import type { Project, Community, CommunityDetailResponse } from "@/schemas/projects";
+import type { Project, Community, CommunityDetailResponse, DetectCommunitiesResponse } from "@/schemas/projects";
 import { EntityDetailResponseSchema } from "@/schemas/entities";
 import type { EntityDetailResponse } from "@/schemas/entities";
 
@@ -267,4 +268,16 @@ export const deleteSignal = (signalId: string): Promise<void> => {
 
 export const deleteCommunity = (communityId: string): Promise<void> => {
   return deleteApi(`/communities/${communityId}`);
+};
+
+export const detectCommunities = (
+  projectId: string
+): Promise<DetectCommunitiesResponse> => {
+  return fetchApi(
+    `/projects/${projectId}/detect-communities`,
+    DetectCommunitiesResponseSchema,
+    {
+      method: "POST",
+    }
+  );
 };

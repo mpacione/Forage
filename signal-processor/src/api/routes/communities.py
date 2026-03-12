@@ -3,12 +3,17 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+import structlog
+
 from src.api.routes.signals import _signal_to_search_result
 from src.api.schemas.responses import (
+    DetectCommunitiesResponse,
     ErrorDetail,
     ErrorResponse,
     SearchResponse,
 )
+
+logger = structlog.get_logger()
 
 router = APIRouter()
 
@@ -40,17 +45,17 @@ async def get_community(
     signal_repo = request.app.state.signal_repo
     sub_community_responses = []
     for sub in sub_communities:
-        sub_signal_count = len(sub.member_signal_ids)
+        sub_signal_ids = await community_repo.get_member_signal_ids(sub.id)
         all_sub_children = await community_repo.get_all_by_level(sub.level + 1)
         sub_sub_count = len([
             c for c in all_sub_children if c.parent_community_id == sub.id
         ])
-        thumbnail_urls = await _get_thumbnail_urls(signal_repo, sub.member_signal_ids)
+        thumbnail_urls = await _get_thumbnail_urls(signal_repo, sub_signal_ids)
         sub_community_responses.append({
             "id": sub.id,
             "name": sub.name,
             "level": sub.level,
-            "signal_count": sub_signal_count,
+            "signal_count": len(sub_signal_ids),
             "sub_community_count": sub_sub_count,
             "parent_community_id": sub.parent_community_id,
             "thumbnail_urls": thumbnail_urls,
@@ -58,9 +63,10 @@ async def get_community(
             "hero_image": sub.hero_image,
         })
 
-    signal_count = len(community.member_signal_ids)
+    community_signal_ids = await community_repo.get_member_signal_ids(community.id)
+    signal_count = len(community_signal_ids)
     sub_community_count = len(sub_communities)
-    thumbnail_urls = await _get_thumbnail_urls(signal_repo, community.member_signal_ids)
+    thumbnail_urls = await _get_thumbnail_urls(signal_repo, community_signal_ids)
 
     return {
         "id": community.id,
@@ -74,6 +80,40 @@ async def get_community(
         "hero_image": community.hero_image,
         "sub_communities": sub_community_responses,
     }
+
+
+@router.post("/projects/{project_id}/detect-communities", response_model=None)
+async def detect_communities(
+    project_id: str,
+    request: Request,
+) -> DetectCommunitiesResponse | JSONResponse:
+    service = getattr(request.app.state, "community_detection_service", None)
+    if service is None:
+        return JSONResponse(
+            status_code=503,
+            content=ErrorResponse(
+                error=ErrorDetail(
+                    code="SERVICE_UNAVAILABLE",
+                    message="Community detection service is not configured",
+                )
+            ).model_dump(),
+        )
+
+    detected = await service.detect_if_needed()
+
+    if not detected:
+        return DetectCommunitiesResponse(
+            communities_created=0,
+            status="skipped",
+        )
+
+    community_repo = request.app.state.community_repo
+    communities = await community_repo.get_all_by_level(0)
+
+    return DetectCommunitiesResponse(
+        communities_created=len(communities),
+        status="completed",
+    )
 
 
 @router.delete("/communities/{community_id}", response_model=None)
@@ -120,7 +160,7 @@ async def get_community_signals(
             ).model_dump(),
         )
 
-    all_signal_ids = community.member_signal_ids
+    all_signal_ids = await community_repo.get_member_signal_ids(community_id)
     total = len(all_signal_ids)
     page_ids = all_signal_ids[offset : offset + limit]
 

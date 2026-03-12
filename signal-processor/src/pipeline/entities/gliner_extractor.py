@@ -6,6 +6,7 @@ from typing import Any, Protocol
 import structlog
 
 from src.pipeline.entities.service import ExtractedEntity
+from src.utils.text import split_into_chunks
 
 logger = structlog.get_logger()
 
@@ -36,30 +37,6 @@ class GlinerModel(Protocol):
     ) -> list[dict[str, Any]]: ...
 
 
-def _split_into_chunks(
-    text: str,
-    chunk_size_words: int,
-    overlap_words: int,
-) -> list[str]:
-    words = text.split()
-
-    if len(words) <= chunk_size_words:
-        return [text]
-
-    step = max(chunk_size_words - overlap_words, 1)
-    chunks: list[str] = []
-    start = 0
-
-    while start < len(words):
-        end = start + chunk_size_words
-        chunks.append(" ".join(words[start:end]))
-        if end >= len(words):
-            break
-        start += step
-
-    return chunks
-
-
 class GlinerEntityExtractor:
     def __init__(
         self,
@@ -85,7 +62,7 @@ class GlinerEntityExtractor:
         if not labels:
             return []
 
-        chunks = _split_into_chunks(
+        chunks = split_into_chunks(
             text, self._chunk_size_words, self._chunk_overlap_words
         )
 

@@ -3,12 +3,13 @@ from __future__ import annotations
 from src.batch.community_detection import (
     CommunityDetectionResult,
     CommunityDetectionSummary,
+    CommunityWithMembers,
     LeidenAssignment,
-    build_communities_from_leiden_results,
-    build_entity_to_community_map,
+    build_communities_with_members,
+    calculate_entity_overlap,
     derive_signal_community_memberships,
-    format_communities_as_csv_rows,
     generate_community_name,
+    match_communities,
     summarize_community_detection,
 )
 from src.models.community import Community
@@ -37,88 +38,6 @@ class TestGenerateCommunityName:
         result = generate_community_name([])
 
         assert result == "Unnamed Community"
-
-
-class TestBuildCommunitiesFromLeidenResults:
-    def test_groups_entities_into_communities(self) -> None:
-        assignments = [
-            LeidenAssignment("ent-1", 0, []),
-            LeidenAssignment("ent-2", 0, []),
-            LeidenAssignment("ent-3", 1, []),
-        ]
-        entity_names = {"ent-1": "OpenAI", "ent-2": "GPT-4", "ent-3": "Google"}
-
-        communities = build_communities_from_leiden_results(
-            assignments, entity_names, min_community_size=1
-        )
-
-        assert len(communities) == 2
-        comm_0 = next(c for c in communities if "OpenAI" in c.name)
-        assert set(comm_0.member_entity_ids) == {"ent-1", "ent-2"}
-        assert comm_0.entity_count == 2
-
-    def test_filters_by_min_community_size(self) -> None:
-        assignments = [
-            LeidenAssignment("ent-1", 0, []),
-            LeidenAssignment("ent-2", 0, []),
-            LeidenAssignment("ent-3", 1, []),
-        ]
-        entity_names = {"ent-1": "A", "ent-2": "B", "ent-3": "C"}
-
-        communities = build_communities_from_leiden_results(
-            assignments, entity_names, min_community_size=2
-        )
-
-        assert len(communities) == 1
-        assert communities[0].entity_count == 2
-
-    def test_empty_assignments_returns_empty(self) -> None:
-        communities = build_communities_from_leiden_results([], {}, min_community_size=1)
-
-        assert communities == []
-
-    def test_uses_intermediate_ids_for_hierarchy(self) -> None:
-        assignments = [
-            LeidenAssignment("ent-1", 0, [10, 20]),
-            LeidenAssignment("ent-2", 0, [10, 20]),
-        ]
-        entity_names = {"ent-1": "A", "ent-2": "B"}
-
-        communities = build_communities_from_leiden_results(
-            assignments, entity_names, min_community_size=1
-        )
-
-        assert len(communities) == 1
-        assert communities[0].level == 0
-
-
-class TestBuildEntityToCommunityMap:
-    def test_maps_entity_ids_to_community_ids(self) -> None:
-        communities = [
-            Community(
-                id="comm-1",
-                name="Cluster A",
-                member_entity_ids=["ent-1", "ent-2"],
-            ),
-            Community(
-                id="comm-2",
-                name="Cluster B",
-                member_entity_ids=["ent-3"],
-            ),
-        ]
-
-        result = build_entity_to_community_map(communities)
-
-        assert result == {
-            "ent-1": "comm-1",
-            "ent-2": "comm-1",
-            "ent-3": "comm-2",
-        }
-
-    def test_empty_communities_returns_empty_map(self) -> None:
-        result = build_entity_to_community_map([])
-
-        assert result == {}
 
 
 class TestDeriveSignalCommunityMemberships:
@@ -167,18 +86,9 @@ class TestDeriveSignalCommunityMemberships:
 class TestSummarizeCommunityDetection:
     def test_computes_summary_stats(self) -> None:
         communities = [
-            Community(
-                id="c1", name="Big", level=0,
-                member_entity_ids=["e1", "e2", "e3"], entity_count=3,
-            ),
-            Community(
-                id="c2", name="Small", level=0,
-                member_entity_ids=["e4"], entity_count=1,
-            ),
-            Community(
-                id="c3", name="L1", level=1,
-                member_entity_ids=["e1", "e2", "e3", "e4"], entity_count=4,
-            ),
+            Community(id="c1", name="Big", level=0, entity_count=3),
+            Community(id="c2", name="Small", level=0, entity_count=1),
+            Community(id="c3", name="L1", level=1, entity_count=4),
         ]
         detection_result = CommunityDetectionResult(
             communities=communities,
@@ -213,25 +123,157 @@ class TestSummarizeCommunityDetection:
         assert summary.avg_community_size == 0.0
 
 
-class TestFormatCommunitiesAsCsvRows:
-    def test_includes_header_and_data_rows(self) -> None:
-        communities = [
-            Community(
-                id="c1", name="AI Cluster", level=0,
-                member_entity_ids=["e1", "e2"], entity_count=2,
+class TestBuildCommunitiesWithMembers:
+    def test_groups_entities_into_communities_with_frozen_entity_ids(self) -> None:
+        assignments = [
+            LeidenAssignment("ent-1", 0, []),
+            LeidenAssignment("ent-2", 0, []),
+            LeidenAssignment("ent-3", 1, []),
+        ]
+        entity_names = {"ent-1": "OpenAI", "ent-2": "GPT-4", "ent-3": "Google"}
+
+        result = build_communities_with_members(
+            assignments, entity_names, min_community_size=1
+        )
+
+        assert len(result) == 2
+        comm_0 = next(r for r in result if "OpenAI" in r.community.name)
+        assert comm_0.entity_ids == frozenset({"ent-1", "ent-2"})
+        assert comm_0.community.entity_count == 2
+
+    def test_filters_by_min_community_size(self) -> None:
+        assignments = [
+            LeidenAssignment("ent-1", 0, []),
+            LeidenAssignment("ent-2", 0, []),
+            LeidenAssignment("ent-3", 1, []),
+        ]
+        entity_names = {"ent-1": "A", "ent-2": "B", "ent-3": "C"}
+
+        result = build_communities_with_members(
+            assignments, entity_names, min_community_size=2
+        )
+
+        assert len(result) == 1
+        assert result[0].community.entity_count == 2
+
+    def test_empty_assignments_returns_empty(self) -> None:
+        result = build_communities_with_members([], {}, min_community_size=1)
+
+        assert result == []
+
+    def test_community_has_generated_id(self) -> None:
+        assignments = [
+            LeidenAssignment("ent-1", 0, []),
+            LeidenAssignment("ent-2", 0, []),
+        ]
+        entity_names = {"ent-1": "A", "ent-2": "B"}
+
+        result = build_communities_with_members(assignments, entity_names)
+
+        assert result[0].community.id is not None
+        assert len(result[0].community.id) > 0
+
+
+class TestCalculateEntityOverlap:
+    def test_identical_sets_return_one(self) -> None:
+        a = frozenset({"e1", "e2", "e3"})
+        b = frozenset({"e1", "e2", "e3"})
+
+        assert calculate_entity_overlap(a, b) == 1.0
+
+    def test_disjoint_sets_return_zero(self) -> None:
+        a = frozenset({"e1", "e2"})
+        b = frozenset({"e3", "e4"})
+
+        assert calculate_entity_overlap(a, b) == 0.0
+
+    def test_partial_overlap(self) -> None:
+        a = frozenset({"e1", "e2", "e3"})
+        b = frozenset({"e1", "e2", "e4"})
+
+        assert calculate_entity_overlap(a, b) == 0.5
+
+    def test_empty_sets_return_zero(self) -> None:
+        assert calculate_entity_overlap(frozenset(), frozenset()) == 0.0
+
+    def test_one_empty_set_returns_zero(self) -> None:
+        assert calculate_entity_overlap(frozenset({"e1"}), frozenset()) == 0.0
+
+
+class TestMatchCommunities:
+    def test_reuses_existing_id_when_overlap_exceeds_threshold(self) -> None:
+        existing = [
+            CommunityWithMembers(
+                community=Community(id="existing-1", name="Old A", entity_count=3),
+                entity_ids=frozenset({"e1", "e2", "e3"}),
+            ),
+        ]
+        new = [
+            CommunityWithMembers(
+                community=Community(id="temp-1", name="New A", entity_count=3),
+                entity_ids=frozenset({"e1", "e2", "e4"}),
             ),
         ]
 
-        rows = format_communities_as_csv_rows(communities)
+        matched = match_communities(new, existing, overlap_threshold=0.5)
 
-        assert len(rows) == 2
-        assert rows[0] == ["community_id", "name", "level", "entity_count", "member_entity_ids"]
-        assert rows[1][0] == "c1"
-        assert rows[1][1] == "AI Cluster"
-        assert rows[1][2] == "0"
-        assert rows[1][3] == "2"
+        assert len(matched) == 1
+        assert matched[0].community.id == "existing-1"
+        assert matched[0].community.name == "New A"
 
-    def test_empty_communities_returns_header_only(self) -> None:
-        rows = format_communities_as_csv_rows([])
+    def test_assigns_new_id_when_below_threshold(self) -> None:
+        existing = [
+            CommunityWithMembers(
+                community=Community(id="existing-1", name="Old A", entity_count=4),
+                entity_ids=frozenset({"e1", "e2", "e3", "e4"}),
+            ),
+        ]
+        new = [
+            CommunityWithMembers(
+                community=Community(id="temp-1", name="New B", entity_count=4),
+                entity_ids=frozenset({"e5", "e6", "e7", "e1"}),
+            ),
+        ]
 
-        assert len(rows) == 1
+        matched = match_communities(new, existing, overlap_threshold=0.5)
+
+        assert len(matched) == 1
+        assert matched[0].community.id != "existing-1"
+        assert matched[0].community.id is not None
+
+    def test_empty_existing_assigns_new_ids(self) -> None:
+        new = [
+            CommunityWithMembers(
+                community=Community(id="temp-1", name="New A", entity_count=2),
+                entity_ids=frozenset({"e1", "e2"}),
+            ),
+        ]
+
+        matched = match_communities(new, [], overlap_threshold=0.5)
+
+        assert len(matched) == 1
+        assert matched[0].community.id is not None
+        assert matched[0].community.name == "New A"
+
+    def test_each_existing_community_matched_at_most_once(self) -> None:
+        existing = [
+            CommunityWithMembers(
+                community=Community(id="existing-1", name="Old A", entity_count=2),
+                entity_ids=frozenset({"e1", "e2"}),
+            ),
+        ]
+        new = [
+            CommunityWithMembers(
+                community=Community(id="t1", name="New A", entity_count=2),
+                entity_ids=frozenset({"e1", "e2"}),
+            ),
+            CommunityWithMembers(
+                community=Community(id="t2", name="New B", entity_count=2),
+                entity_ids=frozenset({"e1", "e2"}),
+            ),
+        ]
+
+        matched = match_communities(new, existing, overlap_threshold=0.5)
+
+        ids = [m.community.id for m in matched]
+        assert ids.count("existing-1") == 1

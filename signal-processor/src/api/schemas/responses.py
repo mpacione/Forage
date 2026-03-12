@@ -55,3 +55,8 @@ class RelatedSignalsResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+class DetectCommunitiesResponse(BaseModel):
+    communities_created: int
+    status: str

@@ -26,6 +26,7 @@ http://localhost:8000
 | `GET` | `/projects/{project_id}/signals` | Paginated signals for a project |
 | `GET` | `/communities/{community_id}` | Community detail with sub-communities |
 | `GET` | `/communities/{community_id}/signals` | Paginated signals for a community |
+| `POST` | `/projects/{project_id}/detect-communities` | Trigger community detection for a project |
 | `DELETE` | `/communities/{community_id}` | Delete a community and all its relationships |
 | `GET` | `/entities/{entity_id}` | Entity detail with connected entities |
 | `GET` | `/entities/{entity_id}/relationships` | Relationships for an entity |
@@ -307,6 +308,44 @@ Delete a signal and all its relationships (MENTIONS, BELONGS_TO, etc.) from the 
     "code": "SIGNAL_NOT_FOUND",
     "message": "No signal found with ID 'invalid-id'",
     "existing_signal_id": null
+  }
+}
+```
+
+---
+
+## POST /projects/{project_id}/detect-communities
+
+Trigger community detection for a project. Runs Leiden clustering on the entity graph, matches new communities against existing ones (Jaccard similarity ≥ 0.5 preserves community IDs), and updates entity/signal memberships.
+
+**Path Parameters**:
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `project_id` | string | Project UUID |
+
+**Response** `200 OK`:
+```json
+{
+  "communities_created": 24,
+  "status": "completed"
+}
+```
+
+**Response** `200 OK` (skipped — below signal threshold):
+```json
+{
+  "communities_created": 0,
+  "status": "skipped"
+}
+```
+
+**Error** `503 Service Unavailable` — GDS not configured:
+```json
+{
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "Community detection service is not configured"
   }
 }
 ```

@@ -20,10 +20,13 @@ def create_app(
     entity_repo: Any = None,
     community_repo: Any = None,
     relationship_repo: Any = None,
+    community_detection_service: Any = None,
 ) -> FastAPI:
     if signal_repo is None:
+        from src.batch.gds_community_service import Neo4jGDSService
         from src.config.settings import Settings
         from src.llm.client import LiteLLMClient
+        from src.pipeline.community.service import CommunityDetectionService
         from src.repositories.neo4j.community_repo import Neo4jCommunityRepository
         from src.repositories.neo4j.driver import create_async_driver
         from src.repositories.neo4j.entity_repo import Neo4jEntityRepository
@@ -39,6 +42,14 @@ def create_app(
         community_repo = Neo4jCommunityRepository(driver)
         relationship_repo = Neo4jRelationshipRepository(driver)
         llm_client = LiteLLMClient(settings.llm)
+
+        gds_service = Neo4jGDSService(driver)
+        community_detection_service = CommunityDetectionService(
+            gds_service=gds_service,
+            signal_repo=signal_repo,
+            community_repo=community_repo,
+            settings=settings.pipeline,
+        )
 
     app = FastAPI(title="Forage Signal Processor", version="0.1.0")
 
@@ -58,6 +69,7 @@ def create_app(
     app.state.entity_repo = entity_repo
     app.state.community_repo = community_repo
     app.state.relationship_repo = relationship_repo
+    app.state.community_detection_service = community_detection_service
 
     app.include_router(signals_router)
     app.include_router(communities_router)

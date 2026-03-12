@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
+import { getMockSearchResultItem } from "@/mocks/fixtures";
 import { ProjectFeed } from "./project-feed";
 
 const API_BASE = "http://localhost:8000";
@@ -416,6 +418,157 @@ describe("ProjectFeed", () => {
           screen.getByText(/no results found/i)
         ).toBeInTheDocument();
       });
+    });
+  });
+
+  describe("detect communities", () => {
+    it("should render a detect communities button", async () => {
+      render(
+        <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+        { wrapper: createQueryWrapper() }
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
+      });
+
+      expect(
+        screen.getByRole("button", { name: /detect communities/i })
+      ).toBeInTheDocument();
+    });
+
+    it("should call the detect communities API when button is clicked", async () => {
+      const user = userEvent.setup();
+      let detectCalled = false;
+
+      server.use(
+        http.post(`${API_BASE}/projects/:projectId/detect-communities`, () => {
+          detectCalled = true;
+          return HttpResponse.json({
+            communities_created: 3,
+            status: "completed",
+          });
+        })
+      );
+
+      render(
+        <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+        { wrapper: createQueryWrapper() }
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
+      });
+
+      await user.click(
+        screen.getByRole("button", { name: /detect communities/i })
+      );
+
+      await waitFor(() => {
+        expect(detectCalled).toBe(true);
+      });
+    });
+  });
+
+  describe("load more", () => {
+    const paginatedSignals = Array.from({ length: 4 }, (_, i) =>
+      getMockSearchResultItem({
+        signal_id: `sig-page-${i}`,
+        title: `Paginated Signal ${i + 1}`,
+      })
+    );
+
+    const setupPaginatedHandler = (pageSize = 2) => {
+      server.use(
+        http.get(`${API_BASE}/projects/:projectId/signals`, ({ request }) => {
+          const url = new URL(request.url);
+          const offset = Number(url.searchParams.get("offset") ?? "0");
+
+          const results = paginatedSignals.slice(offset, offset + pageSize);
+
+          return HttpResponse.json({
+            results,
+            total: paginatedSignals.length,
+            limit: pageSize,
+            offset,
+          });
+        })
+      );
+    };
+
+    it("should render a Load More button when there are more signals to load", async () => {
+      setupPaginatedHandler();
+
+      render(
+        <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+        { wrapper: createQueryWrapper() }
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Paginated Signal 1")).toBeInTheDocument();
+      });
+
+      expect(
+        screen.getByRole("button", { name: /load more/i })
+      ).toBeInTheDocument();
+    });
+
+    it("should not render Load More button when all signals are loaded", async () => {
+      render(
+        <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+        { wrapper: createQueryWrapper() }
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByText("The Future of AI Regulation in Europe")
+        ).toBeInTheDocument();
+      });
+
+      expect(
+        screen.queryByRole("button", { name: /load more/i })
+      ).not.toBeInTheDocument();
+    });
+
+    it("should load more signals when Load More is clicked", async () => {
+      const user = userEvent.setup();
+
+      server.use(
+        http.get(`${API_BASE}/projects/:projectId/signals`, ({ request }) => {
+          const url = new URL(request.url);
+          const limit = 2;
+          const offset = Number(url.searchParams.get("offset") ?? "0");
+
+          const results = paginatedSignals.slice(offset, offset + limit);
+
+          return HttpResponse.json({
+            results,
+            total: paginatedSignals.length,
+            limit,
+            offset,
+          });
+        })
+      );
+
+      render(
+        <ProjectFeed projectId="proj-human-ai" projectName="Human AI Futures" />,
+        { wrapper: createQueryWrapper() }
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Paginated Signal 1")).toBeInTheDocument();
+      });
+
+      expect(screen.getByText("Paginated Signal 2")).toBeInTheDocument();
+      expect(screen.queryByText("Paginated Signal 3")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /load more/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText("Paginated Signal 3")).toBeInTheDocument();
+      });
+
+      expect(screen.getByText("Paginated Signal 4")).toBeInTheDocument();
     });
   });
 });

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from src.batch.community_detection import CommunityWithMembers
 from src.models.community import Community
 from src.models.dead_letter import DeadLetterEntry, ErrorType
 from src.models.entity import Entity, EntityRelationship
@@ -69,6 +70,8 @@ def make_community(overrides: dict | None = None) -> Community:
 class InMemoryCommunityRepository:
     def __init__(self) -> None:
         self._communities: dict[str, Community] = {}
+        self._entity_memberships: dict[str, set[str]] = {}
+        self._signal_memberships: dict[str, set[str]] = {}
 
     async def create(self, community: Community) -> str:
         community_id = community.id or str(uuid4())
@@ -84,10 +87,13 @@ class InMemoryCommunityRepository:
             c for c in self._communities.values() if c.level == level
         ]
 
-    async def delete_all(self) -> int:
-        count = len(self._communities)
-        self._communities.clear()
-        return count
+    async def delete_by_id(self, community_id: str) -> bool:
+        if community_id not in self._communities:
+            return False
+        del self._communities[community_id]
+        self._entity_memberships.pop(community_id, None)
+        self._signal_memberships.pop(community_id, None)
+        return True
 
     async def upsert_batch(
         self, communities: list[Community]
@@ -99,6 +105,53 @@ class InMemoryCommunityRepository:
             self._communities[community_id] = community
             ids.append(community_id)
         return ids
+
+    async def set_entity_memberships(
+        self, community_id: str, entity_ids: list[str]
+    ) -> None:
+        self._entity_memberships[community_id] = set(entity_ids)
+
+    async def get_member_entity_ids(self, community_id: str) -> list[str]:
+        return list(self._entity_memberships.get(community_id, set()))
+
+    async def set_signal_memberships(
+        self, community_id: str, signal_ids: list[str]
+    ) -> None:
+        self._signal_memberships[community_id] = set(signal_ids)
+
+    async def get_member_signal_ids(self, community_id: str) -> list[str]:
+        return list(self._signal_memberships.get(community_id, set()))
+
+    async def get_signal_community_ids(self, signal_id: str) -> list[str]:
+        return [
+            cid for cid, sids in self._signal_memberships.items()
+            if signal_id in sids
+        ]
+
+    async def cleanup_empty_communities(self) -> int:
+        empty_ids = [
+            cid for cid in self._communities
+            if not self._entity_memberships.get(cid)
+        ]
+        for cid in empty_ids:
+            del self._communities[cid]
+            self._entity_memberships.pop(cid, None)
+            self._signal_memberships.pop(cid, None)
+        return len(empty_ids)
+
+    async def get_all_with_entity_ids(
+        self, level: int
+    ) -> list[CommunityWithMembers]:
+        results: list[CommunityWithMembers] = []
+        for community in self._communities.values():
+            if community.level != level:
+                continue
+            entity_ids = self._entity_memberships.get(community.id or "", set())
+            results.append(CommunityWithMembers(
+                community=community,
+                entity_ids=frozenset(entity_ids),
+            ))
+        return results
 
 
 class InMemorySignalRepository:

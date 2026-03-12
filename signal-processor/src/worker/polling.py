@@ -20,6 +20,10 @@ class Dispatcher(Protocol):
     async def dispatch(self, signal: Signal) -> bool: ...
 
 
+class CommunityDetector(Protocol):
+    async def detect_if_needed(self) -> bool: ...
+
+
 class PollingWorker:
     def __init__(
         self,
@@ -32,6 +36,8 @@ class PollingWorker:
         worker_id: str | None = None,
         stuck_signal_ttl_minutes: int = 30,
         stuck_sweep_interval: float = 120.0,
+        community_detection_service: CommunityDetector | None = None,
+        community_detection_interval: float = 600.0,
     ) -> None:
         self._signal_repo = signal_repo
         self._dispatcher = dispatcher
@@ -46,6 +52,9 @@ class PollingWorker:
         self._stuck_signal_ttl_minutes = stuck_signal_ttl_minutes
         self._stuck_sweep_interval = stuck_sweep_interval
         self._last_stuck_sweep_time = time.monotonic()
+        self._community_detection_service = community_detection_service
+        self._community_detection_interval = community_detection_interval
+        self._last_community_detection_time = time.monotonic()
 
     def request_shutdown(self) -> None:
         self._shutdown_requested = True
@@ -174,6 +183,19 @@ class PollingWorker:
                         recovered_count=recovered,
                     )
                 self._last_stuck_sweep_time = now
+
+            if (
+                self._community_detection_service is not None
+                and now - self._last_community_detection_time
+                >= self._community_detection_interval
+            ):
+                try:
+                    detected = await self._community_detection_service.detect_if_needed()
+                    if detected:
+                        logger.info("community_detection_completed_in_worker")
+                except Exception:
+                    logger.exception("community_detection_failed_in_worker")
+                self._last_community_detection_time = now
 
             if self._max_concurrent > 1:
                 processed_count = await self.poll_batch()

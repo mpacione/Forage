@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { ArrowUpDown, ChevronDown, FolderOpen, Plus, Search, X } from "lucide-react";
+import { ArrowUpDown, ChevronDown, FolderOpen, Loader2, Network, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "./theme-toggle";
 import { ForageLogo } from "./forage-logo";
@@ -30,6 +30,8 @@ type SharedProps = {
   onAddUrl?: () => void;
   sortOptions?: SortOption[];
   onSortChange?: (value: string) => void;
+  onDetectCommunities?: () => void;
+  isDetecting?: boolean;
 };
 
 type ProjectFeedProps = SharedProps & {
@@ -47,7 +49,7 @@ type BreadcrumbProps = SharedProps & {
 type TopBarProps = ProjectFeedProps | BreadcrumbProps;
 
 export const TopBar = (props: TopBarProps) => {
-  const { variant, onSearchChange, onAddUrl, sortOptions, onSortChange } = props;
+  const { variant, onSearchChange, onAddUrl, sortOptions, onSortChange, onDetectCommunities, isDetecting } = props;
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchInputValue, setSearchInputValue] = useState("");
   const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
@@ -230,6 +232,22 @@ export const TopBar = (props: TopBarProps) => {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+
+      {onDetectCommunities && (
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Detect communities"
+          onClick={onDetectCommunities}
+          disabled={isDetecting}
+        >
+          {isDetecting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Network className="h-4 w-4" />
+          )}
+        </Button>
       )}
 
       <Button variant="outline" size="icon" aria-label="Add URL" onClick={onAddUrl}>
