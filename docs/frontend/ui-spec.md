@@ -482,7 +482,7 @@ All navigation is URL-driven. Browser back/forward work correctly. Deep-linking 
 | `TopBar` | All surfaces except panel | Breadcrumb/switcher + search + sort + URL input button |
 | `Breadcrumb` | Inside TopBar | Clickable path navigation |
 | `ProjectSwitcher` | Inside TopBar (Project Feed) | Dropdown with project list + create |
-| `MasonryGrid` | Project Feed, Signal Masonry, Entity Page | Responsive masonry layout container |
+| `MasonryGrid` | Project Feed, Signal Masonry, Entity Page | Responsive masonry layout container. Uses margin/padding gutter pattern for consistent column widths across all views. |
 | `CommunityCard` | Project Feed, Community View | Community preview with thumbnail grid |
 | `SignalCard` | Signal Masonry, Entity Page | Signal preview with hero image |
 | `SignalPanel` | Overlay on any masonry view | Right panel with signal detail |

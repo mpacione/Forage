@@ -33,4 +33,23 @@ describe("MasonryGrid", () => {
 
     expect(container.firstChild).toBeInTheDocument();
   });
+
+  it("should use margin-padding gutter pattern for consistent column widths", () => {
+    const { container } = render(
+      <MasonryGrid>
+        <div>Card 1</div>
+        <div>Card 2</div>
+      </MasonryGrid>
+    );
+
+    const masonry = container.firstChild as HTMLElement;
+    expect(masonry.className).toContain("-ml-4");
+    expect(masonry.className).not.toContain("gap-4");
+
+    const columns = masonry.querySelectorAll(":scope > div");
+    for (const column of columns) {
+      expect(column.className).toContain("pl-4");
+      expect(column.className).not.toContain("flex-1");
+    }
+  });
 });

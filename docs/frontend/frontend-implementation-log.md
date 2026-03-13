@@ -484,12 +484,15 @@ Multi-phase backend and frontend expansion of the Community object model with an
 **Frontend — MasonryGrid** (`src/components/masonry-grid.tsx`):
 - Extended breakpoints for natural screen-filling: 1 (640px) → 2 (768px) → 3 (1024px) → 4 (1280px) → 5 (1536px) → 6 (1920px) → 7 (2560px) → 8 (default)
 - Removed `max-w-screen-2xl` cap — grid fills available viewport width
+- Margin/padding gutter pattern: container uses `-ml-4` (negative margin) and columns use `pl-4` (padding) instead of CSS `gap`. This fixes two issues:
+  - **Column width equality**: `react-masonry-css` sets inline `width: XX%` on columns, which conflicts with CSS `gap` (percentages don't account for gap space, causing uneven column widths). The padding approach includes the gutter in the percentage width.
+  - **Cross-view card consistency**: `react-masonry-css` creates only as many column divs as there are items. With `flex-1`, fewer items meant wider columns (e.g., 3 items in a 7-column grid → each card takes 1/3 width instead of 1/7). Without `flex-1`, columns use their natural percentage widths, ensuring cards are the same size whether on the main feed or inside a community with few signals.
 
 **Frontend — next.config.ts**:
 - Added wildcard `images.remotePatterns` for external image domains
 
 **Backend test totals**: 1184 unit tests passing.
-**Frontend test totals**: 266 tests across 30 files, all passing. Zero TypeScript errors.
+**Frontend test totals**: 267 tests across 30 files, all passing. Zero TypeScript errors.
 
 #### 5.4 Infinite Scroll Pagination (completed)
 

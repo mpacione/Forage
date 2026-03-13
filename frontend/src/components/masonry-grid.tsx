@@ -20,8 +20,8 @@ export const MasonryGrid = ({ children, className = "" }: MasonryGridProps) => {
   return (
     <Masonry
       breakpointCols={DEFAULT_BREAKPOINTS}
-      className={`flex gap-4 ${className}`.trim()}
-      columnClassName="flex flex-col gap-4"
+      className={`flex -ml-4 ${className}`.trim()}
+      columnClassName="flex flex-col gap-4 pl-4"
     >
       {children}
     </Masonry>
