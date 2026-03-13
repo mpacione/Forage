@@ -518,3 +518,68 @@ Multi-phase backend and frontend expansion of the Community object model with an
 **Components**:
 - `TopBar` — added "Detect communities" button (Network icon) with loading spinner (Loader2). Props: `onDetectCommunities`, `isDetecting`. 2 new tests.
 - `ProjectFeed` — wires detect communities mutation to TopBar button
+
+#### 5.6 Signal Page (completed)
+
+Replaced the right-panel `SignalPanel` overlay with a full-page `SignalPage` component. The signal detail view is now a dedicated route page with two-column layout, matching the overall app pattern of full-page detail views.
+
+**Components**:
+- `SignalPage` (`src/components/signal-page.tsx`) — full-page signal detail with TopBar breadcrumb navigation (`Project > Community > Signal Title`), back button, two-column responsive layout (left: hero image, topics, description, implications; right: entity chips, relationship groups). Relationships grouped by source entity with typed relationship badges and target entity chips. 12 tests.
+- Removed `SignalPanel` component (right overlay pattern replaced with full-page routing)
+
+**Route pages**:
+- `src/app/projects/[projectId]/signals/[signalId]/page.tsx` — renders `SignalPage`, passes community context for breadcrumb, wires entity navigation and back button.
+- `src/app/projects/[projectId]/communities/[communityId]/page.tsx` — updated signal click to navigate to signal route instead of opening overlay panel.
+
+**API client** (`src/lib/api-client.ts`):
+- Added `fetchRelatedSignals(signalId)` — fetches related signals for the signal detail page
+
+**TanStack Query hooks** (`src/hooks/use-signals.ts`):
+- Added `useRelatedSignals(signalId)` — fetches related signals with conditional fetching
+
+**Components**:
+- `SignalPage` renders related signals in a `MasonryGrid` below the two-column detail section
+
+**Skeleton**:
+- Added `SignalPageSkeleton` to `skeletons.tsx` — two-column skeleton matching the real layout
+
+**TopBar improvements**:
+- Breadcrumb truncation for long signal titles — middle text truncated with ellipsis via `max-w-[200px] truncate`
+
+#### 5.7 Community Detail Page (completed)
+
+New full-page community detail view. Previously, community routes only showed a bare `SignalMasonry` with no community metadata. Now shows a rich detail page with all community fields.
+
+**Schema**:
+- `CommunityDetailResponseSchema` already defined (extends `CommunitySchema` with `sub_communities` array)
+- Added `getMockCommunityDetailResponse` factory in `src/mocks/fixtures/projects.ts`
+
+**Components**:
+- `CommunityPage` (`src/components/community-page.tsx`) — full-page community detail with TopBar breadcrumb (`Project > Community`), back button, two-column responsive layout:
+  - **Left column** (`flex-[3]`): hero image, description, findings (color-coded callout borders cycling through `var(--chart-1)` through `var(--chart-5)`), dominant topics
+  - **Right column** (`flex-[2]`): community health scores (cohesion, modularity, stability progress bars), activity trend (with trend icons), relevance rank, entity types, relationship types, source domains
+  - **Sub-communities**: `MasonryGrid` of `CommunityCard` components with click-through navigation
+  - **Signals**: inline `MasonryGrid` of `SignalCard` components with "Load more" pagination via `useCommunitySignals`
+  - 20 tests.
+
+**Skeleton**:
+- Added `CommunityPageSkeleton` to `skeletons.tsx` — two-column skeleton matching the real layout
+
+**Route pages**:
+- `src/app/projects/[projectId]/communities/[communityId]/page.tsx` — replaced `SignalMasonry` with `CommunityPage`, added sub-community click navigation and back button
+
+#### 5.8 Detail Page Responsive Text Scaling (completed)
+
+Extended the `min-[2560px]` large-screen text scaling pattern (already used on `SignalCard` and `CommunityCard`) to the two detail page components.
+
+**Pattern applied** (matching card components):
+- Page titles (`text-2xl` → `min-[2560px]:text-3xl`)
+- Section headings (`text-lg` → `min-[2560px]:text-xl`)
+- Body text, descriptions, findings (`text-sm` → `min-[2560px]:text-base`)
+- Section headers, badges, metadata labels (`text-xs` → `min-[2560px]:text-sm`)
+
+**Files updated**:
+- `SignalPage` (`src/components/signal-page.tsx`) — 10 responsive text size additions
+- `CommunityPage` (`src/components/community-page.tsx`) — 14 responsive text size additions
+
+**Test totals**: 281 tests across 31 files, all passing. Zero TypeScript errors.

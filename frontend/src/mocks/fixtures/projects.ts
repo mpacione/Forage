@@ -1,4 +1,4 @@
-import type { Project, Community } from "@/schemas";
+import type { Project, Community, CommunityDetailResponse } from "@/schemas";
 
 export const getMockProject = (overrides?: Partial<Project>): Project => ({
   id: "proj-human-ai",
@@ -29,6 +29,29 @@ export const getMockCommunity = (
   description:
     "Exploring the ethical frameworks, policy debates, and regulatory approaches shaping how AI technologies are governed worldwide.",
   hero_image: null,
+  hero_image_prompt: null,
+  entity_count: 47,
+  dominant_topics: ["ai_regulation", "ethics", "policy", "governance"],
+  dominant_entity_types: ["ORGANIZATION", "PERSON", "TECHNOLOGY"],
+  dominant_relationship_types: ["REGULATES", "CREATED_BY", "COMPETES_WITH"],
+  source_domains: ["techcrunch.com", "wired.com", "arxiv.org", "reuters.com"],
+  source_diversity: 4,
+  temporal_span_start: "2024-01-15T00:00:00Z",
+  temporal_span_end: "2025-03-01T00:00:00Z",
+  findings: [
+    "Regulatory frameworks are converging around risk-based approaches across major jurisdictions",
+    "Industry self-regulation efforts are accelerating in response to proposed legislation",
+    "Academic research on AI safety is increasingly influencing policy discussions",
+  ],
+  rank: 0.87,
+  rank_explanation: "High signal density with strong cross-entity connections and active policy developments",
+  activity_trend: "increasing",
+  modularity_score: 0.72,
+  cohesion_score: 0.85,
+  stability_score: 0.64,
+  predecessor_community_id: null,
+  created_at: "2024-01-20T10:00:00Z",
+  updated_at: "2025-03-01T14:30:00Z",
   ...overrides,
 });
 
@@ -91,6 +114,39 @@ export const MOCK_COMMUNITIES: Community[] = [
     sub_community_count: 6,
   }),
 ];
+
+export const getMockCommunityDetailResponse = (
+  overrides?: Partial<CommunityDetailResponse>
+): CommunityDetailResponse => ({
+  ...getMockCommunity(),
+  sub_communities: [
+    getMockCommunity({
+      id: "comm-eu-ai-act",
+      name: "EU AI Act",
+      level: 1,
+      signal_count: 34,
+      sub_community_count: 0,
+      parent_community_id: "comm-ethics",
+    }),
+    getMockCommunity({
+      id: "comm-bias-fairness",
+      name: "Bias & Fairness",
+      level: 1,
+      signal_count: 28,
+      sub_community_count: 0,
+      parent_community_id: "comm-ethics",
+    }),
+    getMockCommunity({
+      id: "comm-safety-alignment",
+      name: "Safety & Alignment",
+      level: 1,
+      signal_count: 45,
+      sub_community_count: 2,
+      parent_community_id: "comm-ethics",
+    }),
+  ],
+  ...overrides,
+});
 
 export const MOCK_SUB_COMMUNITIES: Community[] = [
   getMockCommunity({

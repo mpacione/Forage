@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useProjects } from "@/hooks/use-projects";
 import { EntityPage } from "@/components/entity-page";
-import { SignalPanel } from "@/components/signal-panel";
 import { UrlImportDrawer } from "@/components/url-import-drawer";
 
 export default function EntityRoutePage() {
@@ -12,7 +11,6 @@ export default function EntityRoutePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { data: projects } = useProjects();
-  const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const project = projects?.find((p) => p.id === params.projectId);
@@ -24,13 +22,19 @@ export default function EntityRoutePage() {
     ? `/projects/${params.projectId}/communities/${communityId}`
     : undefined;
 
+  const buildSearchParams = () => {
+    if (!communityId || !communityName) return "";
+    return `?${new URLSearchParams({ communityId, communityName }).toString()}`;
+  };
+
   const handleEntityClick = (entityId: string) => {
-    setSelectedSignalId(null);
     const entityUrl = `/projects/${params.projectId}/entities/${entityId}`;
-    const preservedParams = communityId && communityName
-      ? `?${new URLSearchParams({ communityId, communityName }).toString()}`
-      : "";
-    router.push(`${entityUrl}${preservedParams}`);
+    router.push(`${entityUrl}${buildSearchParams()}`);
+  };
+
+  const handleSignalClick = (signalId: string) => {
+    const signalUrl = `/projects/${params.projectId}/signals/${signalId}`;
+    router.push(`${signalUrl}${buildSearchParams()}`);
   };
 
   return (
@@ -42,14 +46,9 @@ export default function EntityRoutePage() {
         communityName={communityName ?? undefined}
         communityHref={communityHref}
         onEntityClick={handleEntityClick}
-        onSignalClick={setSelectedSignalId}
+        onSignalClick={handleSignalClick}
         onAddUrl={() => setIsDrawerOpen(true)}
         onBack={() => router.back()}
-      />
-      <SignalPanel
-        signalId={selectedSignalId}
-        onClose={() => setSelectedSignalId(null)}
-        onEntityClick={handleEntityClick}
       />
       <UrlImportDrawer
         isOpen={isDrawerOpen}

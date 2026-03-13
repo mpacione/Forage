@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   SignalDetailResponseSchema,
   SearchResponseSchema,
+  RelatedSignalsResponseSchema,
   CreateSignalResponseSchema,
   StatusSummaryResponseSchema,
   ErrorResponseSchema,
@@ -9,6 +10,7 @@ import {
 import type {
   SignalDetailResponse,
   SearchResponse,
+  RelatedSignalsResponse,
   CreateSignalResponse,
   StatusSummaryResponse,
 } from "@/schemas/signals";
@@ -137,6 +139,15 @@ export const fetchSignalsByEntity = (
   return fetchApi(
     `/signals/by-entity/${entityId}?${params}`,
     SearchResponseSchema
+  );
+};
+
+export const fetchRelatedSignals = (
+  signalId: string
+): Promise<RelatedSignalsResponse> => {
+  return fetchApi(
+    `/signals/${signalId}/related`,
+    RelatedSignalsResponseSchema
   );
 };
 

@@ -15,6 +15,7 @@ export {
 export {
   getMockProject,
   getMockCommunity,
+  getMockCommunityDetailResponse,
   MOCK_PROJECTS,
   MOCK_COMMUNITIES,
   MOCK_SUB_COMMUNITIES,

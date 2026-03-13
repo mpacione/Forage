@@ -84,6 +84,27 @@ export const handlers = [
     });
   }),
 
+  http.get(`${API_BASE}/signals/:signalId/related`, ({ params }) => {
+    const signalId = params.signalId as string;
+    const signal = MOCK_SIGNALS.find((s) => s.signal_id === signalId);
+
+    if (!signal) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: "SIGNAL_NOT_FOUND",
+            message: `No signal with ID ${signalId}`,
+          },
+        },
+        { status: 404 }
+      );
+    }
+
+    const otherSignals = MOCK_SIGNALS.filter((s) => s.signal_id !== signalId);
+    const results = otherSignals.slice(0, 2).map(toSearchResultItem);
+    return HttpResponse.json({ results });
+  }),
+
   http.get(`${API_BASE}/signals/:signalId`, ({ params }) => {
     const signalId = params.signalId as string;
     const signal = MOCK_SIGNALS.find((s) => s.signal_id === signalId);

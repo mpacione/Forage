@@ -34,15 +34,18 @@ export const SignalCardSkeleton = () => {
   );
 };
 
-export const SignalPanelSkeleton = () => {
+export const SignalPageSkeleton = () => {
   return (
-    <div data-testid="signal-panel-skeleton" className="flex flex-col gap-6 px-6 pb-6">
-      <Skeleton className="h-48 w-full rounded-lg" />
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-6 w-3/4" />
-        <Skeleton className="h-4 w-1/2" />
+    <div data-testid="signal-page-skeleton" className="p-4">
+      <div className="mb-8">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-8 w-8" />
+          <Skeleton className="h-8 w-2/3" />
+        </div>
+        <Skeleton className="mt-2 h-4 w-48" />
       </div>
-      <div className="flex flex-col gap-2">
+      <Skeleton className="mb-6 h-48 w-full rounded-lg" />
+      <div className="mb-6 flex flex-col gap-2">
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-2/3" />
@@ -51,6 +54,44 @@ export const SignalPanelSkeleton = () => {
         <Skeleton className="h-6 w-20 rounded-full" />
         <Skeleton className="h-6 w-24 rounded-full" />
         <Skeleton className="h-6 w-16 rounded-full" />
+      </div>
+    </div>
+  );
+};
+
+export const CommunityPageSkeleton = () => {
+  return (
+    <div data-testid="community-page-skeleton" className="p-4">
+      <div className="mb-8">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-8 w-8" />
+          <Skeleton className="h-8 w-2/3" />
+        </div>
+        <Skeleton className="mt-2 h-4 w-64" />
+      </div>
+      <div className="flex flex-col gap-8 lg:flex-row">
+        <div className="flex-[3] space-y-4">
+          <Skeleton className="h-48 w-full rounded-lg" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="h-4 w-4/6" />
+          <div className="space-y-3 pt-4">
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-16 w-full rounded-lg" />
+          </div>
+        </div>
+        <div className="flex-[2] space-y-4">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-2 w-full rounded-full" />
+          <Skeleton className="h-2 w-full rounded-full" />
+          <Skeleton className="h-2 w-full rounded-full" />
+          <div className="flex flex-wrap gap-2 pt-4">
+            <Skeleton className="h-6 w-24 rounded-full" />
+            <Skeleton className="h-6 w-20 rounded-full" />
+            <Skeleton className="h-6 w-28 rounded-full" />
+          </div>
+        </div>
       </div>
     </div>
   );

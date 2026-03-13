@@ -1,10 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchSignal, fetchSearch, fetchSignalsByEntity, fetchEntity, deleteSignal } from "@/lib/api-client";
+import { fetchSignal, fetchRelatedSignals, fetchSearch, fetchSignalsByEntity, fetchEntity, deleteSignal } from "@/lib/api-client";
 
 export const useSignal = (signalId: string | null) => {
   return useQuery({
     queryKey: ["signal", signalId],
     queryFn: () => fetchSignal(signalId!),
+    enabled: signalId !== null,
+  });
+};
+
+export const useRelatedSignals = (signalId: string | null) => {
+  return useQuery({
+    queryKey: ["related-signals", signalId],
+    queryFn: () => fetchRelatedSignals(signalId!),
     enabled: signalId !== null,
   });
 };

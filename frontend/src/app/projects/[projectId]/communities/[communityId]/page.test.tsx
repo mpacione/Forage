@@ -25,7 +25,9 @@ describe("CommunityPage", () => {
     render(<CommunityPage />, { wrapper: createQueryWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Ethics & Regulation" })
+      ).toBeInTheDocument();
     });
   });
 

@@ -98,6 +98,12 @@ export const SearchResponseSchema = z.object({
 
 export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 
+export const RelatedSignalsResponseSchema = z.object({
+  results: z.array(SearchResultItemSchema),
+});
+
+export type RelatedSignalsResponse = z.infer<typeof RelatedSignalsResponseSchema>;
+
 export const CreateSignalResponseSchema = z.object({
   signal_id: z.string(),
   processing_status: z.string(),

@@ -20,6 +20,15 @@ type Breadcrumb = {
   icon?: LucideIcon;
 };
 
+const MAX_BREADCRUMB_LABEL_LENGTH = 50;
+
+const truncateLabel = (label: string): { text: string; isTruncated: boolean } => {
+  if (label.length <= MAX_BREADCRUMB_LABEL_LENGTH) {
+    return { text: label, isTruncated: false };
+  }
+  return { text: label.slice(0, MAX_BREADCRUMB_LABEL_LENGTH).trimEnd() + "…", isTruncated: true };
+};
+
 type SortOption = {
   value: string;
   label: string;
@@ -145,8 +154,13 @@ export const TopBar = (props: TopBarProps) => {
       <nav className="flex items-center gap-1 text-sm">
         {props.breadcrumbs.map((crumb, index) => {
           const CrumbIcon = crumb.icon;
+          const { text, isTruncated } = truncateLabel(crumb.label);
           return (
-            <span key={crumb.href ?? index} className="flex items-center gap-1">
+            <span
+              key={crumb.href ?? index}
+              className="flex items-center gap-1"
+              {...(isTruncated ? { title: crumb.label } : {})}
+            >
               {index > 0 && (
                 <span className="text-muted-foreground">/</span>
               )}
@@ -156,12 +170,12 @@ export const TopBar = (props: TopBarProps) => {
                   className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
                 >
                   {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5" />}
-                  {crumb.label}
+                  {text}
                 </Link>
               ) : (
                 <span className="flex items-center gap-1 font-medium">
                   {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5" />}
-                  {crumb.label}
+                  {text}
                 </span>
               )}
             </span>

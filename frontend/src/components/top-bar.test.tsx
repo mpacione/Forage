@@ -374,6 +374,62 @@ describe("TopBar", () => {
       const lastCrumb = screen.getByText("Ethics & Regulation");
       expect(lastCrumb.tagName).not.toBe("A");
     });
+
+    it("should truncate long breadcrumb labels with ellipsis", () => {
+      const longLabel =
+        "Physical Intelligence Introduces π0: A General-Purpose Robot Foundation Model for Physical Tasks";
+
+      render(
+        <TopBar
+          variant="breadcrumb"
+          breadcrumbs={[
+            { label: "Project", href: "/projects/proj-1" },
+            { label: longLabel },
+          ]}
+          onSearchChange={() => {}}
+        />
+      );
+
+      expect(screen.queryByText(longLabel)).not.toBeInTheDocument();
+      expect(screen.getByText(/Physical Intelligence/)).toBeInTheDocument();
+      expect(screen.getByText(/…$/)).toBeInTheDocument();
+    });
+
+    it("should show full label in title attribute when truncated", () => {
+      const longLabel =
+        "Physical Intelligence Introduces π0: A General-Purpose Robot Foundation Model for Physical Tasks";
+
+      render(
+        <TopBar
+          variant="breadcrumb"
+          breadcrumbs={[
+            { label: "Project", href: "/projects/proj-1" },
+            { label: longLabel },
+          ]}
+          onSearchChange={() => {}}
+        />
+      );
+
+      const truncatedElement = screen.getByText(/Physical Intelligence/);
+      expect(truncatedElement.closest("[title]")).toHaveAttribute("title", longLabel);
+    });
+
+    it("should not truncate short breadcrumb labels", () => {
+      render(
+        <TopBar
+          variant="breadcrumb"
+          breadcrumbs={[
+            { label: "Human AI Futures", href: "/projects/proj-1" },
+            { label: "Ethics & Regulation" },
+          ]}
+          onSearchChange={() => {}}
+        />
+      );
+
+      expect(screen.getByText("Ethics & Regulation")).toBeInTheDocument();
+      const element = screen.getByText("Ethics & Regulation");
+      expect(element.closest("[title]")).toBeNull();
+    });
   });
 
   describe("detect communities button", () => {

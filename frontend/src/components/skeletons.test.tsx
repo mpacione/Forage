@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import {
   CommunityCardSkeleton,
   SignalCardSkeleton,
-  SignalPanelSkeleton,
+  SignalPageSkeleton,
   EntityPageSkeleton,
 } from "./skeletons";
 
@@ -37,15 +37,15 @@ describe("SignalCardSkeleton", () => {
   });
 });
 
-describe("SignalPanelSkeleton", () => {
+describe("SignalPageSkeleton", () => {
   it("should render skeleton sections for signal detail", () => {
-    render(<SignalPanelSkeleton />);
+    render(<SignalPageSkeleton />);
 
-    expect(screen.getByTestId("signal-panel-skeleton")).toBeInTheDocument();
+    expect(screen.getByTestId("signal-page-skeleton")).toBeInTheDocument();
   });
 
   it("should render skeleton pulse elements for title, description, and entities", () => {
-    const { container } = render(<SignalPanelSkeleton />);
+    const { container } = render(<SignalPageSkeleton />);
 
     const pulseElements = container.querySelectorAll("[data-slot='skeleton']");
     expect(pulseElements.length).toBeGreaterThanOrEqual(4);
