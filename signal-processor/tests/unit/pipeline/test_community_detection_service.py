@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Protocol
+
 import pytest
 
 from src.batch.community_detection import LeidenAssignment
@@ -282,6 +284,68 @@ class TestCommunityDetectionServiceRunsDetection:
         assert await community_repo.get_by_id(orphan_id) is None
 
 
+class TestCommunityDetectionServiceFiltersSmallCommunities:
+    async def test_excludes_communities_below_min_signal_count(
+        self,
+        signal_repo: InMemorySignalRepository,
+        community_repo: InMemoryCommunityRepository,
+    ) -> None:
+        filter_settings = PipelineSettings(
+            community_detection_signal_threshold=5,
+            min_community_size=2,
+            min_community_signal_count=3,
+            leiden_resolution=1.5,
+            leiden_max_levels=3,
+        )
+
+        signals_data = [
+            {"entity_ids": ["ent-0"], "url": "https://example.com/s0", "content_fingerprint": "fp-0"},
+            {"entity_ids": ["ent-0"], "url": "https://example.com/s1", "content_fingerprint": "fp-1"},
+            {"entity_ids": ["ent-0"], "url": "https://example.com/s2", "content_fingerprint": "fp-2"},
+            {"entity_ids": ["ent-1"], "url": "https://example.com/s3", "content_fingerprint": "fp-3"},
+            {"entity_ids": ["ent-1"], "url": "https://example.com/s4", "content_fingerprint": "fp-4"},
+            {"entity_ids": ["ent-1"], "url": "https://example.com/s5", "content_fingerprint": "fp-5"},
+            {"entity_ids": ["ent-2"], "url": "https://example.com/s6", "content_fingerprint": "fp-6"},
+        ]
+
+        for data in signals_data:
+            await signal_repo.create(make_signal({
+                "processing_status": ProcessingStatus.COMPLETED,
+                **data,
+            }))
+
+        gds = FakeGDSService(
+            assignments=[
+                LeidenAssignment("ent-0", 0, []),
+                LeidenAssignment("ent-1", 0, []),
+                LeidenAssignment("ent-2", 1, []),
+                LeidenAssignment("ent-3", 1, []),
+            ],
+            entity_names={
+                "ent-0": "Alpha",
+                "ent-1": "Beta",
+                "ent-2": "Gamma",
+                "ent-3": "Delta",
+            },
+        )
+
+        service = CommunityDetectionService(
+            gds_service=gds,
+            signal_repo=signal_repo,
+            community_repo=community_repo,
+            settings=filter_settings,
+        )
+
+        await service.detect_if_needed()
+
+        communities = await community_repo.get_all_by_level(0)
+        assert len(communities) == 1
+        assert "Alpha" in communities[0].name or "Beta" in communities[0].name
+
+        signal_ids = await community_repo.get_member_signal_ids(communities[0].id)
+        assert len(signal_ids) == 6
+
+
 class TestCommunityDetectionServiceSkipsDetection:
     async def test_skips_when_signal_count_below_threshold(
         self,
@@ -366,3 +430,93 @@ class TestCommunityDetectionServiceHandlesGDSUnavailable:
 
         communities = await community_repo.get_all_by_level(0)
         assert len(communities) == 0
+
+
+class FakeEnrichmentService:
+    def __init__(self) -> None:
+        self.enriched_ids: list[str] = []
+
+    async def enrich(self, community_id: str) -> None:
+        self.enriched_ids.append(community_id)
+
+
+class TestCommunityDetectionWithEnrichment:
+    async def test_enriches_communities_without_descriptions(
+        self,
+        signal_repo: InMemorySignalRepository,
+        community_repo: InMemoryCommunityRepository,
+        settings: PipelineSettings,
+    ) -> None:
+        for i in range(6):
+            await signal_repo.create(make_signal({
+                "processing_status": ProcessingStatus.COMPLETED,
+                "url": f"https://example.com/signal-{i}",
+                "content_fingerprint": f"fp-{i}",
+                "entity_ids": [f"ent-{i % 3}"],
+            }))
+
+        gds = FakeGDSService(
+            assignments=[
+                LeidenAssignment("ent-0", 0, []),
+                LeidenAssignment("ent-1", 0, []),
+                LeidenAssignment("ent-2", 0, []),
+            ],
+            entity_names={
+                "ent-0": "Alpha",
+                "ent-1": "Beta",
+                "ent-2": "Gamma",
+            },
+        )
+
+        enrichment = FakeEnrichmentService()
+        service = CommunityDetectionService(
+            gds_service=gds,
+            signal_repo=signal_repo,
+            community_repo=community_repo,
+            settings=settings,
+            enrichment_service=enrichment,
+        )
+
+        await service.detect_if_needed()
+
+        assert len(enrichment.enriched_ids) >= 1
+
+    async def test_works_without_enrichment_service(
+        self,
+        signal_repo: InMemorySignalRepository,
+        community_repo: InMemoryCommunityRepository,
+        settings: PipelineSettings,
+    ) -> None:
+        for i in range(6):
+            await signal_repo.create(make_signal({
+                "processing_status": ProcessingStatus.COMPLETED,
+                "url": f"https://example.com/signal-{i}",
+                "content_fingerprint": f"fp-{i}",
+                "entity_ids": [f"ent-{i % 3}"],
+            }))
+
+        gds = FakeGDSService(
+            assignments=[
+                LeidenAssignment("ent-0", 0, []),
+                LeidenAssignment("ent-1", 0, []),
+                LeidenAssignment("ent-2", 0, []),
+            ],
+            entity_names={
+                "ent-0": "Alpha",
+                "ent-1": "Beta",
+                "ent-2": "Gamma",
+            },
+        )
+
+        service = CommunityDetectionService(
+            gds_service=gds,
+            signal_repo=signal_repo,
+            community_repo=community_repo,
+            settings=settings,
+        )
+
+        result = await service.detect_if_needed()
+
+        assert result is True
+        communities = await community_repo.get_all_by_level(0)
+        assert len(communities) >= 1

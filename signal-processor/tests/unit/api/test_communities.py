@@ -71,11 +71,13 @@ def _seed_signal(
     signal_repo: InMemorySignalRepository,
     url: str = "https://example.com/1",
     card: SignalCard | None = None,
+    entity_ids: list[str] | None = None,
 ) -> str:
     signal = make_signal({
         "url": url,
         "processing_status": ProcessingStatus.COMPLETED,
         "card": card,
+        "entity_ids": entity_ids or [],
     })
     return asyncio.get_event_loop().run_until_complete(signal_repo.create(signal))
 
@@ -249,18 +251,17 @@ class TestDetectCommunities:
                     source_domain="example.com",
                     source_url=f"https://example.com/{i}",
                 ),
+                entity_ids=[f"ent-{i % 2}"],
             )
 
         gds = FakeGDSService(
             assignments=[
                 LeidenAssignment("ent-0", 0, []),
                 LeidenAssignment("ent-1", 0, []),
-                LeidenAssignment("ent-2", 1, []),
             ],
             entity_names={
                 "ent-0": "Alpha",
                 "ent-1": "Beta",
-                "ent-2": "Gamma",
             },
         )
         client = self._make_client_with_detection(

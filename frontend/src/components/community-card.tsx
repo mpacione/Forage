@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { Layers, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,16 +25,17 @@ const ThumbnailGrid = ({
   thumbnailUrls,
   subCommunityCount,
 }: ThumbnailGridProps) => {
-  if (subCommunityCount === 0) {
+  if (thumbnailUrls.length === 0 && subCommunityCount === 0) {
     return null;
   }
 
-  const hasOverflow = subCommunityCount > MAX_THUMBNAIL_SLOTS;
+  const totalSlots = Math.max(subCommunityCount, thumbnailUrls.length);
+  const hasOverflow = totalSlots > MAX_THUMBNAIL_SLOTS;
   const contentSlotCount = hasOverflow
     ? MAX_THUMBNAIL_SLOTS - 1
-    : Math.min(subCommunityCount, MAX_THUMBNAIL_SLOTS);
+    : Math.min(totalSlots, MAX_THUMBNAIL_SLOTS);
   const overflowCount = hasOverflow
-    ? subCommunityCount - contentSlotCount
+    ? totalSlots - contentSlotCount
     : 0;
 
   const slots = Array.from({ length: contentSlotCount }, (_, i) => ({
@@ -51,12 +51,11 @@ const ThumbnailGrid = ({
             key={slot.key}
             className="relative aspect-square overflow-hidden rounded"
           >
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={slot.url}
               alt=""
-              fill
-              className="object-cover"
-              sizes="25vw"
+              className="absolute inset-0 h-full w-full object-cover"
             />
           </div>
         ) : (
@@ -115,18 +114,18 @@ export const CommunityCard = ({ community, onClick, onDelete }: CommunityCardPro
         )}
 
         <div className="min-h-0 flex-1 p-4 pb-2">
-          <h3 className="text-2xl font-bold leading-tight">{community.name}</h3>
+          <h3 className="break-words text-2xl font-bold leading-tight min-[2560px]:text-3xl">{community.name}</h3>
           {community.description && (
             <p
               data-testid="community-description"
-              className="mt-2 line-clamp-5 text-sm text-muted-foreground"
+              className="mt-2 line-clamp-5 text-sm text-muted-foreground min-[2560px]:text-base"
             >
               {community.description}
             </p>
           )}
         </div>
 
-        {hasSubCommunities && (
+        {(hasSubCommunities || community.thumbnail_urls.length > 0) && (
           <div className="shrink-0">
             <ThumbnailGrid
               thumbnailUrls={community.thumbnail_urls}
@@ -136,11 +135,11 @@ export const CommunityCard = ({ community, onClick, onDelete }: CommunityCardPro
         )}
 
         <div className="flex shrink-0 items-end justify-between px-4 pb-3">
-          <div data-testid="community-metadata" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Layers data-testid="collection-icon" className="h-3.5 w-3.5 shrink-0 opacity-40" />
+          <div data-testid="community-metadata" className="flex items-center gap-1.5 text-sm text-muted-foreground min-[2560px]:text-base">
+            <Layers data-testid="collection-icon" className="h-3.5 w-3.5 shrink-0 opacity-40 min-[2560px]:h-4 min-[2560px]:w-4" />
             <span>{community.signal_count} Signals</span>
           </div>
-          <div className="text-sm text-muted-foreground">
+          <div className="text-sm text-muted-foreground min-[2560px]:text-base">
             {hasSubCommunities && (
               <p>{community.sub_community_count} sub-topics</p>
             )}

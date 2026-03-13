@@ -67,6 +67,10 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Prompt quality upgrade | Two-stage image generation, implications entity ID bug fix + grounded prompt, graph linking XML-structured prompt with direction rules and examples | `prompts/`, `image_generation/service.py`, `implications/service.py` |
 | Signal quality hardening | `DegradedContentError` for 404/garbage content (distinct from `LowStrengthSignalError`), multi-indicator None-strength detection, image gen quality gate, structuring prompt rewrite with XML/examples/calibration tables, image gen prompt rewrite with XML/examples, entity type disambiguation guidance, HTML card prompt display | `entities/service.py`, `image_generation/service.py`, `prompts/structuring/`, `prompts/image_generation/`, `prompts/entity_extraction/` |
 | Community detection service | Full orchestration service: GDS graph projection → Leiden clustering → entity-overlap matching (Jaccard ≥ 0.5 preserves IDs) → MEMBER_OF/BELONGS_TO edge writes → empty community cleanup. Replaces property-list membership with graph relationships. | `pipeline/community/service.py`, `batch/community_detection.py` |
+| Community enrichment (Tier 2 fields) | Community model expanded with analytical fields: `entity_count`, `dominant_topics`, `dominant_entity_types`, `dominant_relationship_types`, `source_domains`, `source_diversity`. Computed from member signals during detection. API routes return Tier 2 fields for all community responses. | `models/community.py`, `repositories/neo4j/community_repo.py`, `api/routes/communities.py`, `api/routes/projects.py` |
+| Community enrichment service | LLM-powered enrichment generates thematic titles and descriptions from community signal content. Runs post-detection. Prompt-driven via `prompts/community_descriptions/`. | `pipeline/community/enrichment_service.py`, `batch/community_detection.py` |
+| Responsive masonry grid | Masonry column count scales with viewport width: 1 (640px) → 2 (768px) → 3 (1024px) → 4 (1280px) → 5 (1536px) → 6 (1920px) → 7 (2560px) → 8 (default). No max-width cap — grid fills available screen. | `frontend/src/components/masonry-grid.tsx` |
+| Large-screen text scaling | At 2560px+ viewports, card text and icon sizes scale up one tier (e.g., community title `text-2xl` → `text-3xl`, descriptions `text-sm` → `text-base`, metadata icons `h-3.5` → `h-4`) for readability on ultra-wide monitors. | `frontend/src/components/community-card.tsx`, `frontend/src/components/signal-card.tsx` |
 | Worker-integrated community detection | PollingWorker runs community detection on configurable interval (default 600s). Skips if below signal threshold. Protocol-based injection via `CommunityDetector`. | `worker/polling.py`, `worker/main.py` |
 | On-demand community detection API | `POST /projects/{project_id}/detect-communities` endpoint triggers detection and returns count/status | `api/routes/communities.py` |
 | Graph linking text chunking | LLMRelationshipExtractor chunks long documents (15k words, 500-word overlap) for relationship extraction, deduplicates bidirectional relationships across chunks | `llm/relationship_extractor.py`, `utils/text.py` |
@@ -85,8 +89,8 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 7 | Signal claiming & race condition prevention | ✅ Done | Atomic fetch-and-claim, compare-and-swap dispatch, TTL-based stuck signal recovery |
 | 8 | Extraction quality refinement | ✅ Done | Entity type alignment, expanded blocklist, product/person disambiguation, IS_A abbreviation filtering, horizon calibration, sentiment calibration, CREATED direction guard |
 | 9 | Multi-signal concurrency | ✅ Done | `max_concurrent_signals=10` for parallel pipeline processing; per-stage semaphores, batch APIs, and LiteLLM Router documented for future implementation |
-| 10 | Frontend | In progress | Web UI for browsing signals, entities, relationships, communities. Card redesign, masonry grid, search, sort, signal panel, entity pages all implemented. 219 tests passing. |
-| 11 | Community descriptions & images | In progress | Schema done (backend + frontend). Card UI wired. Community detection refactored to graph relationships. Generation pipeline pending. |
+| 10 | Frontend | In progress | Web UI for browsing signals, entities, relationships, communities. Card redesign, masonry grid, search, sort, signal panel, entity pages all implemented. Responsive masonry (1-8 columns scaling to screen width), large-screen text scaling (2560px+). 266 tests passing. |
+| 11 | Community object model expansion | ✅ Done | Tier 2 enrichment fields (entity_count, dominant_topics, dominant_entity_types, dominant_relationship_types, source_domains, source_diversity) on Community model, repository, and API responses. Community enrichment service generates LLM-powered thematic titles and descriptions. Hero images and thumbnail URLs served through API. Frontend schema, card UI, and responsive layout complete. |
 | 12 | Batch API mode | Pending | Anthropic/Gemini batch APIs for 50% cost savings on bulk processing (14K Slack URLs) |
 | 13 | Per-stage concurrency | Pending | Separate semaphores per pipeline stage tuned to each API's rate limits |
 | 14 | YouTube extraction fallback chain | ✅ Done | 4-tier fallback in web-extractor: youtube-transcript-api → yt-dlp subtitles → yt-dlp metadata-only → oEmbed; handles PO token issues and IP blocking |
@@ -95,9 +99,9 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 
 - [x] Full-text search & graph traversal (6 denormalized fields, MENTIONS edges, 3 API endpoints)
 - [x] Image generation (Gemini API) for missing hero images
-- [ ] Community description & image generation (schema done, detection refactored to graph relationships, generation pipeline pending)
+- [x] Community enrichment — Tier 2 analytical fields (entity_count, dominant_topics, etc.), LLM-generated thematic titles and descriptions, hero image and thumbnail URL serving
 - [ ] Span anchoring — store character positions for provenance/citation features (deferred)
-- [ ] Frontend — card redesign, masonry grid, search/sort, signal panel, entity pages done; URL import, remaining spec gaps in progress
+- [ ] Frontend — card redesign, masonry grid, search/sort, signal panel, entity pages, responsive scaling all done; URL import complete; remaining spec gaps in progress
 - [x] Signal claiming & race condition prevention — atomic claim, CAS dispatch, TTL stuck signal recovery
 - [x] Extraction quality refinement — entity type alignment, expanded blocklist, product/person disambiguation, prompt calibration
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from src.models.community import Community
+from src.models.entity import Entity, EntityRelationship
 from src.models.signal import Signal
 
 
@@ -169,6 +172,88 @@ def derive_signal_community_memberships(
         if community_ids:
             result[signal.id] = community_ids
     return result
+
+
+def filter_communities_by_signal_count(
+    communities: list[CommunityWithMembers],
+    signal_memberships: dict[str, set[str]],
+    min_signal_count: int = 2,
+) -> tuple[list[CommunityWithMembers], dict[str, set[str]]]:
+    community_signal_counts: dict[str, int] = {}
+    for community_ids in signal_memberships.values():
+        for cid in community_ids:
+            community_signal_counts[cid] = community_signal_counts.get(cid, 0) + 1
+
+    surviving_ids = {
+        cid
+        for cid, count in community_signal_counts.items()
+        if count >= min_signal_count
+    }
+
+    filtered_communities = [
+        cwm for cwm in communities if cwm.community.id in surviving_ids
+    ]
+
+    filtered_memberships: dict[str, set[str]] = {}
+    for signal_id, community_ids in signal_memberships.items():
+        kept = community_ids & surviving_ids
+        if kept:
+            filtered_memberships[signal_id] = kept
+
+    return filtered_communities, filtered_memberships
+
+
+def compute_community_profile(
+    community: Community,
+    member_signals: list[Signal],
+    member_entities: list[Entity],
+    member_relationships: list[EntityRelationship],
+) -> Community:
+    topic_counter: Counter[str] = Counter()
+    domains: list[str] = []
+    dates: list[datetime] = []
+
+    for signal in member_signals:
+        domains.append(signal.domain)
+        if signal.card is not None:
+            for topic in signal.card.topics:
+                topic_counter[topic] += 1
+            if signal.card.date is not None:
+                try:
+                    dates.append(datetime.fromisoformat(signal.card.date))
+                except ValueError:
+                    pass
+
+    dominant_topics = [t for t, _ in topic_counter.most_common(10)]
+
+    entity_type_counter: Counter[str] = Counter()
+    for entity in member_entities:
+        entity_type_counter[entity.type] += 1
+    dominant_entity_types = [t for t, _ in entity_type_counter.most_common(5)]
+
+    rel_type_counter: Counter[str] = Counter()
+    for rel in member_relationships:
+        rel_type_counter[rel.relationship_type] += 1
+    dominant_relationship_types = [t for t, _ in rel_type_counter.most_common(5)]
+
+    unique_domains = list(dict.fromkeys(domains))
+    source_diversity = len(set(domains))
+
+    temporal_span_start = min(dates) if dates else None
+    temporal_span_end = max(dates) if dates else None
+
+    return community.model_copy(
+        update={
+            "signal_count": len(member_signals),
+            "dominant_topics": dominant_topics,
+            "dominant_entity_types": dominant_entity_types,
+            "dominant_relationship_types": dominant_relationship_types,
+            "source_domains": unique_domains,
+            "source_diversity": source_diversity,
+            "temporal_span_start": temporal_span_start,
+            "temporal_span_end": temporal_span_end,
+        }
+    )
 
 
 def summarize_community_detection(

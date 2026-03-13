@@ -22,6 +22,12 @@ export const CommunitySchema = z.object({
   thumbnail_urls: z.array(z.string()).default([]),
   description: z.string().nullable().default(null),
   hero_image: z.string().nullable().default(null),
+  entity_count: z.number().default(0),
+  dominant_topics: z.array(z.string()).default([]),
+  dominant_entity_types: z.array(z.string()).default([]),
+  dominant_relationship_types: z.array(z.string()).default([]),
+  source_domains: z.array(z.string()).default([]),
+  source_diversity: z.number().default(0),
 });
 
 export type Community = z.infer<typeof CommunitySchema>;

@@ -48,19 +48,19 @@ export const SignalCard = ({ signal, onClick, onDelete }: SignalCardProps) => {
               data-testid="image-placeholder"
               className="flex h-full w-full items-center justify-center bg-muted"
             >
-              <ImageIcon className="h-8 w-8 text-muted-foreground/40" />
+              <ImageIcon className="h-8 w-8 text-muted-foreground/40 min-[2560px]:h-10 min-[2560px]:w-10" />
             </div>
           )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col p-4">
-          <h3 className="line-clamp-2 font-bold leading-snug">{signal.title}</h3>
+          <h3 className="line-clamp-2 font-bold leading-snug min-[2560px]:text-lg">{signal.title}</h3>
           {signal.description && (
-            <p data-testid="signal-description" className="mt-2 line-clamp-4 text-sm text-muted-foreground">
+            <p data-testid="signal-description" className="mt-2 line-clamp-4 text-sm text-muted-foreground min-[2560px]:text-base">
               {signal.description}
             </p>
           )}
-          <div data-testid="signal-metadata" className="mt-auto flex items-center gap-2 text-xs text-muted-foreground">
-            <FileText data-testid="signal-icon" className="h-3.5 w-3.5 shrink-0 opacity-40" />
+          <div data-testid="signal-metadata" className="mt-auto flex items-center gap-2 text-xs text-muted-foreground min-[2560px]:text-sm">
+            <FileText data-testid="signal-icon" className="h-3.5 w-3.5 shrink-0 opacity-40 min-[2560px]:h-4 min-[2560px]:w-4" />
             {signal.source_domain && (
               <span>{stripTld(signal.source_domain)}</span>
             )}

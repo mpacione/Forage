@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from src.api.routes.signals import _signal_to_search_result
+from src.api.routes.signals import _resolve_hero_image, _signal_to_search_result
 from src.api.schemas.responses import (
     ErrorDetail,
     ErrorResponse,
@@ -100,7 +100,9 @@ async def list_project_communities(
         for sid in signal_ids[:8]:
             signal = await signal_repo.get_by_id(sid)
             if signal is not None and signal.card is not None and signal.card.hero_image:
-                thumbnail_urls.append(signal.card.hero_image)
+                resolved = _resolve_hero_image(signal.card.hero_image)
+                if resolved is not None:
+                    thumbnail_urls.append(resolved)
 
         results.append({
             "id": community.id,
@@ -112,6 +114,12 @@ async def list_project_communities(
             "thumbnail_urls": thumbnail_urls,
             "description": community.description,
             "hero_image": community.hero_image,
+            "entity_count": community.entity_count,
+            "dominant_topics": community.dominant_topics,
+            "dominant_entity_types": community.dominant_entity_types,
+            "dominant_relationship_types": community.dominant_relationship_types,
+            "source_domains": community.source_domains,
+            "source_diversity": community.source_diversity,
         })
 
     return results

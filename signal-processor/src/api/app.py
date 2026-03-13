@@ -26,6 +26,9 @@ def create_app(
         from src.batch.gds_community_service import Neo4jGDSService
         from src.config.settings import Settings
         from src.llm.client import LiteLLMClient
+        from src.pipeline.community.enrichment_service import (
+            CommunityEnrichmentService,
+        )
         from src.pipeline.community.service import CommunityDetectionService
         from src.repositories.neo4j.community_repo import Neo4jCommunityRepository
         from src.repositories.neo4j.driver import create_async_driver
@@ -44,11 +47,19 @@ def create_app(
         llm_client = LiteLLMClient(settings.llm)
 
         gds_service = Neo4jGDSService(driver)
+        community_enrichment_service = CommunityEnrichmentService(
+            community_repo=community_repo,
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            llm_client=llm_client,
+        )
         community_detection_service = CommunityDetectionService(
             gds_service=gds_service,
             signal_repo=signal_repo,
             community_repo=community_repo,
             settings=settings.pipeline,
+            enrichment_service=community_enrichment_service,
         )
 
     app = FastAPI(title="Forage Signal Processor", version="0.1.0")

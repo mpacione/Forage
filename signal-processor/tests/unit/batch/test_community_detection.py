@@ -7,13 +7,16 @@ from src.batch.community_detection import (
     LeidenAssignment,
     build_communities_with_members,
     calculate_entity_overlap,
+    compute_community_profile,
     derive_signal_community_memberships,
+    filter_communities_by_signal_count,
     generate_community_name,
     match_communities,
     summarize_community_detection,
 )
 from src.models.community import Community
-from tests.conftest import make_signal
+from src.models.entity import EntityRelationship
+from tests.conftest import make_community, make_entity, make_signal
 
 
 class TestGenerateCommunityName:
@@ -200,6 +203,95 @@ class TestCalculateEntityOverlap:
         assert calculate_entity_overlap(frozenset({"e1"}), frozenset()) == 0.0
 
 
+class TestFilterCommunitiesBySignalCount:
+    def test_removes_communities_below_min_signal_count(self) -> None:
+        comm_a = CommunityWithMembers(
+            community=Community(id="comm-A", name="Big", entity_count=5),
+            entity_ids=frozenset({"e1", "e2", "e3", "e4", "e5"}),
+        )
+        comm_b = CommunityWithMembers(
+            community=Community(id="comm-B", name="Tiny", entity_count=3),
+            entity_ids=frozenset({"e6", "e7", "e8"}),
+        )
+        signal_memberships = {
+            "sig-1": {"comm-A"},
+            "sig-2": {"comm-A"},
+            "sig-3": {"comm-A"},
+            "sig-4": {"comm-B"},
+        }
+
+        filtered, filtered_memberships = filter_communities_by_signal_count(
+            [comm_a, comm_b], signal_memberships, min_signal_count=2
+        )
+
+        assert len(filtered) == 1
+        assert filtered[0].community.id == "comm-A"
+        assert "sig-4" not in filtered_memberships
+        assert filtered_memberships == {
+            "sig-1": {"comm-A"},
+            "sig-2": {"comm-A"},
+            "sig-3": {"comm-A"},
+        }
+
+    def test_keeps_all_when_above_threshold(self) -> None:
+        comm_a = CommunityWithMembers(
+            community=Community(id="comm-A", name="A", entity_count=2),
+            entity_ids=frozenset({"e1", "e2"}),
+        )
+        comm_b = CommunityWithMembers(
+            community=Community(id="comm-B", name="B", entity_count=2),
+            entity_ids=frozenset({"e3", "e4"}),
+        )
+        signal_memberships = {
+            "sig-1": {"comm-A"},
+            "sig-2": {"comm-A"},
+            "sig-3": {"comm-B"},
+            "sig-4": {"comm-B"},
+        }
+
+        filtered, filtered_memberships = filter_communities_by_signal_count(
+            [comm_a, comm_b], signal_memberships, min_signal_count=2
+        )
+
+        assert len(filtered) == 2
+        assert len(filtered_memberships) == 4
+
+    def test_removes_community_from_multi_community_signals(self) -> None:
+        comm_a = CommunityWithMembers(
+            community=Community(id="comm-A", name="Big", entity_count=3),
+            entity_ids=frozenset({"e1", "e2", "e3"}),
+        )
+        comm_b = CommunityWithMembers(
+            community=Community(id="comm-B", name="Tiny", entity_count=3),
+            entity_ids=frozenset({"e4", "e5", "e6"}),
+        )
+        signal_memberships = {
+            "sig-1": {"comm-A", "comm-B"},
+            "sig-2": {"comm-A"},
+            "sig-3": {"comm-A"},
+        }
+
+        filtered, filtered_memberships = filter_communities_by_signal_count(
+            [comm_a, comm_b], signal_memberships, min_signal_count=2
+        )
+
+        assert len(filtered) == 1
+        assert filtered[0].community.id == "comm-A"
+        assert filtered_memberships == {
+            "sig-1": {"comm-A"},
+            "sig-2": {"comm-A"},
+            "sig-3": {"comm-A"},
+        }
+
+    def test_empty_communities_returns_empty(self) -> None:
+        filtered, filtered_memberships = filter_communities_by_signal_count(
+            [], {}, min_signal_count=2
+        )
+
+        assert filtered == []
+        assert filtered_memberships == {}
+
+
 class TestMatchCommunities:
     def test_reuses_existing_id_when_overlap_exceeds_threshold(self) -> None:
         existing = [
@@ -277,3 +369,196 @@ class TestMatchCommunities:
 
         ids = [m.community.id for m in matched]
         assert ids.count("existing-1") == 1
+
+
+class TestComputeCommunityProfile:
+    def test_computes_signal_count(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        signals = [
+            make_signal({"id": "s1", "domain": "a.com"}),
+            make_signal({"id": "s2", "domain": "b.com"}),
+            make_signal({"id": "s3", "domain": "c.com"}),
+        ]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=signals,
+            member_entities=[],
+            member_relationships=[],
+        )
+
+        assert result.signal_count == 3
+
+    def test_computes_dominant_topics_sorted_by_frequency(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        signals = [
+            make_signal({
+                "id": "s1",
+                "card": {
+                    "title": "A", "source_domain": "a.com", "source_url": "https://a.com",
+                    "topics": ["AI", "ML"],
+                },
+            }),
+            make_signal({
+                "id": "s2",
+                "card": {
+                    "title": "B", "source_domain": "b.com", "source_url": "https://b.com",
+                    "topics": ["AI", "Robotics"],
+                },
+            }),
+            make_signal({
+                "id": "s3",
+                "card": {
+                    "title": "C", "source_domain": "c.com", "source_url": "https://c.com",
+                    "topics": ["AI", "ML", "Ethics"],
+                },
+            }),
+        ]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=signals,
+            member_entities=[],
+            member_relationships=[],
+        )
+
+        assert result.dominant_topics[0] == "AI"
+        assert "ML" in result.dominant_topics[:3]
+        assert len(result.dominant_topics) <= 10
+
+    def test_computes_dominant_entity_types(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        entities = [
+            make_entity({"id": "e1", "type": "technology"}),
+            make_entity({"id": "e2", "type": "technology"}),
+            make_entity({"id": "e3", "type": "organization"}),
+            make_entity({"id": "e4", "type": "person"}),
+        ]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=[],
+            member_entities=entities,
+            member_relationships=[],
+        )
+
+        assert result.dominant_entity_types[0] == "technology"
+        assert len(result.dominant_entity_types) <= 5
+
+    def test_computes_dominant_relationship_types(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        relationships = [
+            EntityRelationship(
+                source_entity_id="e1", target_entity_id="e2",
+                relationship_type="WORKS_WITH", strength=0.8,
+            ),
+            EntityRelationship(
+                source_entity_id="e2", target_entity_id="e3",
+                relationship_type="WORKS_WITH", strength=0.7,
+            ),
+            EntityRelationship(
+                source_entity_id="e1", target_entity_id="e3",
+                relationship_type="COMPETES_WITH", strength=0.6,
+            ),
+        ]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=[],
+            member_entities=[],
+            member_relationships=relationships,
+        )
+
+        assert result.dominant_relationship_types[0] == "WORKS_WITH"
+        assert len(result.dominant_relationship_types) <= 5
+
+    def test_computes_source_domains_and_diversity(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        signals = [
+            make_signal({"id": "s1", "domain": "arxiv.org"}),
+            make_signal({"id": "s2", "domain": "arxiv.org"}),
+            make_signal({"id": "s3", "domain": "openai.com"}),
+            make_signal({"id": "s4", "domain": "nature.com"}),
+        ]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=signals,
+            member_entities=[],
+            member_relationships=[],
+        )
+
+        assert "arxiv.org" in result.source_domains
+        assert result.source_diversity == 3
+
+    def test_computes_temporal_span(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        signals = [
+            make_signal({
+                "id": "s1",
+                "card": {
+                    "title": "A", "source_domain": "a.com", "source_url": "https://a.com",
+                    "date": "2025-01-15",
+                },
+            }),
+            make_signal({
+                "id": "s2",
+                "card": {
+                    "title": "B", "source_domain": "b.com", "source_url": "https://b.com",
+                    "date": "2025-03-20",
+                },
+            }),
+            make_signal({
+                "id": "s3",
+                "card": {
+                    "title": "C", "source_domain": "c.com", "source_url": "https://c.com",
+                    "date": "2025-02-10",
+                },
+            }),
+        ]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=signals,
+            member_entities=[],
+            member_relationships=[],
+        )
+
+        assert result.temporal_span_start is not None
+        assert result.temporal_span_end is not None
+        assert result.temporal_span_start.day == 15
+        assert result.temporal_span_end.day == 20
+
+    def test_empty_inputs_return_safe_defaults(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=[],
+            member_entities=[],
+            member_relationships=[],
+        )
+
+        assert result.signal_count == 0
+        assert result.dominant_topics == []
+        assert result.dominant_entity_types == []
+        assert result.dominant_relationship_types == []
+        assert result.source_domains == []
+        assert result.source_diversity == 0
+        assert result.temporal_span_start is None
+        assert result.temporal_span_end is None
+
+    def test_returns_new_community_without_mutating_original(self) -> None:
+        community = make_community({"id": "c1", "name": "Test"})
+        signals = [make_signal({"id": "s1", "domain": "a.com"})]
+
+        result = compute_community_profile(
+            community=community,
+            member_signals=signals,
+            member_entities=[],
+            member_relationships=[],
+        )
+
+        assert result is not community
+        assert community.signal_count == 0
+        assert result.signal_count == 1

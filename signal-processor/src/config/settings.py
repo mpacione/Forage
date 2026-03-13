@@ -42,7 +42,7 @@ class PipelineSettings(BaseSettings):
     verification_threshold_words: int = 100
     global_quality_floor_words: int = 30
     content_dedup_word_count: int = 500
-    community_detection_signal_threshold: int = 100
+    community_detection_signal_threshold: int = 5
     edge_pruning_signal_count_low: int = 1000
     edge_pruning_signal_count_high: int = 10000
     max_cluster_size: int = 10
@@ -55,6 +55,7 @@ class PipelineSettings(BaseSettings):
     leiden_resolution: float = 1.5
     leiden_max_levels: int = 3
     min_community_size: int = 3
+    min_community_signal_count: int = 3
     graph_linking_chunk_size_words: int = 15000
     graph_linking_chunk_overlap_words: int = 500
 

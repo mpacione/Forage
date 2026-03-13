@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 import structlog
 
-from src.api.routes.signals import _signal_to_search_result
+from src.api.routes.signals import _resolve_hero_image, _signal_to_search_result
 from src.api.schemas.responses import (
     DetectCommunitiesResponse,
     ErrorDetail,
@@ -61,6 +61,12 @@ async def get_community(
             "thumbnail_urls": thumbnail_urls,
             "description": sub.description,
             "hero_image": sub.hero_image,
+            "entity_count": sub.entity_count,
+            "dominant_topics": sub.dominant_topics,
+            "dominant_entity_types": sub.dominant_entity_types,
+            "dominant_relationship_types": sub.dominant_relationship_types,
+            "source_domains": sub.source_domains,
+            "source_diversity": sub.source_diversity,
         })
 
     community_signal_ids = await community_repo.get_member_signal_ids(community.id)
@@ -78,6 +84,12 @@ async def get_community(
         "thumbnail_urls": thumbnail_urls,
         "description": community.description,
         "hero_image": community.hero_image,
+        "entity_count": community.entity_count,
+        "dominant_topics": community.dominant_topics,
+        "dominant_entity_types": community.dominant_entity_types,
+        "dominant_relationship_types": community.dominant_relationship_types,
+        "source_domains": community.source_domains,
+        "source_diversity": community.source_diversity,
         "sub_communities": sub_community_responses,
     }
 
@@ -183,5 +195,7 @@ async def _get_thumbnail_urls(
             break
         signal = await signal_repo.get_by_id(sid)  # type: ignore[union-attr]
         if signal is not None and signal.card is not None and signal.card.hero_image:
-            urls.append(signal.card.hero_image)
+            resolved = _resolve_hero_image(signal.card.hero_image)
+            if resolved is not None:
+                urls.append(resolved)
     return urls

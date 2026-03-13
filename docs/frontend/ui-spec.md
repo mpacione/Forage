@@ -607,7 +607,7 @@ The current Neo4j schema has no Project node. For MVP, add a Project node with `
 
 ### Masonry Grid
 
-- **Columns**: Responsive — 1 on mobile, 2 on tablet, 3 on desktop, 4 on wide
+- **Columns**: Responsive — 1 on mobile, 2 on tablet, 3 on desktop, 4-5 on wide, 6-8 on ultra-wide (scales naturally to fill screen)
 - **Card sizing**: Uniform width, variable height (image aspect ratio + content)
 - **Loading**: First ~30 cards, then infinite scroll
 - **Scroll restoration**: When returning from entity page or closing panel, scroll position restored
@@ -692,7 +692,9 @@ System font stack (Inter or similar sans-serif). No custom fonts for MVP.
 | Tablet | 768-1024px | 2 | Full screen | Breadcrumb truncates middle |
 | Desktop | 1024-1280px | 3 | Right panel ~480px | |
 | Wide | 1280-1536px | 4 | Right panel ~480px | Primary target |
-| Extra wide | > 1536px | 5 | Right panel ~480px | Max content width container |
+| Extra wide | 1536-1920px | 5 | Right panel ~480px | |
+| Ultra wide | 1920-2560px | 6 | Right panel ~480px | |
+| QHD+ | 2560px+ | 7-8 | Right panel ~480px | Text and icons scale up one tier for readability |
 
 ### Mobile Adaptations
 
@@ -723,8 +725,8 @@ Complex search domain construction. AI agents explore and bring back relevant UR
 ### Signal Metrics Display
 Contextualized metrics (e.g., "stronger than 80% of signals in this community") rather than raw numbers. Requires enough signals to make relative comparisons meaningful.
 
-### Community Descriptions & Images
-LLM-generated descriptions per community (Haiku model). Hero images via 2-stage pipeline (Haiku → Gemini Flash). Schema fields: `description`, `description_generated_at`, `hero_image`, `hero_image_prompt`.
+### ~~Community Descriptions & Images~~ (Done)
+Implemented: LLM-generated thematic titles and descriptions via community enrichment service. Hero images and thumbnail URLs served through API. Tier 2 analytical fields (entity_count, dominant_topics, dominant_entity_types, dominant_relationship_types, source_domains, source_diversity) computed and stored.
 
 ### Curation Feedback
 "More like this" / "Less like this" on cards. Feedback trains clustering and relevance.

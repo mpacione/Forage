@@ -226,6 +226,38 @@ class TestCommunityRepositoryGetAllWithEntityIds:
         assert result[0].community.id == "c0"
 
 
+class TestCommunityRepositoryUpdate:
+    async def test_update_persists_enrichment_fields(self) -> None:
+        repo = InMemoryCommunityRepository()
+        community = make_community({"id": "comm-1", "name": "Original Name"})
+        await repo.create(community)
+
+        community.name = "AI Safety Research"
+        community.description = "A thematic cluster about AI safety"
+        community.signal_count = 5
+        community.dominant_topics = ["AI safety", "alignment"]
+        community.source_domains = ["arxiv.org", "openai.com"]
+        community.source_diversity = 2
+        await repo.update(community)
+
+        stored = await repo.get_by_id("comm-1")
+        assert stored is not None
+        assert stored.name == "AI Safety Research"
+        assert stored.description == "A thematic cluster about AI safety"
+        assert stored.signal_count == 5
+        assert stored.dominant_topics == ["AI safety", "alignment"]
+        assert stored.source_domains == ["arxiv.org", "openai.com"]
+        assert stored.source_diversity == 2
+
+    async def test_update_nonexistent_community_is_noop(self) -> None:
+        repo = InMemoryCommunityRepository()
+        community = make_community({"id": "nonexistent", "name": "Ghost"})
+
+        await repo.update(community)
+
+        assert await repo.get_by_id("nonexistent") is None
+
+
 class TestCommunityRepositoryDeleteById:
     async def test_deletes_community_and_its_memberships(self) -> None:
         repo = InMemoryCommunityRepository()

@@ -277,7 +277,7 @@ Implementation history recorded as work is completed.
 - 4 hook tests
 
 **Components**:
-- `MasonryGrid` (`src/components/masonry-grid.tsx`) — wraps react-masonry-css with responsive breakpoints (1/2/3/4 columns). 3 tests.
+- `MasonryGrid` (`src/components/masonry-grid.tsx`) — wraps react-masonry-css with responsive breakpoints (1-8 columns scaling to screen width). 3 tests.
 - `TopBar` (`src/components/top-bar.tsx`) — two variants: project-feed (project name + search + add URL) and breadcrumb (linked path segments + search + add URL). 7 tests.
 - `CommunityCard` (`src/components/community-card.tsx`) — thumbnail grid (2x2 via next/image), name, signal count, sub-topic count, depth indicator shadow. 9 tests.
 - `ProjectFeed` (`src/components/project-feed.tsx`) — wires TopBar + MasonryGrid + CommunityCards with community data fetching, client-side search filtering, empty state. 6 tests.
@@ -404,7 +404,7 @@ Implementation history recorded as work is completed.
 - 15 tests total.
 
 **MasonryGrid** (`src/components/masonry-grid.tsx`):
-- Increased column counts: 5 at default, 4 at 1280px, 3 at 1024px, 2 at 768px, 1 at 640px
+- Responsive column counts scaling to fill screen: 8 at default (>2560px), 7 at 2560px, 6 at 1920px, 5 at 1536px, 4 at 1280px, 3 at 1024px, 2 at 768px, 1 at 640px
 
 **Cross-level search** (prior sub-phase):
 - `TopBar` search input wired to `onSearchChange` callback in `project-feed` variant
@@ -440,25 +440,56 @@ Implementation history recorded as work is completed.
 
 **Test totals**: 251 tests across 30 files, all passing. Zero TypeScript errors.
 
-#### 5.3 Community Descriptions & Images (in progress)
+#### 5.3 Community Object Model Expansion & Enrichment (completed)
 
-**Schema changes** (backend — `signal-processor`):
-- Rename `Community.report` → `Community.description` across model, repository, and tests
-- Add fields: `description_generated_at` (datetime, nullable), `hero_image` (str, nullable), `hero_image_prompt` (str, nullable)
+Multi-phase backend and frontend expansion of the Community object model with analytical fields, LLM-powered enrichment, and responsive UI improvements.
 
-**Schema changes** (frontend — `src/schemas/projects.ts`):
-- Add `description` (string, nullable), `hero_image` (string, nullable) to `CommunitySchema`
+**Backend — Community model expansion** (`signal-processor/src/models/community.py`):
+- Renamed `Community.report` → `Community.description` across model, repository, and tests
+- Added Tier 1 fields: `description_generated_at` (datetime, nullable), `hero_image` (str, nullable), `hero_image_prompt` (str, nullable)
+- Added Tier 2 analytical fields: `entity_count` (int), `dominant_topics` (list[str]), `dominant_entity_types` (list[str]), `dominant_relationship_types` (list[str]), `source_domains` (list[str]), `source_diversity` (float)
 
-**CommunityCard UI**:
-- Wire `description` into card body (between title and thumbnail grid)
-- Wire `hero_image` as card header image (same pattern as SignalCard)
+**Backend — Repository** (`signal-processor/src/repositories/neo4j/community_repo.py`):
+- `upsert` persists all Tier 1 and Tier 2 fields to Neo4j
+- `get_by_id`, `get_by_project_id`, `get_sub_communities` read Tier 2 fields with sensible defaults
+- Protocol updated with `get_member_signals` method signature
 
-**Mock data & handlers**:
-- Update `getMockCommunity` factory with `description` and `hero_image` defaults
-- Update MSW handlers to include new fields
+**Backend — Community enrichment service** (`signal-processor/src/pipeline/community/enrichment_service.py`):
+- New service generates LLM-powered thematic titles and descriptions from community signal content
+- Runs post-detection in the batch community detection worker
+- Prompt-driven via `signal-processor/prompts/community_descriptions/`
 
-**Documentation**:
-- Update all references from `report` → `description` across docs/
+**Backend — Batch community detection** (`signal-processor/src/batch/community_detection.py`):
+- Orchestrates detection → enrichment pipeline
+- Configurable via settings (`community_enrichment_enabled`)
+
+**Backend — API routes** (`signal-processor/src/api/routes/communities.py`, `projects.py`):
+- All community response dicts include Tier 2 fields
+- Thumbnail URL generation uses `_resolve_hero_image()` for proper URL normalization
+- Hero image serving through API static file mount + Next.js proxy
+
+**Frontend — Schema** (`src/schemas/projects.ts`):
+- Added `description` (string, nullable), `hero_image` (string, nullable), and Tier 2 fields to `CommunitySchema`
+
+**Frontend — CommunityCard** (`src/components/community-card.tsx`):
+- Hero image as full-width header when present
+- Description wired into card body with `line-clamp-5`
+- Thumbnail grid uses plain `<img>` tags (replaced `next/image` to avoid URL validation issues with user-provided external URLs)
+- `break-words` on title for long scientific terms (e.g., "Magnetohydrodynamics")
+- Large-screen text scaling at `min-[2560px]`: title `text-2xl` → `text-3xl`, description/metadata `text-sm` → `text-base`, icons `h-3.5` → `h-4`
+
+**Frontend — SignalCard** (`src/components/signal-card.tsx`):
+- Large-screen text scaling at `min-[2560px]`: title → `text-lg`, description `text-sm` → `text-base`, metadata `text-xs` → `text-sm`, icons `h-3.5` → `h-4`
+
+**Frontend — MasonryGrid** (`src/components/masonry-grid.tsx`):
+- Extended breakpoints for natural screen-filling: 1 (640px) → 2 (768px) → 3 (1024px) → 4 (1280px) → 5 (1536px) → 6 (1920px) → 7 (2560px) → 8 (default)
+- Removed `max-w-screen-2xl` cap — grid fills available viewport width
+
+**Frontend — next.config.ts**:
+- Added wildcard `images.remotePatterns` for external image domains
+
+**Backend test totals**: 1184 unit tests passing.
+**Frontend test totals**: 266 tests across 30 files, all passing. Zero TypeScript errors.
 
 #### 5.4 Infinite Scroll Pagination (completed)
 

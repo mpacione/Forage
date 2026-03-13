@@ -214,6 +214,39 @@ describe("CommunityCard", () => {
     expect(onDelete).toHaveBeenCalledWith("comm-123");
   });
 
+  it("should render thumbnail grid when thumbnails exist but sub_community_count is zero", () => {
+    const community = getMockCommunity({
+      sub_community_count: 0,
+      thumbnail_urls: ["/img/1.png", "/img/2.png", "/img/3.png"],
+    });
+
+    const { container } = render(
+      <CommunityCard community={community} onClick={() => {}} />
+    );
+
+    const grid = container.querySelector("[data-testid='thumbnail-grid']");
+    expect(grid).toBeInTheDocument();
+    const images = container.querySelectorAll(
+      "[data-testid='thumbnail-grid'] img"
+    );
+    expect(images).toHaveLength(3);
+  });
+
+  it("should not render thumbnail grid when both thumbnails and sub_community_count are empty", () => {
+    const community = getMockCommunity({
+      sub_community_count: 0,
+      thumbnail_urls: [],
+    });
+
+    const { container } = render(
+      <CommunityCard community={community} onClick={() => {}} />
+    );
+
+    expect(
+      container.querySelector("[data-testid='thumbnail-grid']")
+    ).not.toBeInTheDocument();
+  });
+
   it("should not call onClick when the more menu button is clicked", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();

@@ -8,6 +8,45 @@ from src.batch.community_detection import CommunityWithMembers
 from src.models.community import Community
 
 
+def _community_to_props(community: Community, community_id: str) -> dict:
+    props: dict = {
+        "id": community_id,
+        "name": community.name,
+        "level": community.level,
+        "entity_count": community.entity_count,
+        "parent_community_id": community.parent_community_id,
+        "signal_count": community.signal_count,
+        "sub_community_count": community.sub_community_count,
+        "description": community.description,
+        "hero_image": community.hero_image,
+        "hero_image_prompt": community.hero_image_prompt,
+        "dominant_topics": community.dominant_topics,
+        "dominant_entity_types": community.dominant_entity_types,
+        "dominant_relationship_types": community.dominant_relationship_types,
+        "source_domains": community.source_domains,
+        "source_diversity": community.source_diversity,
+        "findings": community.findings,
+        "rank": community.rank,
+        "rank_explanation": community.rank_explanation,
+        "activity_trend": community.activity_trend,
+        "modularity_score": community.modularity_score,
+        "cohesion_score": community.cohesion_score,
+        "stability_score": community.stability_score,
+        "predecessor_community_id": community.predecessor_community_id,
+    }
+    if community.description_generated_at is not None:
+        props["description_generated_at"] = community.description_generated_at.isoformat()
+    if community.created_at is not None:
+        props["created_at"] = community.created_at.isoformat()
+    if community.updated_at is not None:
+        props["updated_at"] = community.updated_at.isoformat()
+    if community.temporal_span_start is not None:
+        props["temporal_span_start"] = community.temporal_span_start.isoformat()
+    if community.temporal_span_end is not None:
+        props["temporal_span_end"] = community.temporal_span_end.isoformat()
+    return props
+
+
 class Neo4jCommunityRepository:
     def __init__(self, driver: AsyncDriver) -> None:
         self._driver = driver
@@ -15,25 +54,14 @@ class Neo4jCommunityRepository:
     async def create(self, community: Community) -> str:
         community_id = community.id or str(uuid4())
         query = """
-        CREATE (c:Community {
-            id: $id,
-            name: $name,
-            level: $level,
-            entity_count: $entity_count,
-            parent_community_id: $parent_community_id
-        })
+        CREATE (c)
+        SET c = $props, c:Community
         RETURN c.id AS id
         """
-        params = {
-            "id": community_id,
-            "name": community.name,
-            "level": community.level,
-            "entity_count": community.entity_count,
-            "parent_community_id": community.parent_community_id,
-        }
+        props = _community_to_props(community, community_id)
 
         async with self._driver.session() as session:
-            result = await session.run(query, params)
+            result = await session.run(query, {"props": props})
             record = await result.single()
             return record["id"]
 
@@ -72,10 +100,7 @@ class Neo4jCommunityRepository:
         query = """
         UNWIND $communities AS comm
         MERGE (c:Community {id: comm.id})
-        SET c.name = comm.name,
-            c.level = comm.level,
-            c.entity_count = comm.entity_count,
-            c.parent_community_id = comm.parent_community_id
+        SET c += comm
         RETURN c.id AS id
         """
         community_params = []
@@ -84,18 +109,25 @@ class Neo4jCommunityRepository:
             community_id = community.id or str(uuid4())
             community.id = community_id
             ids.append(community_id)
-            community_params.append({
-                "id": community_id,
-                "name": community.name,
-                "level": community.level,
-                "entity_count": community.entity_count,
-                "parent_community_id": community.parent_community_id,
-            })
+            community_params.append(
+                _community_to_props(community, community_id)
+            )
 
         async with self._driver.session() as session:
             await session.run(query, {"communities": community_params})
 
         return ids
+
+    async def update(self, community: Community) -> None:
+        if community.id is None:
+            return
+        query = """
+        MATCH (c:Community {id: $id})
+        SET c += $props
+        """
+        props = _community_to_props(community, community.id)
+        async with self._driver.session() as session:
+            await session.run(query, {"id": community.id, "props": props})
 
     async def set_entity_memberships(
         self, community_id: str, entity_ids: list[str]
@@ -207,6 +239,28 @@ class Neo4jCommunityRepository:
             name=node["name"],
             level=node.get("level", 0),
             entity_count=node.get("entity_count", 0),
-            description=node.get("description"),
             parent_community_id=node.get("parent_community_id"),
+            signal_count=node.get("signal_count", 0),
+            sub_community_count=node.get("sub_community_count", 0),
+            description=node.get("description"),
+            description_generated_at=node.get("description_generated_at"),
+            hero_image=node.get("hero_image"),
+            hero_image_prompt=node.get("hero_image_prompt"),
+            created_at=node.get("created_at"),
+            updated_at=node.get("updated_at"),
+            dominant_topics=node.get("dominant_topics", []),
+            dominant_entity_types=node.get("dominant_entity_types", []),
+            dominant_relationship_types=node.get("dominant_relationship_types", []),
+            source_domains=node.get("source_domains", []),
+            source_diversity=node.get("source_diversity", 0),
+            temporal_span_start=node.get("temporal_span_start"),
+            temporal_span_end=node.get("temporal_span_end"),
+            findings=node.get("findings", []),
+            rank=node.get("rank"),
+            rank_explanation=node.get("rank_explanation"),
+            activity_trend=node.get("activity_trend"),
+            modularity_score=node.get("modularity_score"),
+            cohesion_score=node.get("cohesion_score"),
+            stability_score=node.get("stability_score"),
+            predecessor_community_id=node.get("predecessor_community_id"),
         )

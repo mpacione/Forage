@@ -139,6 +139,10 @@ class InMemoryCommunityRepository:
             self._signal_memberships.pop(cid, None)
         return len(empty_ids)
 
+    async def update(self, community: Community) -> None:
+        if community.id is not None and community.id in self._communities:
+            self._communities[community.id] = community
+
     async def get_all_with_entity_ids(
         self, level: int
     ) -> list[CommunityWithMembers]:

@@ -1,0 +1,8 @@
+Community Entities:
+{entities}
+
+Relationships:
+{relationships}
+
+Signal Summaries:
+{signals}
