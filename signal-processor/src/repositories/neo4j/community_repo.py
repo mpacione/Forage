@@ -1,11 +1,24 @@
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import uuid4
 
 from neo4j import AsyncDriver
 
 from src.batch.community_detection import CommunityWithMembers
 from src.models.community import Community
+
+
+def _to_python_datetime(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        return datetime.fromisoformat(value)
+    if hasattr(value, "to_native"):
+        return value.to_native()  # type: ignore[union-attr]
+    return None
 
 
 def _community_to_props(community: Community, community_id: str) -> dict:
@@ -243,18 +256,18 @@ class Neo4jCommunityRepository:
             signal_count=node.get("signal_count", 0),
             sub_community_count=node.get("sub_community_count", 0),
             description=node.get("description"),
-            description_generated_at=node.get("description_generated_at"),
+            description_generated_at=_to_python_datetime(node.get("description_generated_at")),
             hero_image=node.get("hero_image"),
             hero_image_prompt=node.get("hero_image_prompt"),
-            created_at=node.get("created_at"),
-            updated_at=node.get("updated_at"),
+            created_at=_to_python_datetime(node.get("created_at")),
+            updated_at=_to_python_datetime(node.get("updated_at")),
             dominant_topics=node.get("dominant_topics", []),
             dominant_entity_types=node.get("dominant_entity_types", []),
             dominant_relationship_types=node.get("dominant_relationship_types", []),
             source_domains=node.get("source_domains", []),
             source_diversity=node.get("source_diversity", 0),
-            temporal_span_start=node.get("temporal_span_start"),
-            temporal_span_end=node.get("temporal_span_end"),
+            temporal_span_start=_to_python_datetime(node.get("temporal_span_start")),
+            temporal_span_end=_to_python_datetime(node.get("temporal_span_end")),
             findings=node.get("findings", []),
             rank=node.get("rank"),
             rank_explanation=node.get("rank_explanation"),

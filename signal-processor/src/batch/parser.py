@@ -4,7 +4,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-_URL_BLOCK_PATTERN = re.compile(r"💬 \*\*(.+?)\*\*")
 _POSTED_BY_PATTERN = re.compile(r"- Posted by:\s*(.+)")
 _TIME_PATTERN = re.compile(r"- Time:\s*(.+)")
 _CONTEXT_PATTERN = re.compile(r'- Context:\s*"(.*)"')

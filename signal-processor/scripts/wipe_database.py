@@ -19,7 +19,7 @@ import sys
 CONFIRMATION_PHRASE = "yes, delete everything"
 
 
-def confirm_wipe(counts: dict[str, int], user_input: str) -> bool:
+def confirm_wipe(user_input: str) -> bool:
     return user_input.strip().lower() == CONFIRMATION_PHRASE
 
 
@@ -113,7 +113,7 @@ async def main() -> None:
 
     user_input = input("Confirm: ")
 
-    if not confirm_wipe(counts, user_input):
+    if not confirm_wipe(user_input):
         print("\nAborted. No data was deleted.")
         await driver.close()
         return

@@ -57,12 +57,14 @@ class RelationshipCritic:
             model=self._model, messages=[{"role": "user", "content": prompt}]
         )
 
-        return self._parse_response(response.content, relationships)
+        entity_names = frozenset(e.name.lower() for e in entities)
+        return self._parse_response(response.content, relationships, entity_names)
 
     def _parse_response(
         self,
         content: str,
         originals: list[ExtractedRelationship],
+        entity_names: frozenset[str] | None = None,
     ) -> list[ExtractedRelationship]:
         data = extract_json(content)
         if data is None:
@@ -79,17 +81,39 @@ class RelationshipCritic:
             "relationship_type",
             "strength",
         )
-        parsed = [
-            ExtractedRelationship(
-                source_entity_name=rel["source_entity_name"],
-                target_entity_name=rel["target_entity_name"],
-                relationship_type=rel["relationship_type"],
-                strength=rel["strength"],
-                reasoning=rel.get("reasoning"),
+        parsed: list[ExtractedRelationship] = []
+        for rel in relationships_raw:
+            if not all(k in rel for k in required_keys):
+                continue
+
+            strength = rel["strength"]
+            if not isinstance(strength, (int, float)) or strength < 0 or strength > 1:
+                logger.warning(
+                    "critic_invalid_strength",
+                    strength=strength,
+                )
+                continue
+
+            if entity_names is not None:
+                source_lower = rel["source_entity_name"].lower()
+                target_lower = rel["target_entity_name"].lower()
+                if source_lower not in entity_names or target_lower not in entity_names:
+                    logger.warning(
+                        "critic_unknown_entity",
+                        source=rel["source_entity_name"],
+                        target=rel["target_entity_name"],
+                    )
+                    continue
+
+            parsed.append(
+                ExtractedRelationship(
+                    source_entity_name=rel["source_entity_name"],
+                    target_entity_name=rel["target_entity_name"],
+                    relationship_type=rel["relationship_type"],
+                    strength=float(strength),
+                    reasoning=rel.get("reasoning"),
+                )
             )
-            for rel in relationships_raw
-            if all(k in rel for k in required_keys)
-        ]
 
         if not parsed:
             return originals

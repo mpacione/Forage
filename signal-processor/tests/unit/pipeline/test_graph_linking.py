@@ -579,6 +579,38 @@ class TestGraphLinkingDirectionSwap:
         assert relationships[0].target_entity_id == "ent-2"
         assert relationships[0].relationship_type == "CREATED"
 
+    async def test_relationship_description_uses_swapped_names_after_direction_swap(
+        self,
+        signal_repo: InMemorySignalRepository,
+        populated_entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+    ) -> None:
+        extractor = FakeRelationshipExtractor(results=[
+            ExtractedRelationship(
+                source_entity_name="GPT-5",
+                target_entity_name="OpenAI",
+                relationship_type="CREATED",
+                strength=0.90,
+            ),
+        ])
+        service = GraphLinkingService(
+            signal_repo=signal_repo,
+            entity_repo=populated_entity_repo,
+            relationship_repo=relationship_repo,
+            relationship_extractor=extractor,
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.GRAPH_LINKING,
+            "entity_ids": ["ent-1", "ent-2"],
+        })
+        signal_id = await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        text = signal_repo._relationship_text_for_search.get(signal_id, "")
+        assert "OpenAI CREATED GPT-5" in text
+
 
 class TestSelfReferentialRelationshipFilter:
     async def test_skips_relationship_where_source_and_target_are_same_entity(

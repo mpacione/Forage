@@ -92,7 +92,7 @@ async def backfill_search_fields(
 
 async def main() -> None:
     settings = Settings()
-    driver = create_async_driver(settings.neo4j_uri, settings.neo4j_password)
+    driver = create_async_driver(settings.neo4j)
 
     try:
         await ensure_schema(driver)

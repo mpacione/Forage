@@ -1,4 +1,5 @@
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   fetchProjects,
   fetchProjectSignals,
@@ -54,6 +55,9 @@ export const useDeleteCommunity = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["communities"] });
       queryClient.invalidateQueries({ queryKey: ["community"] });
+    },
+    onError: () => {
+      toast.error("Failed to delete collection");
     },
   });
 };

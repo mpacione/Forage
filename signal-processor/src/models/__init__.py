@@ -10,7 +10,6 @@ from src.models.signal import (
     Sentiment,
     Signal,
     SignalCard,
-    is_valid_transition,
 )
 
 __all__ = [
@@ -27,5 +26,4 @@ __all__ = [
     "Sentiment",
     "Signal",
     "SignalCard",
-    "is_valid_transition",
 ]

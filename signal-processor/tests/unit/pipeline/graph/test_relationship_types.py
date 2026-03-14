@@ -67,6 +67,18 @@ class TestSynonymResolution:
     def test_powered_by_maps_to_powers(self) -> None:
         assert normalize_relationship_type("POWERED_BY") == "POWERS"
 
+    def test_regulated_by_preserves_passive_form(self) -> None:
+        assert normalize_relationship_type("REGULATED_BY") == "REGULATED_BY"
+
+    def test_regulates_maps_to_regulates(self) -> None:
+        assert normalize_relationship_type("REGULATES") == "REGULATES"
+
+    def test_oversees_maps_to_regulates(self) -> None:
+        assert normalize_relationship_type("OVERSEES") == "REGULATES"
+
+    def test_governs_maps_to_regulates(self) -> None:
+        assert normalize_relationship_type("GOVERNS") == "REGULATES"
+
 
 class TestIsACanonicalType:
     def test_is_a_passes_through(self) -> None:

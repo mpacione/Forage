@@ -122,25 +122,27 @@ export const UrlImportDrawer = ({
     }
   });
 
+  const terminalSignalIds = Array.from(polledStatuses.entries())
+    .filter(([, status]) => isTerminalStatus(status))
+    .map(([id]) => id)
+    .sort()
+    .join(",");
+
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || !terminalSignalIds) return;
 
-    const hasNewTerminal = Array.from(polledStatuses.entries()).some(
-      ([signalId, status]) =>
-        isTerminalStatus(status) && !invalidatedSignalIds.current.has(signalId)
-    );
+    const ids = terminalSignalIds.split(",");
+    const newIds = ids.filter((id) => !invalidatedSignalIds.current.has(id));
 
-    if (hasNewTerminal) {
-      polledStatuses.forEach((status, signalId) => {
-        if (isTerminalStatus(status)) {
-          invalidatedSignalIds.current.add(signalId);
-        }
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["project-signals", projectId],
-      });
+    if (newIds.length === 0) return;
+
+    for (const id of newIds) {
+      invalidatedSignalIds.current.add(id);
     }
-  }, [polledStatuses, projectId, queryClient]);
+    queryClient.invalidateQueries({
+      queryKey: ["project-signals", projectId],
+    });
+  }, [terminalSignalIds, projectId, queryClient]);
 
   const handleSubmit = () => {
     setApiError(null);
@@ -215,8 +217,14 @@ export const UrlImportDrawer = ({
                 className="flex items-center justify-between text-sm"
               >
                 <span className="truncate mr-2">
-                  {new URL(entry.url).hostname}
-                  {new URL(entry.url).pathname}
+                  {(() => {
+                    try {
+                      const parsed = new URL(entry.url);
+                      return `${parsed.hostname}${parsed.pathname}`;
+                    } catch {
+                      return entry.url;
+                    }
+                  })()}
                 </span>
                 <span
                   className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs ${VARIANT_CLASSES[displayStatus.variant]}`}

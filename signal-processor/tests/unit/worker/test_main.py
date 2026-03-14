@@ -332,9 +332,13 @@ class TestRun:
         mock_driver = MagicMock()
         mock_driver.close = AsyncMock()
 
+        mock_http_client = MagicMock()
+        mock_http_client.aclose = AsyncMock()
+
         mock_components = {
             "driver": mock_driver,
             "worker": mock_worker,
+            "http_client": mock_http_client,
         }
 
         mock_settings = MagicMock()

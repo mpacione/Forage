@@ -57,62 +57,6 @@ TERMINAL_STATUSES = frozenset({
     ProcessingStatus.DEDUPLICATED,
 })
 
-STATUS_TRANSITIONS: dict[ProcessingStatus, frozenset[ProcessingStatus]] = {
-    ProcessingStatus.PENDING: frozenset({
-        ProcessingStatus.EXTRACTING,
-        ProcessingStatus.DEDUPLICATED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.EXTRACTING: frozenset({
-        ProcessingStatus.EXTRACTED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.EXTRACTED: frozenset({
-        ProcessingStatus.STRUCTURING,
-        ProcessingStatus.DEDUPLICATED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.STRUCTURING: frozenset({
-        ProcessingStatus.STRUCTURED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.STRUCTURED: frozenset({
-        ProcessingStatus.ENTITY_EXTRACTING,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.ENTITY_EXTRACTING: frozenset({
-        ProcessingStatus.ENTITIES_RESOLVED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.ENTITIES_RESOLVED: frozenset({
-        ProcessingStatus.GRAPH_LINKING,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.GRAPH_LINKING: frozenset({
-        ProcessingStatus.GRAPH_LINKED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.GRAPH_LINKED: frozenset({
-        ProcessingStatus.IMPLICATIONS_ENRICHING,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.IMPLICATIONS_ENRICHING: frozenset({
-        ProcessingStatus.IMPLICATIONS_ENRICHED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.IMPLICATIONS_ENRICHED: frozenset({
-        ProcessingStatus.IMAGE_GENERATING,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.IMAGE_GENERATING: frozenset({
-        ProcessingStatus.COMPLETED,
-        ProcessingStatus.FAILED,
-    }),
-    ProcessingStatus.COMPLETED: frozenset(),
-    ProcessingStatus.FAILED: frozenset(),
-    ProcessingStatus.DEDUPLICATED: frozenset(),
-}
-
 
 class Sentiment(BaseModel):
     polarity: float = Field(ge=-1.0, le=1.0)
@@ -162,7 +106,7 @@ class Signal(BaseModel):
     hero_image_url: str | None = None
     author: str | None = None
     source_type: str = "user_submitted"
-    processing_status: ProcessingStatus = ProcessingStatus.EXTRACTED
+    processing_status: ProcessingStatus = ProcessingStatus.PENDING
     failure_stage: str | None = None
     failure_message: str | None = None
     alternate_urls: list[str] = Field(default_factory=list)
@@ -173,11 +117,3 @@ class Signal(BaseModel):
     completed_at: datetime | None = None
     claimed_by: str | None = None
     claimed_at: datetime | None = None
-
-
-def is_valid_transition(
-    current: ProcessingStatus,
-    target: ProcessingStatus,
-) -> bool:
-    allowed = STATUS_TRANSITIONS.get(current, frozenset())
-    return target in allowed

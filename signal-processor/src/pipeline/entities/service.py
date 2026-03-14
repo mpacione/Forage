@@ -317,9 +317,7 @@ class EntityExtractionService:
         existing = await self._entity_repo.find_by_name(extracted_entity.name)
 
         if existing is not None and existing.id is not None:
-            await self._entity_repo.merge_descriptions(
-                existing.id, extracted_entity.name
-            )
+            await self._entity_repo.merge_descriptions(existing.id, "")
             return existing.id
 
         if self._embedding_service is not None:
@@ -332,7 +330,7 @@ class EntityExtractionService:
             ]
             if same_type_matches and same_type_matches[0].id is not None:
                 await self._entity_repo.merge_descriptions(
-                    same_type_matches[0].id, extracted_entity.name
+                    same_type_matches[0].id, ""
                 )
                 return same_type_matches[0].id
 

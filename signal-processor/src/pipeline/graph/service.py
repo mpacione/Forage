@@ -165,8 +165,15 @@ class GraphLinkingService:
             )
             await self._relationship_repo.create(relationship)
             stored_count += 1
+
+            if direction.swapped:
+                description_source = rel.target_entity_name
+                description_target = rel.source_entity_name
+            else:
+                description_source = rel.source_entity_name
+                description_target = rel.target_entity_name
             relationship_descriptions.append(
-                f"{rel.source_entity_name} {normalized_type} {rel.target_entity_name}"
+                f"{description_source} {normalized_type} {description_target}"
             )
 
         if relationship_descriptions:

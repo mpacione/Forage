@@ -10,15 +10,20 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "**",
+        hostname: "localhost",
+      },
+      {
+        protocol: "http",
+        hostname: "localhost",
       },
     ],
   },
   async rewrites() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
     return [
       {
         source: "/hero-images/:path*",
-        destination: "http://localhost:8000/hero-images/:path*",
+        destination: `${apiUrl}/hero-images/:path*`,
       },
     ];
   },

@@ -2,6 +2,7 @@
 
 import asyncio
 import socket
+import threading
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -13,9 +14,11 @@ logger = get_logger(__name__)
 class DNSValidator:
     """DNS pre-validation to fail fast for non-existent domains."""
     
+    _timeout_lock = threading.Lock()
+
     def __init__(self, timeout: float = 3.0):
         """Initialize DNS validator.
-        
+
         Args:
             timeout: DNS lookup timeout in seconds
         """
@@ -83,17 +86,15 @@ class DNSValidator:
                 logger.warning("No hostname found in URL", url=url)
                 return False
             
-            # Set socket timeout
-            original_timeout = socket.getdefaulttimeout()
-            socket.setdefaulttimeout(self.timeout)
-            
-            try:
-                socket.gethostbyname(hostname)
-                logger.debug("DNS validation successful", url=url, hostname=hostname)
-                return True
-                
-            finally:
-                socket.setdefaulttimeout(original_timeout)
+            with self._timeout_lock:
+                original_timeout = socket.getdefaulttimeout()
+                socket.setdefaulttimeout(self.timeout)
+                try:
+                    socket.gethostbyname(hostname)
+                    logger.debug("DNS validation successful", url=url, hostname=hostname)
+                    return True
+                finally:
+                    socket.setdefaulttimeout(original_timeout)
                 
         except socket.gaierror as e:
             logger.warning("DNS resolution failed", url=url, hostname=hostname, error=str(e))

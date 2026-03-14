@@ -76,20 +76,6 @@ class QualityReport(BaseModel):
 
 
 
-class ContentAnalysisResult(BaseModel):
-    """Result of pre-extraction content analysis."""
-
-    detected_content_type: ContentType
-    confidence: float = Field(ge=0.0, le=1.0)
-    detection_signals: List[str] = Field(default_factory=list)
-    conflicting_signals: List[str] = Field(default_factory=list)
-    requires_javascript: bool
-    recommended_extractor: ExtractionMethod
-    platform_detected: Optional[str] = None
-    analysis_time_ms: int
-    social_media_preview: Optional["SocialMediaPreview"] = None
-
-
 class ExtractionResult(BaseModel):
     """Result of content extraction."""
 
@@ -162,28 +148,6 @@ class CanonicalCluster(BaseModel):
     last_updated: datetime
     primary_content_hash: str  # Hash of most complete version
     total_extractions: int = Field(ge=0, default=0)
-
-
-class SimilarityMatch(BaseModel):
-    """Result of content similarity matching (legacy compatibility)."""
-
-    candidate_url: str
-    similarity_score: float = Field(ge=0.0, le=1.0)
-    match_type: str
-    confidence: float = Field(ge=0.0, le=1.0)
-
-
-class RecoveryResult(BaseModel):
-    """Final result of dead link recovery process."""
-
-    original_url: str
-    recovery_successful: bool
-    recovery_method: str
-    recovered_url: str
-    recovered_content: str
-    confidence: float = Field(ge=0.0, le=1.0)
-    recovery_time_ms: int = Field(ge=0)
-    methods_attempted: List[str] = Field(default_factory=list)
 
 
 class ArchiveQualityMetrics(BaseModel):

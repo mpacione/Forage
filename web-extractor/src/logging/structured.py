@@ -69,8 +69,9 @@ def setup_logging(settings: Settings) -> None:
     )
     console_handler.setFormatter(console_formatter)
     
-    # Add handlers to root logger
+    # Clear existing handlers to prevent duplication on repeated calls
     root_logger = logging.getLogger()
+    root_logger.handlers.clear()
     root_logger.addHandler(debug_handler)
     root_logger.addHandler(user_handler)
     root_logger.addHandler(error_handler)

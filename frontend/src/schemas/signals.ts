@@ -68,7 +68,7 @@ export type SignalCard = z.infer<typeof SignalCardSchema>;
 
 export const SignalDetailResponseSchema = z.object({
   signal_id: z.string(),
-  processing_status: z.string(),
+  processing_status: ProcessingStatusSchema,
   card: SignalCardSchema.nullable().default(null),
   entity_ids: z.array(z.string()).nullable().default(null),
 });
@@ -80,7 +80,7 @@ export const SearchResultItemSchema = z.object({
   title: z.string(),
   description: z.string().nullable().default(null),
   topics: z.array(z.string()).default([]),
-  processing_status: z.string(),
+  processing_status: ProcessingStatusSchema,
   source_domain: z.string().nullable().default(null),
   source_url: z.string().nullable().default(null),
   date: z.string().nullable().default(null),
@@ -106,7 +106,7 @@ export type RelatedSignalsResponse = z.infer<typeof RelatedSignalsResponseSchema
 
 export const CreateSignalResponseSchema = z.object({
   signal_id: z.string(),
-  processing_status: z.string(),
+  processing_status: ProcessingStatusSchema,
 });
 
 export type CreateSignalResponse = z.infer<typeof CreateSignalResponseSchema>;

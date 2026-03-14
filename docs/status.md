@@ -80,6 +80,22 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | URL ingestion CLI | Single-file ingestion by default (`scripts/ingest_urls.py <file>`), `--all` flag for directory-wide ingestion. Validates, normalizes, deduplicates against DB. Works from any working directory via `sys.path` fix. | `scripts/ingest_urls.py`, `src/batch/parser.py`, `src/batch/ingestion.py` |
 | Live signal status polling | URL import drawer polls `GET /signals/:id` every 2s per queued signal. Visual indicators: spinner (processing), check (completed), X (failed). Stops polling on terminal status. Invalidates project signal feed on completion. | `frontend/src/lib/processing-status.ts`, `frontend/src/components/url-import-drawer.tsx` |
 
+## Codebase audit (2026-03-13)
+
+Full audit identified 237 findings across signal-processor, web-extractor, and frontend. Fixed 35+ items across 10 batches. See `docs/architecture/audit-2026-03-13.md` for full report with status.
+
+Key fixes:
+- **Data corruption**: Entity description bug, relationship direction swaps (FOUNDED_BY, REGULATED_BY), unvalidated critic output, topic filter pagination, default processing status
+- **Crashes**: Schema label mismatch (DeadLetter→DeadLetterEntry), script call signatures, URL parsing
+- **Resource leaks**: httpx client closure, env var mutation guards, Neo4j driver shutdown lifecycle hook
+- **Security**: Docker port binding to 127.0.0.1, Neo4j password via env var, image remotePatterns restriction, MSW to devDependencies
+- **Frontend**: useEffect dependency stabilization, delete mutation error toasts, error boundary logging, ProcessingStatusSchema type safety, mock fixture immutability
+- **Web-extractor**: Per-socket DNS timeout, handler deduplication in logging, early logger guard
+- **Dead code**: Removed STATUS_TRANSITIONS, unused models, empty files, unused variables/parameters
+- **Datetime handling**: Neo4j DateTime conversion in community_repo and dead_letter_repo
+
+Deferred: signal claim race condition (#13), sys.modules hack (#17-18), signal mutation pattern (S1), hardcoded model identifiers (S4), test quality (#33-34).
+
 ## Roadmap
 
 | # | Item | Status | Description |

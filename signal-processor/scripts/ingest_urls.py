@@ -73,10 +73,6 @@ def _progress_bar(done: int, total: int) -> str:
 def _render_monitor(counts: dict[str, int], total_ingested: int) -> str:
     progress = calculate_batch_progress(counts)
 
-    terminal = progress.completed + progress.failed
-    deduped = counts.get("deduplicated", 0)
-    terminal_plus_dedup = terminal + deduped
-
     lines = []
     lines.append("")
     bar = _progress_bar(progress.completed, total_ingested)

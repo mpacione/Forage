@@ -1,6 +1,10 @@
 """Controlled vocabulary for structuring pipeline fields."""
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 CANONICAL_MATURITIES = frozenset({
     "nascent",
     "emerging",
@@ -161,7 +165,10 @@ def normalize_maturity(value: str | None) -> str | None:
     if normalized in CANONICAL_MATURITIES:
         return normalized
 
-    return _MATURITY_SYNONYMS.get(normalized)
+    canonical = _MATURITY_SYNONYMS.get(normalized)
+    if canonical is None and normalized:
+        logger.warning("Unrecognized maturity value dropped: %s", value)
+    return canonical
 
 
 def normalize_horizon(value: str | None) -> str | None:
@@ -173,7 +180,10 @@ def normalize_horizon(value: str | None) -> str | None:
     if normalized in CANONICAL_HORIZONS:
         return normalized
 
-    return _HORIZON_SYNONYMS.get(normalized)
+    canonical = _HORIZON_SYNONYMS.get(normalized)
+    if canonical is None and normalized:
+        logger.warning("Unrecognized horizon value dropped: %s", value)
+    return canonical
 
 
 def normalize_topics(topics: list[str]) -> list[str]:

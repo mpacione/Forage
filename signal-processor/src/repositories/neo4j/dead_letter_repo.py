@@ -81,14 +81,22 @@ class Neo4jDeadLetterRepository:
             record = await result.single()
             return record["exists"] if record else False
 
-    def _record_to_entry(self, node: dict) -> DeadLetterEntry:
-        next_retry_at = node.get("next_retry_at")
-        if isinstance(next_retry_at, str):
-            next_retry_at = datetime.fromisoformat(next_retry_at)
+    @staticmethod
+    def _to_python_datetime(value: object) -> datetime | None:
+        if value is None:
+            return None
+        if isinstance(value, datetime):
+            return value
+        if isinstance(value, str):
+            return datetime.fromisoformat(value)
+        if hasattr(value, "to_native"):
+            return value.to_native()  # type: ignore[union-attr]
+        return None
 
-        created_at = node["created_at"]
-        if isinstance(created_at, str):
-            created_at = datetime.fromisoformat(created_at)
+    def _record_to_entry(self, node: dict) -> DeadLetterEntry:
+        next_retry_at = self._to_python_datetime(node.get("next_retry_at"))
+
+        created_at = self._to_python_datetime(node.get("created_at")) or datetime.now(UTC)
 
         payload = node.get("payload_snapshot")
         if isinstance(payload, str):

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +23,8 @@ def create_app(
     relationship_repo: Any = None,
     community_detection_service: Any = None,
 ) -> FastAPI:
+    neo4j_driver = None
+
     if signal_repo is None:
         from src.batch.gds_community_service import Neo4jGDSService
         from src.config.settings import Settings
@@ -39,7 +42,8 @@ def create_app(
         from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 
         settings = Settings()
-        driver = create_async_driver(settings.neo4j)
+        neo4j_driver = create_async_driver(settings.neo4j)
+        driver = neo4j_driver
         signal_repo = Neo4jSignalRepository(driver)
         entity_repo = Neo4jEntityRepository(driver)
         community_repo = Neo4jCommunityRepository(driver)
@@ -62,7 +66,17 @@ def create_app(
             enrichment_service=community_enrichment_service,
         )
 
-    app = FastAPI(title="Forage Signal Processor", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        if neo4j_driver is not None:
+            await neo4j_driver.close()
+
+    app = FastAPI(
+        title="Forage Signal Processor",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
 
     app.add_middleware(
         CORSMiddleware,

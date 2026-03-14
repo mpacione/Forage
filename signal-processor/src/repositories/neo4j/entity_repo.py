@@ -88,11 +88,17 @@ class Neo4jEntityRepository:
     async def merge_descriptions(
         self, entity_id: str, new_description: str
     ) -> None:
-        query = """
-        MATCH (e:Entity {id: $id})
-        SET e.description = e.description + ' | ' + $new_desc,
-            e.mention_count = e.mention_count + 1
-        """
+        if new_description:
+            query = """
+            MATCH (e:Entity {id: $id})
+            SET e.description = e.description + ' | ' + $new_desc,
+                e.mention_count = e.mention_count + 1
+            """
+        else:
+            query = """
+            MATCH (e:Entity {id: $id})
+            SET e.mention_count = e.mention_count + 1
+            """
         async with self._driver.session() as session:
             await session.run(query, {
                 "id": entity_id,

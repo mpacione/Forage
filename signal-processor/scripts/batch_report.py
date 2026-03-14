@@ -17,10 +17,10 @@ async def _run() -> None:
 
     try:
         signal_repo = Neo4jSignalRepository(driver)
-        failed_signals, _total = await signal_repo.list_signals(
+        page = await signal_repo.list_signals(
             SignalFilters(status="failed", limit=1000)
         )
-        summary = summarize_failures(failed_signals)
+        summary = summarize_failures(page.items)
 
         print(f"Total failed: {summary.total_failed}")
         print()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from unittest.mock import AsyncMock, patch
 
 import litellm.exceptions
@@ -114,20 +115,59 @@ class TestLiteLLMClientComplete:
         call_kwargs = mock_complete.call_args[1]
         assert "response_format" not in call_kwargs
 
-    async def test_sets_api_keys_as_env_vars(self) -> None:
+    async def test_sets_api_keys_as_env_vars_when_not_already_set(self) -> None:
         settings = LLMSettings(
             anthropic_api_key="sk-ant-test-key",
             openai_api_key="sk-openai-test",
             google_api_key="AIza-google-test",
         )
 
-        with patch.dict("os.environ", {}, clear=False):
+        clean_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+        }
+        with patch.dict("os.environ", clean_env, clear=True):
             LiteLLMClient(settings)
 
-            import os
             assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-test-key"
             assert os.environ["OPENAI_API_KEY"] == "sk-openai-test"
             assert os.environ["GEMINI_API_KEY"] == "AIza-google-test"
+
+    async def test_does_not_overwrite_existing_env_vars(self) -> None:
+        settings = LLMSettings(
+            anthropic_api_key="new-key",
+            openai_api_key="new-openai",
+            google_api_key="new-google",
+        )
+
+        with patch.dict("os.environ", {
+            "ANTHROPIC_API_KEY": "existing-key",
+            "OPENAI_API_KEY": "existing-openai",
+            "GEMINI_API_KEY": "existing-google",
+        }, clear=False):
+            LiteLLMClient(settings)
+
+            assert os.environ["ANTHROPIC_API_KEY"] == "existing-key"
+            assert os.environ["OPENAI_API_KEY"] == "existing-openai"
+            assert os.environ["GEMINI_API_KEY"] == "existing-google"
+
+    async def test_does_not_set_empty_api_keys(self) -> None:
+        settings = LLMSettings(
+            anthropic_api_key="",
+            openai_api_key="",
+            google_api_key="",
+        )
+
+        clean_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+        }
+        with patch.dict("os.environ", clean_env, clear=True):
+            LiteLLMClient(settings)
+
+            assert "ANTHROPIC_API_KEY" not in os.environ
+            assert "OPENAI_API_KEY" not in os.environ
+            assert "GEMINI_API_KEY" not in os.environ
 
 
 class TestLiteLLMClientBatch:

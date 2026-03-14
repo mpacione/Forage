@@ -1,6 +1,6 @@
 "use client";
 
-import { Component } from "react";
+import React, { Component } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +23,10 @@ export class ErrorBoundary extends Component<
 
   static getDerivedStateFromError(): ErrorBoundaryState {
     return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error("ErrorBoundary caught:", error, errorInfo);
   }
 
   render() {

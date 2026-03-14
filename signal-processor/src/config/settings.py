@@ -88,4 +88,3 @@ class Settings(BaseSettings):
 
     debug: bool = False
     log_level: str = "INFO"
-    extracted_content_path: str = "/data/extracted"

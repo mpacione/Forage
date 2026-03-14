@@ -239,6 +239,12 @@ class Neo4jSignalRepository:
             conditions.append("s.processing_status = $status")
             params["status"] = filters.status
 
+        if filters.topic:
+            conditions.append(
+                "s.card_topics IS NOT NULL AND $topic IN split(s.card_topics, ' ')"
+            )
+            params["topic"] = filters.topic
+
         where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
         count_query = f"MATCH (s:Signal) {where_clause} RETURN count(s) AS total"
         data_query = f"""
@@ -258,12 +264,7 @@ class Neo4jSignalRepository:
             data_result = await session.run(data_query, params)
             signals = []
             async for record in data_result:
-                signal = self._record_to_signal(record["s"])
-                if filters.topic and (
-                    signal.card is None or filters.topic not in signal.card.topics
-                ):
-                    continue
-                signals.append(signal)
+                signals.append(self._record_to_signal(record["s"]))
 
             return PaginatedResult(
                 items=signals,
@@ -605,7 +606,7 @@ class Neo4jSignalRepository:
         if node.get("card"):
             card = SignalCard.model_validate_json(node["card"])
 
-        extracted_at = self._to_python_datetime(node["extracted_at"])
+        extracted_at = self._to_python_datetime(node.get("extracted_at"))
         structured_at = self._to_python_datetime(node.get("structured_at"))
         completed_at = self._to_python_datetime(node.get("completed_at"))
         claimed_at = self._to_python_datetime(node.get("claimed_at"))

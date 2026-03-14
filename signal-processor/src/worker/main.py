@@ -200,6 +200,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         "llm_client": llm_client,
         "dispatcher": dispatcher,
         "worker": worker,
+        "http_client": http_client,
     }
 
 
@@ -266,6 +267,7 @@ async def run() -> None:
     components = create_worker_components(settings)
     driver = components["driver"]
     worker: PollingWorker = components["worker"]
+    http_client: httpx.AsyncClient = components["http_client"]
 
     await ensure_schema(driver)
 
@@ -273,8 +275,11 @@ async def run() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, worker.request_shutdown)
 
-    await worker.run()
-    await driver.close()
+    try:
+        await worker.run()
+    finally:
+        await http_client.aclose()
+        await driver.close()
 
     logger.info("worker_shutdown_complete")
 

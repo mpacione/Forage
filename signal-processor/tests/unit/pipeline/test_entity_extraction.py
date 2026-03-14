@@ -78,10 +78,11 @@ class InMemoryEntityRepository:
     ) -> None:
         entity = self._entities.get(entity_id)
         if entity is not None:
-            if entity.description:
-                entity.description = f"{entity.description}|||{new_description}"
-            else:
-                entity.description = new_description
+            if new_description:
+                if entity.description:
+                    entity.description = f"{entity.description}|||{new_description}"
+                else:
+                    entity.description = new_description
             entity.mention_count += 1
 
 

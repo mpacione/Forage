@@ -9,7 +9,7 @@ SCHEMA_STATEMENTS = [
     "CREATE CONSTRAINT signal_id IF NOT EXISTS FOR (s:Signal) REQUIRE s.id IS UNIQUE",
     "CREATE CONSTRAINT signal_url IF NOT EXISTS FOR (s:Signal) REQUIRE s.url IS UNIQUE",
     "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (e:Entity) REQUIRE e.id IS UNIQUE",
-    "CREATE CONSTRAINT dead_letter_id IF NOT EXISTS FOR (d:DeadLetter) REQUIRE d.id IS UNIQUE",
+    "CREATE CONSTRAINT dead_letter_id IF NOT EXISTS FOR (d:DeadLetterEntry) REQUIRE d.id IS UNIQUE",
     "CREATE INDEX signal_status IF NOT EXISTS FOR (s:Signal) ON (s.processing_status)",
     "CREATE INDEX signal_fingerprint IF NOT EXISTS FOR (s:Signal) ON (s.content_fingerprint)",
     "CREATE INDEX signal_extracted_at IF NOT EXISTS FOR (s:Signal) ON (s.extracted_at)",

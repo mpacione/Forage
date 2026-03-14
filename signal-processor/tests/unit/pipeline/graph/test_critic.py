@@ -200,3 +200,133 @@ class TestRelationshipCriticCorrections:
 
         assert result == []
         assert len(llm.calls) == 0
+
+
+class TestRelationshipCriticValidation:
+    async def test_filters_out_hallucinated_entity_names(self) -> None:
+        hallucinated = {
+            "relationships": [
+                {
+                    "source_entity_name": "Google",
+                    "target_entity_name": "GPT-5",
+                    "relationship_type": "COMPETES_WITH",
+                    "strength": 0.80,
+                    "reasoning": "Hallucinated entity",
+                }
+            ]
+        }
+        llm = FakeLLMClient(response_content=json.dumps(hallucinated))
+        critic = RelationshipCritic(llm_client=llm, model="haiku")
+
+        original = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+        ]
+
+        result = await critic.critique(
+            _make_entities(), original, "OpenAI created GPT-5."
+        )
+
+        assert result == original
+
+    async def test_filters_out_invalid_strength_values(self) -> None:
+        invalid_strength = {
+            "relationships": [
+                {
+                    "source_entity_name": "OpenAI",
+                    "target_entity_name": "GPT-5",
+                    "relationship_type": "CREATED",
+                    "strength": 1.5,
+                    "reasoning": "Invalid strength",
+                }
+            ]
+        }
+        llm = FakeLLMClient(response_content=json.dumps(invalid_strength))
+        critic = RelationshipCritic(llm_client=llm, model="haiku")
+
+        original = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+        ]
+
+        result = await critic.critique(
+            _make_entities(), original, "OpenAI created GPT-5."
+        )
+
+        assert result == original
+
+    async def test_filters_out_negative_strength(self) -> None:
+        negative = {
+            "relationships": [
+                {
+                    "source_entity_name": "OpenAI",
+                    "target_entity_name": "GPT-5",
+                    "relationship_type": "CREATED",
+                    "strength": -0.5,
+                }
+            ]
+        }
+        llm = FakeLLMClient(response_content=json.dumps(negative))
+        critic = RelationshipCritic(llm_client=llm, model="haiku")
+
+        original = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+        ]
+
+        result = await critic.critique(
+            _make_entities(), original, "OpenAI created GPT-5."
+        )
+
+        assert result == original
+
+    async def test_keeps_valid_relationships_and_filters_invalid(self) -> None:
+        mixed = {
+            "relationships": [
+                {
+                    "source_entity_name": "OpenAI",
+                    "target_entity_name": "GPT-5",
+                    "relationship_type": "CREATED",
+                    "strength": 0.95,
+                    "reasoning": "Valid",
+                },
+                {
+                    "source_entity_name": "Google",
+                    "target_entity_name": "GPT-5",
+                    "relationship_type": "COMPETES_WITH",
+                    "strength": 0.80,
+                    "reasoning": "Hallucinated entity",
+                },
+            ]
+        }
+        llm = FakeLLMClient(response_content=json.dumps(mixed))
+        critic = RelationshipCritic(llm_client=llm, model="haiku")
+
+        original = [
+            ExtractedRelationship(
+                source_entity_name="OpenAI",
+                target_entity_name="GPT-5",
+                relationship_type="CREATED",
+                strength=0.95,
+            ),
+        ]
+
+        result = await critic.critique(
+            _make_entities(), original, "OpenAI created GPT-5."
+        )
+
+        assert len(result) == 1
+        assert result[0].source_entity_name == "OpenAI"
+        assert result[0].relationship_type == "CREATED"

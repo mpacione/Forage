@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { fetchSignal, fetchRelatedSignals, fetchSearch, fetchSignalsByEntity, fetchEntity, deleteSignal } from "@/lib/api-client";
 
 export const useSignal = (signalId: string | null) => {
@@ -46,6 +47,9 @@ export const useDeleteSignal = () => {
       queryClient.invalidateQueries({ queryKey: ["signals-by-entity"] });
       queryClient.invalidateQueries({ queryKey: ["project-signals"] });
       queryClient.invalidateQueries({ queryKey: ["community-signals"] });
+    },
+    onError: () => {
+      toast.error("Failed to delete signal");
     },
   });
 };

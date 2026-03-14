@@ -253,9 +253,9 @@ export const handlers = [
 
   http.delete(`${API_BASE}/signals/:signalId`, ({ params }) => {
     const signalId = params.signalId as string;
-    const index = MOCK_SIGNALS.findIndex((s) => s.signal_id === signalId);
+    const exists = MOCK_SIGNALS.some((s) => s.signal_id === signalId);
 
-    if (index === -1) {
+    if (!exists) {
       return HttpResponse.json(
         {
           error: {
@@ -267,34 +267,28 @@ export const handlers = [
       );
     }
 
-    MOCK_SIGNALS.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
   }),
 
   http.delete(`${API_BASE}/communities/:communityId`, ({ params }) => {
     const communityId = params.communityId as string;
 
-    const communityIndex = MOCK_COMMUNITIES.findIndex((c) => c.id === communityId);
-    if (communityIndex !== -1) {
-      MOCK_COMMUNITIES.splice(communityIndex, 1);
-      return new HttpResponse(null, { status: 204 });
-    }
+    const allCommunities = [...MOCK_COMMUNITIES, ...MOCK_SUB_COMMUNITIES];
+    const exists = allCommunities.some((c) => c.id === communityId);
 
-    const subIndex = MOCK_SUB_COMMUNITIES.findIndex((c) => c.id === communityId);
-    if (subIndex !== -1) {
-      MOCK_SUB_COMMUNITIES.splice(subIndex, 1);
-      return new HttpResponse(null, { status: 204 });
-    }
-
-    return HttpResponse.json(
-      {
-        error: {
-          code: "COMMUNITY_NOT_FOUND",
-          message: `No community with ID ${communityId}`,
+    if (!exists) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: "COMMUNITY_NOT_FOUND",
+            message: `No community with ID ${communityId}`,
+          },
         },
-      },
-      { status: 404 }
-    );
+        { status: 404 }
+      );
+    }
+
+    return new HttpResponse(null, { status: 204 });
   }),
 
   http.get(`${API_BASE}/entities/:entityId`, ({ params }) => {
