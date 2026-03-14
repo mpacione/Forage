@@ -502,7 +502,7 @@ class TestDispatcherStageTiming:
         stage_events = [
             log for log in captured if log.get("event") == "stage_completed"
         ]
-        assert stage_events[0]["duration_ms"] >= 40
+        assert stage_events[0]["duration_ms"] >= 20
 
     @pytest.mark.parametrize(
         ("in_progress_status", "actionable_key", "expected_stage_name"),

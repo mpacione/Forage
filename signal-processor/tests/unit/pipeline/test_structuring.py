@@ -239,7 +239,7 @@ class TestStructuringLLMInteraction:
 
 
 class TestStructuringContentRouting:
-    async def test_routes_short_content_to_small_model(
+    async def test_uses_injected_default_model_for_short_content(
         self,
         signal_repo: InMemorySignalRepository,
     ) -> None:
@@ -247,6 +247,8 @@ class TestStructuringContentRouting:
         service = StructuringService(
             signal_repo=signal_repo,
             llm_client=llm_client,
+            default_model="test/custom-default-model",
+            long_context_model="test/custom-long-model",
         )
 
         signal = make_signal({
@@ -258,10 +260,9 @@ class TestStructuringContentRouting:
         await service.process(signal)
 
         assert len(llm_client.calls) == 1
-        model_used = llm_client.calls[0]["model"]
-        assert "haiku" in model_used.lower() or "flash" in model_used.lower()
+        assert llm_client.calls[0]["model"] == "test/custom-default-model"
 
-    async def test_routes_long_content_to_large_context_model(
+    async def test_uses_injected_long_context_model_for_long_content(
         self,
         signal_repo: InMemorySignalRepository,
     ) -> None:
@@ -269,6 +270,8 @@ class TestStructuringContentRouting:
         service = StructuringService(
             signal_repo=signal_repo,
             llm_client=llm_client,
+            default_model="test/custom-default-model",
+            long_context_model="test/custom-long-model",
         )
 
         signal = make_signal({
@@ -280,8 +283,30 @@ class TestStructuringContentRouting:
         await service.process(signal)
 
         assert len(llm_client.calls) == 1
-        model_used = llm_client.calls[0]["model"]
-        assert "flash" in model_used.lower() or "gemini" in model_used.lower()
+        assert llm_client.calls[0]["model"] == "test/custom-long-model"
+
+    async def test_uses_injected_default_model_for_medium_content(
+        self,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        llm_client = DefaultResponseLLMClient()
+        service = StructuringService(
+            signal_repo=signal_repo,
+            llm_client=llm_client,
+            default_model="test/custom-default-model",
+            long_context_model="test/custom-long-model",
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.STRUCTURING,
+            "raw_token_count": 20_000,
+        })
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        assert llm_client.calls[0]["model"] == "test/custom-default-model"
 
 
 class TestStructuringErrorHandling:

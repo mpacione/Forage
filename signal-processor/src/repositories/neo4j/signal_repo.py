@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from uuid import uuid4
 
-from neo4j import AsyncDriver
+from neo4j import AsyncDriver, AsyncManagedTransaction, Record
 
 from src.models.signal import (
     ACTIONABLE_STATUSES,
@@ -308,11 +308,14 @@ class Neo4jSignalRepository:
             s.claimed_at = datetime()
         RETURN s
         """
+        params = {"statuses": statuses, "worker_id": worker_id}
+
+        async def _claim(tx: AsyncManagedTransaction) -> Record | None:
+            result = await tx.run(query, params)
+            return await result.single()
+
         async with self._driver.session() as session:
-            result = await session.run(
-                query, {"statuses": statuses, "worker_id": worker_id}
-            )
-            record = await result.single()
+            record = await session.execute_write(_claim)
             if record is None:
                 return None
             return self._record_to_signal(record["s"])
@@ -338,15 +341,18 @@ class Neo4jSignalRepository:
             s.claimed_at = datetime()
         RETURN s
         """
+        params = {
+            "signal_id": signal_id,
+            "actionable_statuses": statuses,
+            "worker_id": worker_id,
+        }
+
+        async def _claim(tx: AsyncManagedTransaction) -> Record | None:
+            result = await tx.run(query, params)
+            return await result.single()
+
         async with self._driver.session() as session:
-            result = await session.run(
-                query, {
-                    "signal_id": signal_id,
-                    "actionable_statuses": statuses,
-                    "worker_id": worker_id,
-                }
-            )
-            record = await result.single()
+            record = await session.execute_write(_claim)
             if record is None:
                 return None
             return self._record_to_signal(record["s"])
@@ -374,18 +380,19 @@ class Neo4jSignalRepository:
             s.claimed_at = datetime()
         RETURN s
         """
+        params = {
+            "statuses": statuses,
+            "worker_id": worker_id,
+            "limit": limit,
+        }
+
+        async def _claim(tx: AsyncManagedTransaction) -> list[Record]:
+            result = await tx.run(query, params)
+            return [record async for record in result]
+
         async with self._driver.session() as session:
-            result = await session.run(
-                query, {
-                    "statuses": statuses,
-                    "worker_id": worker_id,
-                    "limit": limit,
-                }
-            )
-            signals = []
-            async for record in result:
-                signals.append(self._record_to_signal(record["s"]))
-            return signals
+            records = await session.execute_write(_claim)
+            return [self._record_to_signal(r["s"]) for r in records]
 
     async def compare_and_swap_status(
         self, signal_id: str, expected_status: str, new_status: str,

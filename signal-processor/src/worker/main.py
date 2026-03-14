@@ -121,6 +121,8 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
     structuring_service = StructuringService(
         signal_repo=signal_repo,
         llm_client=llm_client,
+        default_model=settings.llm.default_model,
+        long_context_model=settings.llm.long_context_model,
     )
     entity_service = EntityExtractionService(
         signal_repo=signal_repo,
@@ -153,6 +155,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         image_generator=image_generator,
         output_dir=Path(settings.image_generation.output_dir),
         llm_client=llm_client,
+        prompt_model=settings.llm.default_model,
     )
 
     community_enrichment_service = CommunityEnrichmentService(
@@ -161,6 +164,7 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         entity_repo=entity_repo,
         relationship_repo=relationship_repo,
         llm_client=llm_client,
+        model=settings.llm.implications_model,
     )
 
     gds_service = Neo4jGDSService(driver)

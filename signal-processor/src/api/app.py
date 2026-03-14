@@ -57,6 +57,7 @@ def create_app(
             entity_repo=entity_repo,
             relationship_repo=relationship_repo,
             llm_client=llm_client,
+            model=settings.llm.implications_model,
         )
         community_detection_service = CommunityDetectionService(
             gds_service=gds_service,

@@ -21,47 +21,10 @@ from src.worker.dispatcher import PipelineDispatcher
 from tests.conftest import (
     FakeLLMClient,
     InMemoryDeadLetterRepository,
+    InMemoryEntityRepository,
     InMemorySignalRepository,
     make_signal,
 )
-
-
-class InMemoryEntityRepository:
-    def __init__(self) -> None:
-        self._entities: dict[str, Entity] = {}
-        self._counter = 0
-
-    async def create(self, entity: Entity) -> str:
-        self._counter += 1
-        entity_id = f"ent-{self._counter}"
-        entity.id = entity_id
-        self._entities[entity_id] = entity
-        return entity_id
-
-    async def get_by_ids(self, entity_ids: list[str]) -> list[Entity]:
-        return [
-            self._entities[eid]
-            for eid in entity_ids
-            if eid in self._entities
-        ]
-
-    async def find_by_name(self, name: str) -> Entity | None:
-        return next(
-            (e for e in self._entities.values() if e.name.lower() == name.lower()),
-            None,
-        )
-
-    async def find_similar_by_embedding(
-        self, embedding: list[float], threshold: float
-    ) -> list[Entity]:
-        return []
-
-    async def merge_descriptions(
-        self, entity_id: str, new_description: str
-    ) -> None:
-        entity = self._entities.get(entity_id)
-        if entity is not None:
-            entity.mention_count += 1
 
 
 class InMemoryRelationshipRepository:

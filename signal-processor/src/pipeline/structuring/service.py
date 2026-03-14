@@ -15,18 +15,6 @@ from src.repositories.protocols import LLMClient, SignalRepository
 SHORT_TOKEN_THRESHOLD = 4_000
 MEDIUM_TOKEN_THRESHOLD = 50_000
 
-SHORT_MODEL = "anthropic/claude-haiku-4-5-20251001"
-MEDIUM_MODEL = "anthropic/claude-haiku-4-5-20251001"
-LONG_MODEL = "gemini/gemini-2.5-flash"
-
-
-def _select_model(token_count: int) -> str:
-    if token_count <= SHORT_TOKEN_THRESHOLD:
-        return SHORT_MODEL
-    if token_count <= MEDIUM_TOKEN_THRESHOLD:
-        return MEDIUM_MODEL
-    return LONG_MODEL
-
 
 def _build_user_prompt(signal: Signal) -> str:
     return load_prompt(
@@ -78,12 +66,21 @@ class StructuringService:
         self,
         signal_repo: SignalRepository,
         llm_client: LLMClient,
+        default_model: str = "anthropic/claude-haiku-4-5-20251001",
+        long_context_model: str = "gemini/gemini-2.5-flash",
     ) -> None:
         self._signal_repo = signal_repo
         self._llm_client = llm_client
+        self._default_model = default_model
+        self._long_context_model = long_context_model
+
+    def _select_model(self, token_count: int) -> str:
+        if token_count <= MEDIUM_TOKEN_THRESHOLD:
+            return self._default_model
+        return self._long_context_model
 
     async def process(self, signal: Signal) -> None:
-        model = _select_model(signal.raw_token_count)
+        model = self._select_model(signal.raw_token_count)
 
         messages = [
             {"role": "system", "content": load_prompt("structuring/system.txt")},

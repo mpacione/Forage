@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import math
-
 import pytest
 
 from src.models.entity import Entity, EntityRelationship
@@ -12,7 +10,7 @@ from src.pipeline.graph.service import (
     GraphLinkingService,
     deduplicate_bidirectional,
 )
-from tests.conftest import InMemorySignalRepository, make_signal
+from tests.conftest import InMemoryEntityRepository, InMemorySignalRepository, make_signal
 
 
 class FakeRelationshipExtractor:
@@ -32,49 +30,6 @@ class FakeRelationshipExtractor:
         if self._error is not None:
             raise self._error
         return self._results
-
-
-class InMemoryEntityRepository:
-    def __init__(self) -> None:
-        self._entities: dict[str, Entity] = {}
-        self._counter = 0
-
-    async def create(self, entity: Entity) -> str:
-        self._counter += 1
-        entity_id = f"ent-{self._counter}"
-        entity.id = entity_id
-        self._entities[entity_id] = entity
-        return entity_id
-
-    async def get_by_ids(self, entity_ids: list[str]) -> list[Entity]:
-        return [
-            self._entities[eid]
-            for eid in entity_ids
-            if eid in self._entities
-        ]
-
-    async def find_by_name(self, name: str) -> Entity | None:
-        return next(
-            (e for e in self._entities.values() if e.name.lower() == name.lower()),
-            None,
-        )
-
-    async def find_similar_by_embedding(
-        self, embedding: list[float], threshold: float
-    ) -> list[Entity]:
-        results = []
-        for entity in self._entities.values():
-            if entity.embedding is None:
-                continue
-            score = _cosine_similarity(embedding, entity.embedding)
-            if score >= threshold:
-                results.append(entity)
-        return results
-
-    async def merge_descriptions(
-        self, entity_id: str, new_description: str
-    ) -> None:
-        pass
 
 
 class InMemoryRelationshipRepository:
@@ -105,17 +60,6 @@ class InMemoryRelationshipRepository:
             for r in self._relationships.values()
             if r.signal_id == signal_id
         ]
-
-
-def _cosine_similarity(a: list[float], b: list[float]) -> float:
-    if len(a) != len(b):
-        return 0.0
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    norm_a = math.sqrt(sum(x * x for x in a))
-    norm_b = math.sqrt(sum(x * x for x in b))
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return dot / (norm_a * norm_b)
 
 
 def _sample_entities() -> tuple[Entity, Entity, Entity]:

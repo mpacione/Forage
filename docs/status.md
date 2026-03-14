@@ -94,7 +94,15 @@ Key fixes:
 - **Dead code**: Removed STATUS_TRANSITIONS, unused models, empty files, unused variables/parameters
 - **Datetime handling**: Neo4j DateTime conversion in community_repo and dead_letter_repo
 
-Deferred: signal claim race condition (#13), sys.modules hack (#17-18), signal mutation pattern (S1), hardcoded model identifiers (S4), test quality (#33-34).
+Additionally fixed (deferred items session):
+- **Signal claim race condition** (#13): Migrated claim methods to `session.execute_write()` for proper Neo4j write transaction locking
+- **Hardcoded model identifiers** (S4): All services now accept model strings via constructor injection, wired from `LLMSettings`
+- **Test quality** (#33): Consolidated 5 diverging `InMemoryEntityRepository` fakes into single shared implementation in `tests/conftest.py`
+- **Test quality** (#34): Replaced `asyncio.sleep()` polling in 7 worker tests with `asyncio.Event`-based synchronization
+
+E2E verification: `test_batch_reprocess` and `test_search_and_traversal_after_pipeline` pass; `test_url_through_full_pipeline` fails on missing `ANTHROPIC_API_KEY` (environment issue, not a regression).
+
+Remaining deferred: sys.modules hack (#17-18 — requires monorepo package renaming), signal mutation pattern (S1 — requires architectural decision on immutability).
 
 ## Roadmap
 

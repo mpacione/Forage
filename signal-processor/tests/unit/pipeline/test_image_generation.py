@@ -804,6 +804,36 @@ class TestImageFileSaving:
         assert (tmp_path / f"{signal_id}.png").exists()
 
 
+class TestImageGenerationModelInjection:
+    async def test_uses_injected_prompt_model(
+        self, tmp_path: Path
+    ) -> None:
+        signal_repo = InMemorySignalRepository()
+        llm_client = _make_llm_client()
+        generator = FakeImageGenerator(result=DEFAULT_IMAGE_RESULT)
+
+        from src.pipeline.image_generation.service import ImageGenerationService
+
+        service = ImageGenerationService(
+            signal_repo=signal_repo,
+            image_generator=generator,
+            output_dir=tmp_path,
+            llm_client=llm_client,
+            prompt_model="test/custom-prompt-model",
+        )
+
+        signal = make_signal({
+            "processing_status": ProcessingStatus.IMPLICATIONS_ENRICHED,
+        })
+        signal.card = _make_card()
+        await signal_repo.create(signal)
+
+        await service.process(signal)
+
+        assert len(llm_client.calls) == 1
+        assert llm_client.calls[0]["model"] == "test/custom-prompt-model"
+
+
 class TestImageGenerationAuthErrorPropagation:
     async def test_auth_error_propagates_through_service(
         self, tmp_path: Path

@@ -20,9 +20,11 @@ class FakeDispatcher:
         self.dispatched: list[Signal] = []
         self._error = error
         self._should_halt = should_halt
+        self.dispatched_event: asyncio.Event = asyncio.Event()
 
     async def dispatch(self, signal: Signal) -> bool:
         self.dispatched.append(signal)
+        self.dispatched_event.set()
         if self._error is not None:
             raise self._error
         return self._should_halt
@@ -139,9 +141,9 @@ class TestPollingWorkerRunLoop:
         worker = _make_worker(signal_repo, dispatcher, poll_interval=0.01)
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.02)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert task.done()
 
@@ -156,9 +158,9 @@ class TestPollingWorkerRunLoop:
         worker = _make_worker(signal_repo, dispatcher, poll_interval=0.01)
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(dispatcher.dispatched_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert len(dispatcher.dispatched) >= 1
 
@@ -180,9 +182,9 @@ class TestPollingWorkerErrorResilience:
         worker = _make_worker(signal_repo, failing_dispatcher, poll_interval=0.01)
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(failing_dispatcher.dispatched_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert task.done()
 
@@ -311,9 +313,9 @@ class TestPollBatch:
         )
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(dispatcher.dispatched_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert len(dispatcher.dispatched) >= 1
 
@@ -569,9 +571,9 @@ class TestStuckSignalRecovery:
         )
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.1)
+        await asyncio.wait_for(dispatcher.dispatched_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         updated = await signal_repo.get_by_id(signal_id)
         assert updated is not None

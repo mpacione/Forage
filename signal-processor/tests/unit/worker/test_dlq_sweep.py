@@ -248,9 +248,15 @@ class TestSweepTimerInRunLoop:
         worker._last_sweep_time = 0.0
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.1)
+
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            retried_entry = dead_letter_repo._entries[entry_id]
+            if retried_entry.retry_count >= 1:
+                break
+
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         retried_entry = dead_letter_repo._entries[entry_id]
         assert retried_entry.retry_count >= 1

@@ -9,7 +9,7 @@ from src.models.entity import Entity, EntityRelationship
 from src.models.signal import ProcessingStatus, Sentiment, SignalCard
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.repositories.protocols import LLMResponse
-from tests.conftest import FakeLLMClient, InMemorySignalRepository, make_signal
+from tests.conftest import FakeLLMClient, InMemoryEntityRepository, InMemorySignalRepository, make_signal
 
 KNOWN_SIGNAL_ID = "sig-implications-test"
 
@@ -36,37 +36,6 @@ class DefaultImplicationsLLMClient(FakeLLMClient):
     ) -> LLMResponse:
         self.calls.append({"model": model, "messages": messages})
         return self._default_response
-
-
-class InMemoryEntityRepository:
-    def __init__(self) -> None:
-        self._entities: dict[str, Entity] = {}
-
-    async def create(self, entity: Entity) -> str:
-        entity_id = entity.id or f"ent-{len(self._entities) + 1}"
-        entity.id = entity_id
-        self._entities[entity_id] = entity
-        return entity_id
-
-    async def get_by_ids(self, entity_ids: list[str]) -> list[Entity]:
-        return [
-            self._entities[eid]
-            for eid in entity_ids
-            if eid in self._entities
-        ]
-
-    async def find_by_name(self, name: str) -> Entity | None:
-        return None
-
-    async def find_similar_by_embedding(
-        self, embedding: list[float], threshold: float
-    ) -> list[Entity]:
-        return []
-
-    async def merge_descriptions(
-        self, entity_id: str, new_description: str
-    ) -> None:
-        pass
 
 
 class InMemoryRelationshipRepository:

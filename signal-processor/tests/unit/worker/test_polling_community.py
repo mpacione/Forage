@@ -12,9 +12,11 @@ from tests.conftest import InMemorySignalRepository, make_signal
 class FakeDispatcher:
     def __init__(self) -> None:
         self.dispatched: list = []
+        self.dispatched_event: asyncio.Event = asyncio.Event()
 
     async def dispatch(self, signal) -> bool:
         self.dispatched.append(signal)
+        self.dispatched_event.set()
         return False
 
 
@@ -22,9 +24,11 @@ class FakeCommunityDetectionService:
     def __init__(self) -> None:
         self.detect_call_count = 0
         self.detect_results: list[bool] = [True]
+        self.detected_event: asyncio.Event = asyncio.Event()
 
     async def detect_if_needed(self) -> bool:
         self.detect_call_count += 1
+        self.detected_event.set()
         if self.detect_results:
             return self.detect_results[
                 min(self.detect_call_count - 1, len(self.detect_results) - 1)
@@ -63,9 +67,9 @@ class TestPollingWorkerCommunityDetection:
         )
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.1)
+        await asyncio.wait_for(community_service.detected_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert community_service.detect_call_count >= 1
 
@@ -84,9 +88,9 @@ class TestPollingWorkerCommunityDetection:
         )
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.02)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert community_service.detect_call_count == 0
 
@@ -110,9 +114,9 @@ class TestPollingWorkerCommunityDetection:
         )
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.1)
+        await asyncio.wait_for(dispatcher.dispatched_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert len(dispatcher.dispatched) >= 1
 
@@ -133,8 +137,8 @@ class TestPollingWorkerCommunityDetection:
         )
 
         task = asyncio.create_task(worker.run())
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(dispatcher.dispatched_event.wait(), timeout=2.0)
         worker.request_shutdown()
-        await asyncio.wait_for(task, timeout=1.0)
+        await asyncio.wait_for(task, timeout=2.0)
 
         assert len(dispatcher.dispatched) >= 1

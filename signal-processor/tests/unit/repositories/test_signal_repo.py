@@ -1004,13 +1004,13 @@ class TestClaimById:
     async def test_neo4j_claim_by_id_uses_where_guard(self) -> None:
         driver = make_mock_driver()
         session = get_session(driver)
-        session.run.return_value.single.return_value = None
+        session.tx.run.return_value.single.return_value = None
 
         repo = Neo4jSignalRepository(driver)
         result = await repo.claim_by_id("sig-123", "test-worker")
 
         assert result is None
-        call_args = session.run.call_args
+        call_args = session.tx.run.call_args
         query = call_args[0][0]
         params = call_args[0][1]
         assert "s.id = $signal_id" in query
@@ -1021,29 +1021,29 @@ class TestClaimById:
     async def test_neo4j_claim_by_id_case_has_else_clause(self) -> None:
         driver = make_mock_driver()
         session = get_session(driver)
-        session.run.return_value.single.return_value = None
+        session.tx.run.return_value.single.return_value = None
 
         repo = Neo4jSignalRepository(driver)
         await repo.claim_by_id("sig-123", "test-worker")
 
-        query = session.run.call_args[0][0]
+        query = session.tx.run.call_args[0][0]
         assert "ELSE s.processing_status" in query
 
     async def test_neo4j_claim_next_actionable_case_has_else_clause(self) -> None:
         driver = make_mock_driver()
         session = get_session(driver)
-        session.run.return_value.single.return_value = None
+        session.tx.run.return_value.single.return_value = None
 
         repo = Neo4jSignalRepository(driver)
         await repo.claim_next_actionable("test-worker")
 
-        query = session.run.call_args[0][0]
+        query = session.tx.run.call_args[0][0]
         assert "ELSE s.processing_status" in query
 
     async def test_neo4j_claim_next_actionable_batch_case_has_else_clause(self) -> None:
         driver = make_mock_driver()
         session = get_session(driver)
-        result_mock = session.run.return_value
+        result_mock = session.tx.run.return_value
 
         async def _empty_aiter() -> AsyncIterator:  # type: ignore[type-arg]
             return
@@ -1054,5 +1054,5 @@ class TestClaimById:
         repo = Neo4jSignalRepository(driver)
         await repo.claim_next_actionable_batch("test-worker", 5)
 
-        query = session.run.call_args[0][0]
+        query = session.tx.run.call_args[0][0]
         assert "ELSE s.processing_status" in query

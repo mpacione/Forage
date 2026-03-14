@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import math
-
 import pytest
 import structlog.testing
 
@@ -20,7 +18,7 @@ from src.pipeline.entities.service import (
     filter_author_entities,
     filter_source_publication,
 )
-from tests.conftest import InMemorySignalRepository, make_signal
+from tests.conftest import InMemoryEntityRepository, InMemorySignalRepository, make_signal
 from tests.unit.pipeline.test_embedding import FakeEmbeddingService
 
 
@@ -41,60 +39,6 @@ class FakeEntityExtractor:
         if self._error is not None:
             raise self._error
         return self._results
-
-
-class InMemoryEntityRepository:
-    def __init__(self) -> None:
-        self._entities: dict[str, Entity] = {}
-        self._counter = 0
-
-    async def create(self, entity: Entity) -> str:
-        self._counter += 1
-        entity_id = f"ent-{self._counter}"
-        entity.id = entity_id
-        self._entities[entity_id] = entity
-        return entity_id
-
-    async def find_by_name(self, name: str) -> Entity | None:
-        return next(
-            (e for e in self._entities.values() if e.name.lower() == name.lower()),
-            None,
-        )
-
-    async def find_similar_by_embedding(
-        self, embedding: list[float], threshold: float
-    ) -> list[Entity]:
-        results = []
-        for entity in self._entities.values():
-            if entity.embedding is None:
-                continue
-            score = _cosine_similarity(embedding, entity.embedding)
-            if score >= threshold:
-                results.append(entity)
-        return results
-
-    async def merge_descriptions(
-        self, entity_id: str, new_description: str
-    ) -> None:
-        entity = self._entities.get(entity_id)
-        if entity is not None:
-            if new_description:
-                if entity.description:
-                    entity.description = f"{entity.description}|||{new_description}"
-                else:
-                    entity.description = new_description
-            entity.mention_count += 1
-
-
-def _cosine_similarity(a: list[float], b: list[float]) -> float:
-    if len(a) != len(b):
-        return 0.0
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    norm_a = math.sqrt(sum(x * x for x in a))
-    norm_b = math.sqrt(sum(x * x for x in b))
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return dot / (norm_a * norm_b)
 
 
 SAMPLE_MARKDOWN = (

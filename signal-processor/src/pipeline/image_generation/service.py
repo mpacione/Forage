@@ -31,9 +31,6 @@ def _sentiment_descriptor(polarity: float) -> str:
     return "neutral, analytical"
 
 
-DEFAULT_PROMPT_MODEL = "anthropic/claude-haiku-4-5-20251001"
-
-
 def _get_extension(mime_type: str) -> str:
     return MIME_TO_EXTENSION.get(mime_type, ".png")
 
@@ -63,7 +60,7 @@ class ImageGenerationService:
         image_generator: ImageGenerator,
         output_dir: Path,
         llm_client: LLMClient,
-        prompt_model: str = DEFAULT_PROMPT_MODEL,
+        prompt_model: str = "anthropic/claude-haiku-4-5-20251001",
     ) -> None:
         self._signal_repo = signal_repo
         self._image_generator = image_generator

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -483,14 +484,25 @@ class InMemoryDeadLetterRepository:
         )
 
 
+def _cosine_similarity(a: list[float], b: list[float]) -> float:
+    if len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(x * x for x in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return dot / (norm_a * norm_b)
+
+
 class InMemoryEntityRepository:
     def __init__(self) -> None:
         self._entities: dict[str, Entity] = {}
+        self._counter = 0
 
     async def create(self, entity: Entity) -> str:
-        from uuid import uuid4
-
-        entity_id = entity.id or str(uuid4())
+        self._counter += 1
+        entity_id = entity.id or f"ent-{self._counter}"
         entity.id = entity_id
         self._entities[entity_id] = entity
         return entity_id
@@ -508,6 +520,30 @@ class InMemoryEntityRepository:
             (e for e in self._entities.values() if e.name.lower() == name_lower),
             None,
         )
+
+    async def find_similar_by_embedding(
+        self, embedding: list[float], threshold: float
+    ) -> list[Entity]:
+        results = []
+        for entity in self._entities.values():
+            if entity.embedding is None:
+                continue
+            score = _cosine_similarity(embedding, entity.embedding)
+            if score >= threshold:
+                results.append(entity)
+        return results
+
+    async def merge_descriptions(
+        self, entity_id: str, new_description: str
+    ) -> None:
+        entity = self._entities.get(entity_id)
+        if entity is not None:
+            if new_description:
+                if entity.description:
+                    entity.description = f"{entity.description}|||{new_description}"
+                else:
+                    entity.description = new_description
+            entity.mention_count += 1
 
 
 class InMemoryRelationshipRepository:

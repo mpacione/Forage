@@ -258,6 +258,34 @@ class TestCommunityEnrichmentSuccess:
         assert len(signal_lines) <= 20
 
 
+class TestCommunityEnrichmentModelInjection:
+    async def test_uses_injected_model(
+        self,
+        community_repo: InMemoryCommunityRepository,
+        entity_repo: InMemoryEntityRepository,
+        relationship_repo: InMemoryRelationshipRepository,
+        signal_repo: InMemorySignalRepository,
+    ) -> None:
+        await _setup_community_with_members(
+            community_repo, entity_repo, relationship_repo, signal_repo
+        )
+
+        llm_client = DefaultCommunityLLMClient()
+        service = CommunityEnrichmentService(
+            community_repo=community_repo,
+            signal_repo=signal_repo,
+            entity_repo=entity_repo,
+            relationship_repo=relationship_repo,
+            llm_client=llm_client,
+            model="test/custom-enrichment-model",
+        )
+
+        await service.enrich("comm-1")
+
+        assert len(llm_client.calls) == 1
+        assert llm_client.calls[0]["model"] == "test/custom-enrichment-model"
+
+
 class TestCommunityEnrichmentSkipsWhenNoMembers:
     async def test_skips_when_no_member_entities(
         self,
