@@ -42,6 +42,7 @@ export default function ProjectPage() {
       <UrlImportDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
+        projectId={params.projectId}
       />
     </>
   );

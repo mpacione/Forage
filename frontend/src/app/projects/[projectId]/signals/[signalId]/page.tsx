@@ -53,6 +53,7 @@ export default function SignalRoutePage() {
       <UrlImportDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
+        projectId={params.projectId}
       />
     </>
   );

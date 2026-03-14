@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "@/mocks/server";
 import { createQueryWrapper } from "@/lib/test-utils";
 import { UrlImportDrawer } from "./url-import-drawer";
@@ -246,5 +247,202 @@ describe("UrlImportDrawer", () => {
     });
 
     expect(screen.getAllByText("Queued")).toHaveLength(2);
+  });
+
+  it("should show processing status after polling the signal", async () => {
+    const signalId = "sig-poll-test";
+
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          { signal_id: signalId, processing_status: "pending" },
+          { status: 201 }
+        );
+      }),
+      http.get(`${API_BASE}/signals/${signalId}`, () => {
+        return HttpResponse.json({
+          signal_id: signalId,
+          processing_status: "extracting",
+          card: null,
+          entity_ids: null,
+        });
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} projectId="proj-1" />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Extracting…")).toBeInTheDocument();
+    });
+  });
+
+  it("should show completed status with check icon after signal completes", async () => {
+    const signalId = "sig-complete-test";
+
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          { signal_id: signalId, processing_status: "pending" },
+          { status: 201 }
+        );
+      }),
+      http.get(`${API_BASE}/signals/${signalId}`, () => {
+        return HttpResponse.json({
+          signal_id: signalId,
+          processing_status: "completed",
+          card: null,
+          entity_ids: null,
+        });
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} projectId="proj-1" />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Completed")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("status-icon-completed")).toBeInTheDocument();
+  });
+
+  it("should show failed status with error icon after signal fails", async () => {
+    const signalId = "sig-fail-test";
+
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          { signal_id: signalId, processing_status: "pending" },
+          { status: 201 }
+        );
+      }),
+      http.get(`${API_BASE}/signals/${signalId}`, () => {
+        return HttpResponse.json({
+          signal_id: signalId,
+          processing_status: "failed",
+          card: null,
+          entity_ids: null,
+        });
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} projectId="proj-1" />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Failed")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("status-icon-failed")).toBeInTheDocument();
+  });
+
+  it("should show spinner icon for in-progress status", async () => {
+    const signalId = "sig-spinner-test";
+
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          { signal_id: signalId, processing_status: "pending" },
+          { status: 201 }
+        );
+      }),
+      http.get(`${API_BASE}/signals/${signalId}`, () => {
+        return HttpResponse.json({
+          signal_id: signalId,
+          processing_status: "structuring",
+          card: null,
+          entity_ids: null,
+        });
+      })
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} projectId="proj-1" />, {
+      wrapper: createQueryWrapper(),
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Structuring…")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("status-icon-processing")).toBeInTheDocument();
+  });
+
+  it("should invalidate project signals when a signal reaches terminal status", async () => {
+    const signalId = "sig-invalidate-test";
+
+    server.use(
+      http.post(`${API_BASE}/signals`, () => {
+        return HttpResponse.json(
+          { signal_id: signalId, processing_status: "pending" },
+          { status: 201 }
+        );
+      }),
+      http.get(`${API_BASE}/signals/${signalId}`, () => {
+        return HttpResponse.json({
+          signal_id: signalId,
+          processing_status: "completed",
+          card: null,
+          entity_ids: null,
+        });
+      })
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: 0 },
+      },
+    });
+
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        {children}
+      </QueryClientProvider>
+    );
+
+    const user = userEvent.setup();
+
+    render(<UrlImportDrawer {...defaultProps} projectId="proj-1" />, {
+      wrapper: Wrapper,
+    });
+
+    const input = screen.getByPlaceholderText(/paste a url/i);
+    await user.type(input, "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: /add signal/i }));
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["project-signals", "proj-1"],
+      });
+    });
   });
 });

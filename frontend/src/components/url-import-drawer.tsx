@@ -1,31 +1,85 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { X, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { createSignal, ApiError } from "@/lib/api-client";
+import { createSignal, fetchSignal, ApiError } from "@/lib/api-client";
+import {
+  getStatusDisplay,
+  isTerminalStatus,
+  type StatusVariant,
+} from "@/lib/processing-status";
+import type { ProcessingStatus } from "@/schemas/signals";
 
 type UrlImportDrawerProps = {
   isOpen: boolean;
   onClose: () => void;
+  projectId?: string;
 };
 
 type QueueEntry = {
   url: string;
   status: "queued" | "failed";
+  signalId?: string;
 };
 
-export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
+const POLL_INTERVAL_MS = 2000;
+
+const StatusIcon = ({ variant }: { variant: StatusVariant }) => {
+  if (variant === "processing") {
+    return (
+      <Loader2
+        className="h-3 w-3 animate-spin"
+        data-testid="status-icon-processing"
+      />
+    );
+  }
+  if (variant === "completed") {
+    return (
+      <CheckCircle2
+        className="h-3 w-3 text-green-600"
+        data-testid="status-icon-completed"
+      />
+    );
+  }
+  if (variant === "failed") {
+    return (
+      <XCircle
+        className="h-3 w-3 text-red-600"
+        data-testid="status-icon-failed"
+      />
+    );
+  }
+  return null;
+};
+
+const VARIANT_CLASSES: Record<StatusVariant, string> = {
+  queued: "bg-green-100 text-green-700",
+  processing: "bg-blue-100 text-blue-700",
+  completed: "bg-green-100 text-green-700",
+  failed: "bg-red-100 text-red-700",
+};
+
+export const UrlImportDrawer = ({
+  isOpen,
+  onClose,
+  projectId,
+}: UrlImportDrawerProps) => {
   const [url, setUrl] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const queryClient = useQueryClient();
+  const invalidatedSignalIds = useRef<Set<string>>(new Set());
 
   const mutation = useMutation({
     mutationFn: (submittedUrl: string) => createSignal(submittedUrl),
-    onSuccess: (_data, submittedUrl) => {
-      setQueue((prev) => [...prev, { url: submittedUrl, status: "queued" }]);
+    onSuccess: (data, submittedUrl) => {
+      setQueue((prev) => [
+        ...prev,
+        { url: submittedUrl, status: "queued", signalId: data.signal_id },
+      ]);
       setUrl("");
       setValidationError(null);
       setApiError(null);
@@ -33,12 +87,60 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
     onError: (error: Error, submittedUrl) => {
       setQueue((prev) => [...prev, { url: submittedUrl, status: "failed" }]);
       const message =
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong";
+        error instanceof ApiError ? error.message : "Something went wrong";
       setApiError(message);
     },
   });
+
+  const pollableEntries = queue.filter(
+    (entry): entry is QueueEntry & { signalId: string } =>
+      entry.signalId !== undefined && entry.status === "queued"
+  );
+
+  const signalQueries = useQueries({
+    queries: pollableEntries.map((entry) => ({
+      queryKey: ["signal-poll", entry.signalId],
+      queryFn: () => fetchSignal(entry.signalId),
+      refetchInterval: (query: { state: { data?: { processing_status: string } } }) => {
+        const status = query.state.data?.processing_status;
+        if (status && isTerminalStatus(status as ProcessingStatus)) {
+          return false;
+        }
+        return POLL_INTERVAL_MS;
+      },
+    })),
+  });
+
+  const polledStatuses = new Map<string, ProcessingStatus>();
+  pollableEntries.forEach((entry, index) => {
+    const query = signalQueries[index];
+    if (query?.data?.processing_status) {
+      polledStatuses.set(
+        entry.signalId,
+        query.data.processing_status as ProcessingStatus
+      );
+    }
+  });
+
+  useEffect(() => {
+    if (!projectId) return;
+
+    const hasNewTerminal = Array.from(polledStatuses.entries()).some(
+      ([signalId, status]) =>
+        isTerminalStatus(status) && !invalidatedSignalIds.current.has(signalId)
+    );
+
+    if (hasNewTerminal) {
+      polledStatuses.forEach((status, signalId) => {
+        if (isTerminalStatus(status)) {
+          invalidatedSignalIds.current.add(signalId);
+        }
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["project-signals", projectId],
+      });
+    }
+  }, [polledStatuses, projectId, queryClient]);
 
   const handleSubmit = () => {
     setApiError(null);
@@ -97,26 +199,34 @@ export const UrlImportDrawer = ({ isOpen, onClose }: UrlImportDrawerProps) => {
 
       {queue.length > 0 && (
         <div className="flex flex-col gap-2 border-t p-4">
-          {queue.map((entry, i) => (
-            <div
-              key={`${entry.url}-${i}`}
-              className="flex items-center justify-between text-sm"
-            >
-              <span className="truncate mr-2">
-                {new URL(entry.url).hostname}
-                {new URL(entry.url).pathname}
-              </span>
-              <span
-                className={
-                  entry.status === "queued"
-                    ? "shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700"
-                    : "shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700"
-                }
+          {queue.map((entry, i) => {
+            const polledStatus = entry.signalId
+              ? polledStatuses.get(entry.signalId)
+              : undefined;
+            const displayStatus = polledStatus
+              ? getStatusDisplay(polledStatus)
+              : entry.status === "failed"
+                ? { label: "Failed", variant: "failed" as StatusVariant }
+                : { label: "Queued", variant: "queued" as StatusVariant };
+
+            return (
+              <div
+                key={`${entry.url}-${i}`}
+                className="flex items-center justify-between text-sm"
               >
-                {entry.status === "queued" ? "Queued" : "Failed"}
-              </span>
-            </div>
-          ))}
+                <span className="truncate mr-2">
+                  {new URL(entry.url).hostname}
+                  {new URL(entry.url).pathname}
+                </span>
+                <span
+                  className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs ${VARIANT_CLASSES[displayStatus.variant]}`}
+                >
+                  <StatusIcon variant={displayStatus.variant} />
+                  {displayStatus.label}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </aside>

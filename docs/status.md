@@ -1,6 +1,6 @@
 # System Status
 
-Last updated: 2026-03-13
+Last updated: 2026-03-14
 
 ## Pipeline stages
 
@@ -78,6 +78,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | Community detail page | Full-page community view with hero image, description, findings (color-coded callout borders), dominant topics, health scores (cohesion/modularity/stability progress bars), activity trend, relevance rank, entity types, relationship types, source domains. Sub-communities and signals in masonry grids with pagination. | `frontend/src/components/community-page.tsx` |
 | Infinite scroll pagination | Frontend project signals and community signals use `useInfiniteQuery` with "Load more" button | `hooks/use-projects.ts`, `components/project-feed.tsx`, `components/signal-masonry.tsx` |
 | URL ingestion CLI | Single-file ingestion by default (`scripts/ingest_urls.py <file>`), `--all` flag for directory-wide ingestion. Validates, normalizes, deduplicates against DB. Works from any working directory via `sys.path` fix. | `scripts/ingest_urls.py`, `src/batch/parser.py`, `src/batch/ingestion.py` |
+| Live signal status polling | URL import drawer polls `GET /signals/:id` every 2s per queued signal. Visual indicators: spinner (processing), check (completed), X (failed). Stops polling on terminal status. Invalidates project signal feed on completion. | `frontend/src/lib/processing-status.ts`, `frontend/src/components/url-import-drawer.tsx` |
 
 ## Roadmap
 
@@ -92,7 +93,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 | 7 | Signal claiming & race condition prevention | ✅ Done | Atomic fetch-and-claim, compare-and-swap dispatch, TTL-based stuck signal recovery |
 | 8 | Extraction quality refinement | ✅ Done | Entity type alignment, expanded blocklist, product/person disambiguation, IS_A abbreviation filtering, horizon calibration, sentiment calibration, CREATED direction guard |
 | 9 | Multi-signal concurrency | ✅ Done | `max_concurrent_signals=10` for parallel pipeline processing; per-stage semaphores, batch APIs, and LiteLLM Router documented for future implementation |
-| 10 | Frontend | In progress | Web UI for browsing signals, entities, relationships, communities. Card redesign, masonry grid, search, sort, signal page (full-page detail with two-column layout, relationships, related signals), community detail page (hero image, description, findings, health scores, activity trend, sub-communities, signal feed), entity pages all implemented. Responsive masonry (1-8 columns scaling to screen width), large-screen text scaling (2560px+) on cards and detail pages. Consistent card sizing across all views via margin/padding gutter pattern. 281 tests passing. |
+| 10 | Frontend | In progress | Web UI for browsing signals, entities, relationships, communities. Card redesign, masonry grid, search, sort, signal page (full-page detail with two-column layout, relationships, related signals), community detail page (hero image, description, findings, health scores, activity trend, sub-communities, signal feed), entity pages all implemented. Responsive masonry (1-8 columns scaling to screen width), large-screen text scaling (2560px+) on cards and detail pages. URL import drawer with live processing status polling (2s interval, visual indicators, auto feed refresh on completion). 299 tests passing. |
 | 11 | Community object model expansion | ✅ Done | Tier 2 enrichment fields (entity_count, dominant_topics, dominant_entity_types, dominant_relationship_types, source_domains, source_diversity) on Community model, repository, and API responses. Community enrichment service generates LLM-powered thematic titles and descriptions — wired in both worker (automatic) and API (on-demand). Hero images and thumbnail URLs served through API. Frontend schema, card UI, and responsive layout complete. |
 | 12 | Batch API mode | Pending | Anthropic/Gemini batch APIs for 50% cost savings on bulk processing (14K Slack URLs) |
 | 13 | Per-stage concurrency | Pending | Separate semaphores per pipeline stage tuned to each API's rate limits |
@@ -104,7 +105,7 @@ All six stages are operational. Submit a URL via `POST /signals` and the worker 
 - [x] Image generation (Gemini API) for missing hero images
 - [x] Community enrichment — Tier 2 analytical fields (entity_count, dominant_topics, etc.), LLM-generated thematic titles and descriptions, hero image and thumbnail URL serving
 - [ ] Span anchoring — store character positions for provenance/citation features (deferred)
-- [ ] Frontend — card redesign, masonry grid, search/sort, signal detail page (two-column, full-page), community detail page (full-page with metadata/findings/health), entity pages, responsive scaling (cards + detail pages) all done; URL import complete; remaining spec gaps in progress
+- [ ] Frontend — card redesign, masonry grid, search/sort, signal detail page, community detail page, entity pages, responsive scaling all done; URL import with live status polling complete; remaining spec gaps in progress
 - [x] Signal claiming & race condition prevention — atomic claim, CAS dispatch, TTL stuck signal recovery
 - [x] Extraction quality refinement — entity type alignment, expanded blocklist, product/person disambiguation, prompt calibration
 - [ ] Failed signal recovery — DLQ-based retry with alternate sources, URL mutation, manual triage

@@ -47,6 +47,7 @@ export default function CommunityRoutePage() {
       <UrlImportDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
+        projectId={params.projectId}
       />
     </>
   );

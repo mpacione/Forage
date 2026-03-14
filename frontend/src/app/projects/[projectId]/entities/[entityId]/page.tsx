@@ -53,6 +53,7 @@ export default function EntityRoutePage() {
       <UrlImportDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
+        projectId={params.projectId}
       />
     </>
   );

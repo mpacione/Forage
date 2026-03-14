@@ -1830,6 +1830,34 @@ Production impact: 1770 DLQ entries accumulated for only 69 unique url+stage com
 
 Cleaned up 1701 duplicate entries from the production database post-fix.
 
+### Add Signal drawer — live processing status
+
+The URL Import Drawer showed a static "Queued" badge after submitting a URL, with no visibility into whether the signal was processing, completed, or failed. The `createSignal` API already returned `signal_id` but the drawer discarded it.
+
+**Problem**: Users had no feedback after adding a signal. The badge never changed from "Queued", making it unclear whether the system was working.
+
+**Solution**: Poll `GET /signals/:id` every 2 seconds for each queued signal and display live status updates with visual indicators.
+
+**Implementation**:
+
+- New `processing-status.ts` pure module — `getStatusDisplay()` maps all 15 `ProcessingStatus` values to human-readable labels and visual variants (queued/processing/completed/failed); `isTerminalStatus()` identifies completed/failed as terminal
+- `QueueEntry` type extended with optional `signalId` field, captured from `createSignal` response
+- `useQueries` (React Query) polls `fetchSignal(signalId)` with `refetchInterval: 2000ms` for each queued entry; stops polling when terminal status reached (`refetchInterval` returns `false`)
+- Visual indicators: `Loader2` spinner (blue, animate-spin) for processing stages, `CheckCircle2` (green) for completed, `XCircle` (red) for failed
+- Color-coded badge backgrounds: blue for processing, green for queued/completed, red for failed
+- `projectId` prop added to drawer, threaded from all 4 route pages
+- `useEffect` watches for terminal status → invalidates `["project-signals", projectId]` query, auto-refreshing the signal feed
+- Deduplication via `invalidatedSignalIds` ref prevents redundant invalidation calls
+
+**Key decisions**:
+
+- Used `useQueries` (dynamic array of queries) rather than a single polling endpoint — each signal polls independently, stops independently
+- 2-second poll interval balances responsiveness vs. API load
+- `polledStatuses` Map is derived on each render (not memoized) — safe because the `invalidatedSignalIds` ref guards against duplicate side effects
+- Status labels use ellipsis for in-progress stages ("Extracting…", "Structuring…") to convey ongoing work
+
+**Files**: `frontend/src/lib/processing-status.ts` (new), `frontend/src/components/url-import-drawer.tsx`, 4 route pages. 30 tests (13 pure + 17 component) all passing.
+
 ---
 
 ## Roadmap
