@@ -123,6 +123,24 @@ class InMemoryCommunityRepository:
     async def get_member_signal_ids(self, community_id: str) -> list[str]:
         return list(self._signal_memberships.get(community_id, set()))
 
+    async def get_member_signal_ids_batch(
+        self, community_ids: list[str]
+    ) -> dict[str, list[str]]:
+        return {
+            cid: list(self._signal_memberships.get(cid, set()))
+            for cid in community_ids
+        }
+
+    async def get_children_counts(
+        self, parent_ids: list[str]
+    ) -> dict[str, int]:
+        counts: dict[str, int] = {pid: 0 for pid in parent_ids}
+        parent_set = set(parent_ids)
+        for community in self._communities.values():
+            if community.parent_community_id in parent_set:
+                counts[community.parent_community_id] += 1
+        return counts
+
     async def get_signal_community_ids(self, signal_id: str) -> list[str]:
         return [
             cid for cid, sids in self._signal_memberships.items()
@@ -173,6 +191,13 @@ class InMemorySignalRepository:
 
     async def get_by_id(self, signal_id: str) -> Signal | None:
         return self._signals.get(signal_id)
+
+    async def get_by_ids(self, signal_ids: list[str]) -> list[Signal]:
+        return [
+            self._signals[sid]
+            for sid in signal_ids
+            if sid in self._signals
+        ]
 
     async def get_by_url(self, url: str) -> Signal | None:
         return next(
@@ -563,6 +588,21 @@ class InMemoryRelationshipRepository:
             for r in self._relationships
             if r.source_entity_id == entity_id or r.target_entity_id == entity_id
         ]
+
+    async def find_by_entities(self, entity_ids: list[str]) -> list[EntityRelationship]:
+        if not entity_ids:
+            return []
+        id_set = set(entity_ids)
+        seen: set[int] = set()
+        results: list[EntityRelationship] = []
+        for r in self._relationships:
+            obj_id = id(r)
+            if obj_id in seen:
+                continue
+            if r.source_entity_id in id_set or r.target_entity_id in id_set:
+                seen.add(obj_id)
+                results.append(r)
+        return results
 
     async def find_by_signal(self, signal_id: str) -> list[EntityRelationship]:
         return [

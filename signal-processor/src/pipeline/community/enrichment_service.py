@@ -95,30 +95,23 @@ class CommunityEnrichmentService:
         entity_id_to_name = {e.id: e.name for e in entities if e.id}
 
         member_entity_id_set = set(entity_ids)
-        all_relationships: list[EntityRelationship] = []
-        for eid in entity_ids:
-            rels = await self._relationship_repo.find_by_entity(eid)
-            for rel in rels:
-                if (
-                    rel.source_entity_id in member_entity_id_set
-                    and rel.target_entity_id in member_entity_id_set
-                ):
-                    all_relationships.append(rel)
+        all_relationships = await self._relationship_repo.find_by_entities(entity_ids)
 
         seen_rel_keys: set[tuple[str, str, str]] = set()
         unique_relationships: list[EntityRelationship] = []
         for rel in all_relationships:
+            if (
+                rel.source_entity_id not in member_entity_id_set
+                or rel.target_entity_id not in member_entity_id_set
+            ):
+                continue
             key = (rel.source_entity_id, rel.target_entity_id, rel.relationship_type)
             if key not in seen_rel_keys:
                 seen_rel_keys.add(key)
                 unique_relationships.append(rel)
 
         signal_ids = await self._community_repo.get_member_signal_ids(community_id)
-        signals: list[Signal] = []
-        for sid in signal_ids:
-            signal = await self._signal_repo.get_by_id(sid)
-            if signal is not None:
-                signals.append(signal)
+        signals = await self._signal_repo.get_by_ids(signal_ids)
 
         profiled = compute_community_profile(
             community=community,

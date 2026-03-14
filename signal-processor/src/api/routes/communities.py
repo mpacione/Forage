@@ -43,14 +43,24 @@ async def get_community(
     ]
 
     signal_repo = request.app.state.signal_repo
+
+    all_community_ids = [community.id] + [sub.id for sub in sub_communities]
+    all_signal_ids_map = await community_repo.get_member_signal_ids_batch(all_community_ids)
+
+    sub_ids = [sub.id for sub in sub_communities]
+    children_counts = await community_repo.get_children_counts(sub_ids) if sub_ids else {}
+
+    all_needed_signal_ids: set[str] = set()
+    for sids in all_signal_ids_map.values():
+        all_needed_signal_ids.update(sids)
+    all_signals = await signal_repo.get_by_ids(list(all_needed_signal_ids))
+    signal_by_id = {s.id: s for s in all_signals}
+
     sub_community_responses = []
     for sub in sub_communities:
-        sub_signal_ids = await community_repo.get_member_signal_ids(sub.id)
-        all_sub_children = await community_repo.get_all_by_level(sub.level + 1)
-        sub_sub_count = len([
-            c for c in all_sub_children if c.parent_community_id == sub.id
-        ])
-        thumbnail_urls = await _get_thumbnail_urls(signal_repo, sub_signal_ids)
+        sub_signal_ids = all_signal_ids_map.get(sub.id, [])
+        sub_sub_count = children_counts.get(sub.id, 0)
+        thumbnail_urls = _get_thumbnail_urls_from_map(signal_by_id, sub_signal_ids)
         sub_community_responses.append({
             "id": sub.id,
             "name": sub.name,
@@ -69,10 +79,10 @@ async def get_community(
             "source_diversity": sub.source_diversity,
         })
 
-    community_signal_ids = await community_repo.get_member_signal_ids(community.id)
+    community_signal_ids = all_signal_ids_map.get(community.id, [])
     signal_count = len(community_signal_ids)
     sub_community_count = len(sub_communities)
-    thumbnail_urls = await _get_thumbnail_urls(signal_repo, community_signal_ids)
+    thumbnail_urls = _get_thumbnail_urls_from_map(signal_by_id, community_signal_ids)
 
     return {
         "id": community.id,
@@ -176,24 +186,20 @@ async def get_community_signals(
     total = len(all_signal_ids)
     page_ids = all_signal_ids[offset : offset + limit]
 
-    signals = []
-    for sid in page_ids:
-        signal = await signal_repo.get_by_id(sid)
-        if signal is not None:
-            signals.append(signal)
+    signals = await signal_repo.get_by_ids(page_ids)
 
     items = [_signal_to_search_result(s) for s in signals]
     return SearchResponse(results=items, total=total, limit=limit, offset=offset)
 
 
-async def _get_thumbnail_urls(
-    signal_repo: object, signal_ids: list[str], max_count: int = 8
+def _get_thumbnail_urls_from_map(
+    signal_by_id: dict, signal_ids: list[str], max_count: int = 8
 ) -> list[str]:
     urls: list[str] = []
     for sid in signal_ids:
         if len(urls) >= max_count:
             break
-        signal = await signal_repo.get_by_id(sid)  # type: ignore[union-attr]
+        signal = signal_by_id.get(sid)
         if signal is not None and signal.card is not None and signal.card.hero_image:
             resolved = _resolve_hero_image(signal.card.hero_image)
             if resolved is not None:

@@ -937,6 +937,60 @@ class TestNeo4jSignalRepositoryFindSignalsByEntity:
         assert len(result.items) == 1
 
 
+class TestGetByIds:
+    async def test_returns_signals_matching_ids(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        id1 = await repo.create(make_signal({"url": "https://example.com/1"}))
+        id2 = await repo.create(make_signal({"url": "https://example.com/2"}))
+        await repo.create(make_signal({"url": "https://example.com/3"}))
+
+        result = await repo.get_by_ids([id1, id2])
+
+        assert len(result) == 2
+        urls = {s.url for s in result}
+        assert urls == {"https://example.com/1", "https://example.com/2"}
+
+    async def test_skips_nonexistent_ids(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+        id1 = await repo.create(make_signal({"url": "https://example.com/1"}))
+
+        result = await repo.get_by_ids([id1, "nonexistent"])
+
+        assert len(result) == 1
+        assert result[0].url == "https://example.com/1"
+
+    async def test_returns_empty_list_for_empty_input(self) -> None:
+        from tests.conftest import InMemorySignalRepository
+
+        repo = InMemorySignalRepository()
+
+        result = await repo.get_by_ids([])
+
+        assert result == []
+
+    async def test_neo4j_uses_where_in_clause(self) -> None:
+        driver = make_mock_driver()
+        session = get_session(driver)
+        session.run.return_value = make_async_result([
+            {"s": make_signal_record(make_signal())["s"]},
+        ])
+
+        repo = Neo4jSignalRepository(driver)
+        result = await repo.get_by_ids(["sig-1", "sig-2"])
+
+        session.run.assert_called_once()
+        call_args = session.run.call_args
+        query = call_args[0][0]
+        params = call_args[0][1]
+        assert "IN $ids" in query
+        assert params["ids"] == ["sig-1", "sig-2"]
+        assert len(result) == 1
+
+
 class TestClaimById:
     async def test_claims_actionable_signal_and_transitions_to_in_progress(self) -> None:
         from tests.conftest import InMemorySignalRepository

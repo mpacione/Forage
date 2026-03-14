@@ -88,17 +88,23 @@ async def list_project_communities(
     signal_repo = request.app.state.signal_repo
     top_communities = await community_repo.get_all_by_level(0)
 
+    community_ids = [c.id for c in top_communities]
+    children_counts = await community_repo.get_children_counts(community_ids) if community_ids else {}
+    signal_ids_map = await community_repo.get_member_signal_ids_batch(community_ids) if community_ids else {}
+
+    all_needed_signal_ids: set[str] = set()
+    for sids in signal_ids_map.values():
+        all_needed_signal_ids.update(sids[:8])
+    all_signals = await signal_repo.get_by_ids(list(all_needed_signal_ids))
+    signal_by_id = {s.id: s for s in all_signals}
+
     results = []
     for community in top_communities:
-        all_children = await community_repo.get_all_by_level(community.level + 1)
-        sub_count = len([
-            c for c in all_children if c.parent_community_id == community.id
-        ])
-
-        signal_ids = await community_repo.get_member_signal_ids(community.id)
+        sub_count = children_counts.get(community.id, 0)
+        signal_ids = signal_ids_map.get(community.id, [])
         thumbnail_urls: list[str] = []
         for sid in signal_ids[:8]:
-            signal = await signal_repo.get_by_id(sid)
+            signal = signal_by_id.get(sid)
             if signal is not None and signal.card is not None and signal.card.hero_image:
                 resolved = _resolve_hero_image(signal.card.hero_image)
                 if resolved is not None:

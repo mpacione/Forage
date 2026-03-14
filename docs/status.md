@@ -102,10 +102,11 @@ Additionally fixed (deferred items session):
 
 - **sys.modules hack** (#17-18): Renamed web-extractor package from `src` to `web_extractor` (48 files), eliminating namespace collision; removed entire sys.modules manipulation from `web_extractor_fetcher.py`
 - **Signal mutation pattern** (S1): All 5 pipeline services now persist to DB before updating in-memory signal state; card mutations use `model_copy()` for safe local copies
+- **N+1 query patterns** (S3): Added 4 batch repository methods (`SignalRepository.get_by_ids`, `RelationshipRepository.find_by_entities`, `CommunityRepository.get_member_signal_ids_batch`, `CommunityRepository.get_children_counts`); refactored enrichment service, communities API route, and projects API route to use O(1) batch queries instead of O(N) per-item loops. 15 new tests.
 
 E2E verification: `test_batch_reprocess` and `test_search_and_traversal_after_pipeline` pass; `test_url_through_full_pipeline` fails on missing `ANTHROPIC_API_KEY` (environment issue, not a regression).
 
-All deferred audit items resolved. Remaining systemic patterns (S3 N+1 queries) are acceptable at current scale.
+All deferred audit items resolved. All systemic patterns fixed.
 
 ## Roadmap
 

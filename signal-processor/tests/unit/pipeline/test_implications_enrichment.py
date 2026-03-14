@@ -56,6 +56,16 @@ class InMemoryRelationshipRepository:
             if r.source_entity_id == entity_id or r.target_entity_id == entity_id
         ]
 
+    async def find_by_entities(
+        self, entity_ids: list[str]
+    ) -> list[EntityRelationship]:
+        id_set = set(entity_ids)
+        return list({
+            id(r): r
+            for r in self._relationships.values()
+            if r.source_entity_id in id_set or r.target_entity_id in id_set
+        }.values())
+
     async def find_by_signal(
         self, signal_id: str
     ) -> list[EntityRelationship]:

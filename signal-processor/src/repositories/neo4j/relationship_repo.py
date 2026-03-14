@@ -51,6 +51,20 @@ class Neo4jRelationshipRepository:
             result = await session.run(query, {"entity_id": entity_id})
             return await self._collect_relationships(result)
 
+    async def find_by_entities(
+        self, entity_ids: list[str]
+    ) -> list[EntityRelationship]:
+        if not entity_ids:
+            return []
+        query = """
+        MATCH (source:Entity)-[r:RELATES_TO]->(target:Entity)
+        WHERE source.id IN $entity_ids OR target.id IN $entity_ids
+        RETURN DISTINCT r, source.id AS source_id, target.id AS target_id
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"entity_ids": entity_ids})
+            return await self._collect_relationships(result)
+
     async def find_by_signal(
         self, signal_id: str
     ) -> list[EntityRelationship]:

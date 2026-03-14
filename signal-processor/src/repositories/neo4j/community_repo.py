@@ -202,6 +202,42 @@ class Neo4jCommunityRepository:
             result = await session.run(query, {"community_id": community_id})
             return [record["signal_id"] async for record in result]
 
+    async def get_member_signal_ids_batch(
+        self, community_ids: list[str]
+    ) -> dict[str, list[str]]:
+        if not community_ids:
+            return {}
+        query = """
+        MATCH (c:Community)
+        WHERE c.id IN $community_ids
+        OPTIONAL MATCH (s:Signal)-[:BELONGS_TO]->(c)
+        RETURN c.id AS community_id, collect(s.id) AS signal_ids
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"community_ids": community_ids})
+            mapping: dict[str, list[str]] = {cid: [] for cid in community_ids}
+            async for record in result:
+                sids = [sid for sid in record["signal_ids"] if sid is not None]
+                mapping[record["community_id"]] = sids
+            return mapping
+
+    async def get_children_counts(
+        self, parent_ids: list[str]
+    ) -> dict[str, int]:
+        if not parent_ids:
+            return {}
+        query = """
+        MATCH (c:Community)
+        WHERE c.parent_community_id IN $parent_ids
+        RETURN c.parent_community_id AS parent_id, count(c) AS child_count
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"parent_ids": parent_ids})
+            counts: dict[str, int] = {pid: 0 for pid in parent_ids}
+            async for record in result:
+                counts[record["parent_id"]] = record["child_count"]
+            return counts
+
     async def get_signal_community_ids(self, signal_id: str) -> list[str]:
         query = """
         MATCH (s:Signal {id: $signal_id})-[:BELONGS_TO]->(c:Community)

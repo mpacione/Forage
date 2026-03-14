@@ -258,6 +258,73 @@ class TestCommunityRepositoryUpdate:
         assert await repo.get_by_id("nonexistent") is None
 
 
+class TestGetMemberSignalIdsBatch:
+    async def test_returns_signal_ids_for_multiple_communities(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+        await repo.create(make_community({"id": "comm-2", "name": "B"}))
+        await repo.set_signal_memberships("comm-1", ["sig-1", "sig-2"])
+        await repo.set_signal_memberships("comm-2", ["sig-3"])
+
+        result = await repo.get_member_signal_ids_batch(["comm-1", "comm-2"])
+
+        assert set(result["comm-1"]) == {"sig-1", "sig-2"}
+        assert result["comm-2"] == ["sig-3"]
+
+    async def test_returns_empty_dict_for_empty_input(self) -> None:
+        repo = InMemoryCommunityRepository()
+
+        result = await repo.get_member_signal_ids_batch([])
+
+        assert result == {}
+
+    async def test_returns_empty_lists_for_communities_without_signals(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "comm-1", "name": "A"}))
+
+        result = await repo.get_member_signal_ids_batch(["comm-1"])
+
+        assert result == {"comm-1": []}
+
+
+class TestGetChildrenCounts:
+    async def test_returns_child_counts_per_parent(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "parent-1", "name": "P1", "level": 0}))
+        await repo.create(make_community({"id": "parent-2", "name": "P2", "level": 0}))
+        await repo.create(make_community({
+            "id": "child-1", "name": "C1", "level": 1,
+            "parent_community_id": "parent-1",
+        }))
+        await repo.create(make_community({
+            "id": "child-2", "name": "C2", "level": 1,
+            "parent_community_id": "parent-1",
+        }))
+        await repo.create(make_community({
+            "id": "child-3", "name": "C3", "level": 1,
+            "parent_community_id": "parent-2",
+        }))
+
+        result = await repo.get_children_counts(["parent-1", "parent-2"])
+
+        assert result == {"parent-1": 2, "parent-2": 1}
+
+    async def test_returns_zero_for_parents_without_children(self) -> None:
+        repo = InMemoryCommunityRepository()
+        await repo.create(make_community({"id": "parent-1", "name": "P1", "level": 0}))
+
+        result = await repo.get_children_counts(["parent-1"])
+
+        assert result == {"parent-1": 0}
+
+    async def test_returns_empty_dict_for_empty_input(self) -> None:
+        repo = InMemoryCommunityRepository()
+
+        result = await repo.get_children_counts([])
+
+        assert result == {}
+
+
 class TestCommunityRepositoryDeleteById:
     async def test_deletes_community_and_its_memberships(self) -> None:
         repo = InMemoryCommunityRepository()

@@ -88,6 +88,17 @@ class Neo4jSignalRepository:
                 return None
             return self._record_to_signal(record["s"])
 
+    async def get_by_ids(self, signal_ids: list[str]) -> list[Signal]:
+        if not signal_ids:
+            return []
+        query = "MATCH (s:Signal) WHERE s.id IN $ids RETURN s"
+        async with self._driver.session() as session:
+            result = await session.run(query, {"ids": signal_ids})
+            signals = []
+            async for record in result:
+                signals.append(self._record_to_signal(record["s"]))
+            return signals
+
     async def get_by_url(self, url: str) -> Signal | None:
         query = "MATCH (s:Signal {url: $url}) RETURN s"
         async with self._driver.session() as session:
