@@ -71,6 +71,16 @@ class Neo4jDeadLetterRepository:
         async with self._driver.session() as session:
             await session.run(query, {"id": entry_id})
 
+    async def has_entry_for_url(self, url: str, stage: str) -> bool:
+        query = """
+        MATCH (d:DeadLetterEntry {url: $url, stage: $stage})
+        RETURN count(d) > 0 AS exists
+        """
+        async with self._driver.session() as session:
+            result = await session.run(query, {"url": url, "stage": stage})
+            record = await result.single()
+            return record["exists"] if record else False
+
     def _record_to_entry(self, node: dict) -> DeadLetterEntry:
         next_retry_at = node.get("next_retry_at")
         if isinstance(next_retry_at, str):

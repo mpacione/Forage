@@ -136,6 +136,23 @@ curl -s http://localhost:8000/signals/{signal_id} | jq
 
 ## Batch jobs
 
+### URL ingestion
+
+Ingests URLs from Slack export markdown files (format: `urls_<channel>.md`) into the pipeline as PENDING signals.
+
+```bash
+# Single file (default)
+uv run python scripts/ingest_urls.py ../web-extractor/slack_urls/urls_aerospace.md
+
+# All urls_*.md files in a directory
+uv run python scripts/ingest_urls.py ../web-extractor/slack_urls/ --all
+
+# Custom batch size
+uv run python scripts/ingest_urls.py path/to/urls_defence.md --batch-size 100
+```
+
+Each URL is validated, normalized, and deduplicated against both the current batch and existing signals in Neo4j. Results summary shows total parsed, created, skipped duplicate, and skipped invalid counts.
+
 ### Community detection
 
 Groups densely connected entities into thematic communities using the Neo4j GDS Leiden algorithm. Runs as a periodic batch job (not a pipeline stage).
@@ -205,6 +222,7 @@ signal-processor/
 │   │   └── neo4j/        # Neo4j implementations
 │   └── worker/           # Async polling worker + dispatcher
 ├── scripts/
+│   ├── ingest_urls.py         # CLI for Slack URL ingestion (single file or directory)
 │   └── detect_communities.py  # CLI for community detection batch job
 ├── tests/
 │   ├── unit/             # Fast tests with in-memory fakes

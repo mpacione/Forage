@@ -83,14 +83,18 @@ class PipelineDispatcher:
                         failure_stage=status.value,
                         failure_message=str(exc),
                     )
-                    await self._dead_letter_repo.create(
-                        DeadLetterEntry(
-                            url=signal.url,
-                            stage=status.value,
-                            error_type=error_type,
-                            error_message=str(exc),
-                        )
+                    already_tracked = await self._dead_letter_repo.has_entry_for_url(
+                        signal.url, status.value
                     )
+                    if not already_tracked:
+                        await self._dead_letter_repo.create(
+                            DeadLetterEntry(
+                                url=signal.url,
+                                stage=status.value,
+                                error_type=error_type,
+                                error_message=str(exc),
+                            )
+                        )
                 return isinstance(exc, LLMAuthError)
 
             duration_ms = (time.monotonic() - start) * 1000

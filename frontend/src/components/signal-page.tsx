@@ -178,7 +178,7 @@ export const SignalPage = ({
             <div className="flex flex-col gap-8 lg:flex-row">
               <div data-testid="signal-content-left" className="min-w-0 flex-[3]">
                 {card.hero_image && (
-                  <div className="relative mb-6 max-h-72 w-full overflow-hidden rounded-lg">
+                  <div className="relative mb-6 aspect-[5/2] w-full overflow-hidden rounded-lg">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={card.hero_image}

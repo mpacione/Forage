@@ -7,6 +7,34 @@ from src.models.signal import ProcessingStatus
 
 
 class TestCreateWorkerComponents:
+    def test_creates_community_enrichment_service_for_detection(self) -> None:
+        from src.worker.main import create_worker_components
+
+        settings = Settings()
+
+        with (
+            patch("src.worker.main.create_async_driver") as mock_create,
+            patch("src.worker.main.LiteLLMClient"),
+            patch("src.worker.main.load_gliner_model", return_value=MagicMock()),
+            patch("src.worker.main.GeminiImageGenerator"),
+            patch(
+                "src.worker.main.CommunityEnrichmentService"
+            ) as mock_enrichment_cls,
+            patch(
+                "src.worker.main.CommunityDetectionService"
+            ) as mock_detection_cls,
+        ):
+            mock_create.return_value = MagicMock()
+            create_worker_components(settings)
+
+            mock_enrichment_cls.assert_called_once()
+            mock_detection_cls.assert_called_once()
+            detection_kwargs = mock_detection_cls.call_args[1]
+            assert (
+                detection_kwargs["enrichment_service"]
+                == mock_enrichment_cls.return_value
+            )
+
     def test_creates_neo4j_driver_from_settings(self) -> None:
         from src.worker.main import create_worker_components
 

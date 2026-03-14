@@ -40,7 +40,7 @@ const ThumbnailGrid = ({
 
   const slots = Array.from({ length: contentSlotCount }, (_, i) => ({
     url: thumbnailUrls[i] ?? null,
-    key: thumbnailUrls[i] ?? `empty-${i}`,
+    key: `thumb-${i}`,
   }));
 
   return (

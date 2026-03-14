@@ -26,6 +26,7 @@ from src.pipeline.image_generation.service import ImageGenerationService
 from src.pipeline.implications.service import ImplicationsEnrichmentService
 from src.pipeline.structuring.service import StructuringService
 from src.batch.gds_community_service import Neo4jGDSService
+from src.pipeline.community.enrichment_service import CommunityEnrichmentService
 from src.pipeline.community.service import CommunityDetectionService
 from src.repositories.neo4j.community_repo import Neo4jCommunityRepository
 from src.repositories.neo4j.dead_letter_repo import Neo4jDeadLetterRepository
@@ -154,12 +155,21 @@ def create_worker_components(settings: Settings) -> dict[str, Any]:
         llm_client=llm_client,
     )
 
+    community_enrichment_service = CommunityEnrichmentService(
+        community_repo=community_repo,
+        signal_repo=signal_repo,
+        entity_repo=entity_repo,
+        relationship_repo=relationship_repo,
+        llm_client=llm_client,
+    )
+
     gds_service = Neo4jGDSService(driver)
     community_detection_service = CommunityDetectionService(
         gds_service=gds_service,
         signal_repo=signal_repo,
         community_repo=community_repo,
         settings=settings.pipeline,
+        enrichment_service=community_enrichment_service,
     )
 
     dispatcher = create_pipeline_dispatcher(

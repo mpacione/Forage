@@ -398,7 +398,7 @@ Parses 70 Slack export markdown files (14,823 URLs total) and bulk-ingests them 
 - [x] `ingest_urls()`: validates URL format, normalizes via `normalize_signal_url()`, deduplicates within batch + against existing repo, creates signals with PENDING status and `source_type="slack_import"`
 - [x] `IngestionResult` dataclass: total_parsed, created, skipped_duplicate, skipped_invalid
 - [x] Batch insert via `create_batch()` every `batch_size` (default 500) signals
-- [x] CLI script: `scripts/ingest_urls.py <directory> [--batch-size N]`
+- [x] CLI script: `scripts/ingest_urls.py <file> [--all] [--batch-size N]` — single file by default, `--all` treats path as directory and ingests all `urls_*.md` files. `sys.path` fix ensures script works from any working directory (avoids `src` namespace collision with `web-content-extractor`).
 - [x] 14 new tests (6 parser + 8 ingestion)
 
 </details>
@@ -1791,7 +1791,7 @@ Requires adding `yt-dlp` package to web-extractor. Implementation tracked in roa
 
 ---
 
-## Community Descriptions & Images (in progress)
+## Community Descriptions & Images (done)
 
 Rename `Community.report` → `Community.description` and add new fields to support community-level description generation and hero image generation.
 
@@ -1802,14 +1802,33 @@ Rename `Community.report` → `Community.description` and add new fields to supp
 - New field: `hero_image` (str, nullable) — path to generated hero image
 - New field: `hero_image_prompt` (str, nullable) — the prompt used to generate the hero image
 
-### Generation strategy (planned)
+### Generation strategy (implemented)
 
-- **Model**: Claude Haiku (fast, cost-effective for summaries)
-- **Inputs**: Signal titles + descriptions from community member signals, entity names
-- **Timing**: Incremental or on-demand
-- **Image pipeline**: Reuse existing 2-stage approach (Haiku art direction → Gemini 2.5 Flash rendering)
+- **Model**: Claude Sonnet (`anthropic/claude-sonnet-4-6`) for quality thematic summaries
+- **Inputs**: Signal titles + descriptions from community member signals, entity names, relationships
+- **Timing**: Automatic post-detection (worker runs every 600s) and on-demand via API (`POST /projects/{project_id}/detect-communities`)
+- **Image pipeline**: Community hero images defined in schema but not yet generated (future work)
+
+### Worker enrichment fix
+
+The `CommunityDetectionService` accepts an optional `enrichment_service` parameter. The API app (`app.py`) correctly wired `CommunityEnrichmentService` for on-demand detection, but the worker (`main.py`) was missing it — communities auto-detected by the worker received only entity-name-based titles and analytical profile data, but no LLM-generated thematic names or descriptions. Fixed by wiring `CommunityEnrichmentService` into the worker's `CommunityDetectionService`, matching the API pattern.
 
 See **[decisions.md](decisions.md)** § "Community Descriptions & Images" for full rationale.
+
+### DLQ deduplication fix
+
+The `PipelineDispatcher` created a **new** `DeadLetterEntry` every time a signal failed, regardless of whether an entry already existed for that URL+stage. Combined with the DLQ sweep (every 300s, `max_retries=1`), this created an infinite retry loop:
+
+1. Signal fails → new DLQ entry (`retry_count=0`)
+2. Sweep finds it (`0 < 1`) → marks retried (`retry_count=1`) → resets signal
+3. Signal fails again → dispatcher creates **another new** entry (`retry_count=0`)
+4. Repeat forever
+
+Production impact: 1770 DLQ entries accumulated for only 69 unique url+stage combinations, burning BrightData/Jina/httpx credits on signals that would never succeed.
+
+**Fix**: Added `has_entry_for_url(url, stage)` to the `DeadLetterRepository` protocol and both implementations (Neo4j, in-memory). The dispatcher now checks for existing entries before creating new ones — if a DLQ entry already exists for the same URL+stage, it skips creation. Different stages for the same URL still get their own entries.
+
+Cleaned up 1701 duplicate entries from the production database post-fix.
 
 ---
 

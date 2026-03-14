@@ -476,6 +476,12 @@ class InMemoryDeadLetterRepository:
         if entry is not None:
             entry.retry_count += 1
 
+    async def has_entry_for_url(self, url: str, stage: str) -> bool:
+        return any(
+            e.url == url and e.stage == stage
+            for e in self._entries.values()
+        )
+
 
 class InMemoryEntityRepository:
     def __init__(self) -> None:

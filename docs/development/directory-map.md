@@ -10,7 +10,7 @@ signal-processor/
 ├── tests/                  # All tests (unit, integration, e2e)
 ├── prompts/                # LLM prompt templates (loaded at runtime)
 ├── data/                   # Runtime data (hero images)
-├── scripts/                # Utility scripts (community detection, backfill, DB wipe)
+├── scripts/                # Utility scripts (URL ingestion, community detection, backfill, DB wipe)
 ├── docs/                   # Documentation (you are here)
 ├── e2e-output/             # E2E test output artifacts
 ├── pyproject.toml          # Project config, dependencies, pytest settings
@@ -48,7 +48,8 @@ src/models/
 ```
 src/config/
 └── settings.py             # Neo4jSettings, LLMSettings, WorkerSettings, PipelineSettings,
-                            # ImageGenerationSettings — all via Pydantic with env var binding
+                            # ImageGenerationSettings — all via Pydantic with env var binding;
+                            # auto-loads monorepo root .env via _MONOREPO_ENV_FILE
 ```
 
 ### Pipeline Stages
@@ -119,8 +120,8 @@ src/repositories/
 
 ```
 src/worker/
-├── main.py                 # Worker entry point — builds all components, starts polling
-├── polling.py              # PollingWorker — claim loop, DLQ sweep, stuck signal recovery
+├── main.py                 # Worker entry point — builds all components (incl. community enrichment), starts polling
+├── polling.py              # PollingWorker — claim loop, DLQ sweep, stuck signal recovery, periodic community detection
 └── dispatcher.py           # PipelineDispatcher — routes signals to stage functions
 ```
 
@@ -128,8 +129,8 @@ src/worker/
 
 ```
 src/batch/
-├── ingestion.py            # Bulk signal ingestion from CSV/JSON
-├── parser.py               # Parse Slack message exports into signals
+├── ingestion.py            # Bulk signal ingestion from Slack export markdown files
+├── parser.py               # Parse Slack urls_*.md exports into SlackUrlEntry records
 ├── community_detection.py  # Run Leiden community detection
 ├── gds_community_service.py # Neo4j GDS integration
 ├── entity_audit.py         # Audit and reconcile entity state
@@ -167,7 +168,7 @@ prompts/
 │   └── user.txt            # User prompt with {card_context}, {entities}, {relationships}
 ├── image_generation/
 │   └── system.txt          # Image generation prompt with {title}, {description}, {topics}
-├── community_descriptions/ # (Planned) Community description generation prompts
+├── community_descriptions/ # Community enrichment prompts (thematic names + descriptions)
 └── verification/           # Content verification prompts
 ```
 

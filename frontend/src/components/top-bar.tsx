@@ -151,31 +151,31 @@ export const TopBar = (props: TopBarProps) => {
     }
 
     return (
-      <nav className="flex items-center gap-1 text-sm">
+      <nav className="flex min-w-0 items-center gap-1 text-sm">
         {props.breadcrumbs.map((crumb, index) => {
           const CrumbIcon = crumb.icon;
           const { text, isTruncated } = truncateLabel(crumb.label);
           return (
             <span
               key={crumb.href ?? index}
-              className="flex items-center gap-1"
+              className="flex min-w-0 items-center gap-1"
               {...(isTruncated ? { title: crumb.label } : {})}
             >
               {index > 0 && (
-                <span className="text-muted-foreground">/</span>
+                <span className="shrink-0 text-muted-foreground">/</span>
               )}
               {crumb.href ? (
                 <Link
                   href={crumb.href}
-                  className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                  className="flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground"
                 >
-                  {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5" />}
-                  {text}
+                  {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{text}</span>
                 </Link>
               ) : (
-                <span className="flex items-center gap-1 font-medium">
-                  {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5" />}
-                  {text}
+                <span className="flex min-w-0 items-center gap-1 font-medium">
+                  {CrumbIcon && <CrumbIcon className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{text}</span>
                 </span>
               )}
             </span>
@@ -215,7 +215,7 @@ export const TopBar = (props: TopBarProps) => {
     <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
       <ForageLogo className="h-5 w-5" />
 
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         {renderLeftSection()}
       </div>
 

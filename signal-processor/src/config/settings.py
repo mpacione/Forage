@@ -1,4 +1,12 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings
+
+_MONOREPO_ENV_FILE = str(
+    Path(__file__).resolve().parent.parent.parent.parent / ".env"
+)
+
+_SHARED_CONFIG = {"env_file": _MONOREPO_ENV_FILE, "extra": "ignore"}
 
 
 class Neo4jSettings(BaseSettings):
@@ -6,7 +14,7 @@ class Neo4jSettings(BaseSettings):
     user: str = "neo4j"
     password: str = "forage-dev-password"
 
-    model_config = {"env_prefix": "NEO4J_"}
+    model_config = {"env_prefix": "NEO4J_", **_SHARED_CONFIG}
 
 
 class LLMSettings(BaseSettings):
@@ -23,7 +31,7 @@ class LLMSettings(BaseSettings):
     structuring_timeout_seconds: int = 60
     entity_extraction_timeout_seconds: int = 120
 
-    model_config = {"env_prefix": "LLM_"}
+    model_config = {"env_prefix": "LLM_", **_SHARED_CONFIG}
 
 
 class WorkerSettings(BaseSettings):
@@ -35,7 +43,7 @@ class WorkerSettings(BaseSettings):
     stuck_signal_sweep_interval_seconds: float = 120.0
     community_detection_interval_seconds: float = 600.0
 
-    model_config = {"env_prefix": "WORKER_"}
+    model_config = {"env_prefix": "WORKER_", **_SHARED_CONFIG}
 
 
 class PipelineSettings(BaseSettings):
@@ -59,14 +67,14 @@ class PipelineSettings(BaseSettings):
     graph_linking_chunk_size_words: int = 15000
     graph_linking_chunk_overlap_words: int = 500
 
-    model_config = {"env_prefix": "PIPELINE_"}
+    model_config = {"env_prefix": "PIPELINE_", **_SHARED_CONFIG}
 
 
 class ImageGenerationSettings(BaseSettings):
     model: str = "gemini-2.5-flash-image"
     output_dir: str = "data/hero-images"
 
-    model_config = {"env_prefix": "IMAGE_GEN_"}
+    model_config = {"env_prefix": "IMAGE_GEN_", **_SHARED_CONFIG}
 
 
 class Settings(BaseSettings):

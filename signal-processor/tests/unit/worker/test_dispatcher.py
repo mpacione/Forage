@@ -717,3 +717,68 @@ class TestDispatcherErrorClassification:
         result = await dispatcher.dispatch(signal)
 
         assert result is False
+
+
+class TestDispatcherDeduplication:
+    async def test_does_not_create_duplicate_dead_letter_on_repeated_failure(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        failing_stage = FakeStageFunction(error=RuntimeError("Connection refused"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={ProcessingStatus.EXTRACTED: failing_stage},
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.STRUCTURING})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+
+        await dead_letter_repo.mark_retried(entries[0].id)
+        await signal_repo.update_status(signal.id, ProcessingStatus.STRUCTURING.value)
+
+        await dispatcher.dispatch(signal)
+
+        all_entries = list(dead_letter_repo._entries.values())
+        assert len(all_entries) == 1
+
+    async def test_creates_dead_letter_for_different_stage_after_retry(
+        self,
+        signal_repo: InMemorySignalRepository,
+        dead_letter_repo: InMemoryDeadLetterRepository,
+    ) -> None:
+        content_stage = FakeStageFunction(error=RuntimeError("Fetch failed"))
+        structuring_stage = FakeStageFunction(error=RuntimeError("LLM error"))
+        dispatcher = PipelineDispatcher(
+            signal_repo=signal_repo,
+            dead_letter_repo=dead_letter_repo,
+            stage_functions={
+                ProcessingStatus.PENDING: content_stage,
+                ProcessingStatus.EXTRACTED: structuring_stage,
+            },
+        )
+
+        signal = make_signal({"processing_status": ProcessingStatus.EXTRACTING})
+        await signal_repo.create(signal)
+
+        await dispatcher.dispatch(signal)
+
+        entries = list(dead_letter_repo._entries.values())
+        assert len(entries) == 1
+        assert entries[0].stage == "extracting"
+
+        await signal_repo.update_status(signal.id, ProcessingStatus.STRUCTURING.value)
+        signal.processing_status = ProcessingStatus.STRUCTURING
+
+        await dispatcher.dispatch(signal)
+
+        all_entries = list(dead_letter_repo._entries.values())
+        assert len(all_entries) == 2
+        stages = {e.stage for e in all_entries}
+        assert stages == {"extracting", "structuring"}
