@@ -3,7 +3,7 @@
 import pytest
 from datetime import datetime
 
-from src.models import (
+from web_extractor.models import (
     ContentMetadata,
     ExtractionResult,
     ExtractionStatus,
@@ -11,7 +11,7 @@ from src.models import (
     ArchiveRecoveryResult,
     ArchiveQualityMetrics,
 )
-from src.config import Settings
+from web_extractor.config import Settings
 
 
 class TestMakeContentMetadata:

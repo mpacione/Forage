@@ -9,15 +9,15 @@ from urllib.parse import urlparse
 import fitz  # PyMuPDF
 import httpx
 
-from src.config import Settings
-from src.models import (
+from web_extractor.config import Settings
+from web_extractor.models import (
     ExtractionMethod,
     ExtractionResult,
     ExtractionStatus,
     ContentMetadata,
 )
-from src.logging import get_logger
-from src.utils.retry import retry_with_backoff, RetryStrategy
+from web_extractor.logging import get_logger
+from web_extractor.utils.retry import retry_with_backoff, RetryStrategy
 
 logger = get_logger(__name__)
 

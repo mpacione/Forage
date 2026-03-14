@@ -4,8 +4,8 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from src.extractors.ytdlp_metadata_extractor import YtDlpMetadataExtractor
-from src.models import ExtractionMethod, ExtractionStatus
+from web_extractor.extractors.ytdlp_metadata_extractor import YtDlpMetadataExtractor
+from web_extractor.models import ExtractionMethod, ExtractionStatus
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.return_value = info
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -65,7 +65,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.return_value = info
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -82,7 +82,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.return_value = info
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -99,7 +99,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.return_value = info
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -116,7 +116,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.side_effect = yt_dlp.DownloadError("blocked")
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -131,7 +131,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.side_effect = RuntimeError("unexpected")
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -147,7 +147,7 @@ class TestYtDlpMetadataExtraction:
         mock_ydl = MagicMock()
         mock_ydl.extract_info.return_value = info
 
-        with patch("src.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
+        with patch("web_extractor.extractors.ytdlp_metadata_extractor.yt_dlp.YoutubeDL") as mock_cls:
             mock_cls.return_value.__enter__ = MagicMock(return_value=mock_ydl)
             mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 

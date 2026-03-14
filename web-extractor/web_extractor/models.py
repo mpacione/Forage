@@ -6,7 +6,7 @@ from typing import List, Optional, Dict, Any
 
 from pydantic import BaseModel, Field, HttpUrl
 
-from src.version import __version__
+from web_extractor.version import __version__
 
 
 class ExtractionMethod(str, Enum):

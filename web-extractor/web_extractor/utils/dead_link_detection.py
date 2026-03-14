@@ -9,8 +9,8 @@ from urllib.parse import urlparse
 import httpx
 from bs4 import BeautifulSoup
 
-from src.models import DeadLinkDetectionResult
-from src.logging import get_logger
+from web_extractor.models import DeadLinkDetectionResult
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 

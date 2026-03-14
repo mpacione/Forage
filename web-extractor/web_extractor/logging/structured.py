@@ -9,7 +9,7 @@ import structlog
 from structlog.processors import JSONRenderer, TimeStamper
 from structlog.stdlib import LoggerFactory, add_log_level, filter_by_level
 
-from src.config import Settings
+from web_extractor.config import Settings
 
 
 def setup_logging(settings: Settings) -> None:

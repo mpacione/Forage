@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, patch, Mock
 from datetime import datetime
 import httpx
 
-from src.extractors.brightdata import BrightDataExtractor
-from src.models import ExtractionMethod, ExtractionStatus
-from src.config import Settings
+from web_extractor.extractors.brightdata import BrightDataExtractor
+from web_extractor.models import ExtractionMethod, ExtractionStatus
+from web_extractor.config import Settings
 
 
 class TestBrightDataExtractor:

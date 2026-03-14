@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 import pytest
 
-from src.extractors.oembed_extractor import OEmbedExtractor
-from src.models import ExtractionMethod, ExtractionStatus
+from web_extractor.extractors.oembed_extractor import OEmbedExtractor
+from web_extractor.models import ExtractionMethod, ExtractionStatus
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ class TestOEmbedExtraction:
             "type": "video",
         }
 
-        with patch("src.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
+        with patch("web_extractor.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -63,7 +63,7 @@ class TestOEmbedExtraction:
             "type": "video",
         }
 
-        with patch("src.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
+        with patch("web_extractor.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -82,7 +82,7 @@ class TestOEmbedExtraction:
         mock_response = MagicMock()
         mock_response.status_code = 404
 
-        with patch("src.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
+        with patch("web_extractor.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -97,7 +97,7 @@ class TestOEmbedExtraction:
 
     @pytest.mark.asyncio
     async def test_timeout_returns_failed(self, extractor, settings):
-        with patch("src.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
+        with patch("web_extractor.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(side_effect=httpx.TimeoutException("timeout"))
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -119,7 +119,7 @@ class TestOEmbedExtraction:
             "author_name": "Author",
         }
 
-        with patch("src.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
+        with patch("web_extractor.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
@@ -141,7 +141,7 @@ class TestOEmbedExtraction:
             "author_name": "Author",
         }
 
-        with patch("src.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
+        with patch("web_extractor.extractors.oembed_extractor.httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)

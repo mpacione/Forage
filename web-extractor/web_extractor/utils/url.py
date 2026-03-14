@@ -4,7 +4,7 @@ import re
 from typing import Optional, Tuple
 from urllib.parse import urlparse, urlunparse, urljoin
 
-from src.logging import get_logger
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 

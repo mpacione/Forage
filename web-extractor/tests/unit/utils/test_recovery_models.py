@@ -4,7 +4,7 @@ import pytest
 from datetime import datetime
 from typing import List
 
-from src.models import (
+from web_extractor.models import (
     DeadLinkDetectionResult,
     ArchiveRecoveryResult,
     ContentFingerprint,

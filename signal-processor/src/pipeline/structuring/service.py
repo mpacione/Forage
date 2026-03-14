@@ -96,11 +96,11 @@ class StructuringService:
 
         card = _parse_card_from_response(response_data, signal)
 
-        signal.card = card
-        signal.structured_at = datetime.now(UTC)
-        signal.processing_status = ProcessingStatus.STRUCTURED
-
         await self._signal_repo.save_card(signal.id, card)
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.STRUCTURED.value
         )
+
+        signal.card = card
+        signal.structured_at = datetime.now(UTC)
+        signal.processing_status = ProcessingStatus.STRUCTURED

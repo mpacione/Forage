@@ -30,9 +30,9 @@ def test_version_matches_pyproject():
     pyproject_version = read_pyproject_version()
 
     # Import project version
-    from src.version import __version__
+    from web_extractor.version import __version__
 
     assert __version__ == pyproject_version, (
-        f"src.version.__version__ ({__version__}) does not match pyproject.toml ({pyproject_version})"
+        f"web_extractor.version.__version__ ({__version__}) does not match pyproject.toml ({pyproject_version})"
     )
 

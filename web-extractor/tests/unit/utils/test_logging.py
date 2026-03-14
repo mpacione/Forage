@@ -9,8 +9,8 @@ from unittest.mock import patch
 import pytest
 import structlog
 
-from src.logging.structured import setup_logging
-from src.config import Settings
+from web_extractor.logging.structured import setup_logging
+from web_extractor.config import Settings
 
 
 class TestStructuredLogging:

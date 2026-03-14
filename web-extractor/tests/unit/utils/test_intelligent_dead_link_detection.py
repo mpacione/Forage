@@ -8,8 +8,8 @@ import pytest
 from unittest.mock import Mock, patch
 import httpx
 
-from src.utils.dead_link_detection import DeadLinkDetector, DeadLinkAnalysisError
-from src.models import DeadLinkDetectionResult
+from web_extractor.utils.dead_link_detection import DeadLinkDetector, DeadLinkAnalysisError
+from web_extractor.models import DeadLinkDetectionResult
 
 
 class TestIntelligentDeadLinkDetection:

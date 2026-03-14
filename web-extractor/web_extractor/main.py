@@ -1,6 +1,6 @@
 """Main entry point for the web content extractor."""
 
-from src.cli import app
+from web_extractor.cli import app
 
 
 def main() -> None:

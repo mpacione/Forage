@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch, AsyncMock
 from datetime import datetime, timedelta
 import httpx
 
-from src.utils.archive_recovery import (
+from web_extractor.utils.archive_recovery import (
     WaybackMachineRecovery,
     ArchiveTodayRecovery,
     PermaCcRecovery,
@@ -15,7 +15,7 @@ from src.utils.archive_recovery import (
     ArchiveRecoveryPipeline,
     ArchiveRecoveryError
 )
-from src.models import ArchiveRecoveryResult, ArchiveQualityMetrics
+from web_extractor.models import ArchiveRecoveryResult, ArchiveQualityMetrics
 
 
 class TestWaybackMachineRecovery:

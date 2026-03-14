@@ -5,9 +5,9 @@ from datetime import datetime
 
 import pytest
 
-from src.models import ExtractionResult, ExtractionStatus, ExtractionMethod, ContentMetadata
-from src.fetchers.jina_reader import JinaReaderResult
-from src.utils.content_validator import ValidationResult
+from web_extractor.models import ExtractionResult, ExtractionStatus, ExtractionMethod, ContentMetadata
+from web_extractor.fetchers.jina_reader import JinaReaderResult
+from web_extractor.utils.content_validator import ValidationResult
 
 
 def _make_good_content(word_count: int = 200) -> str:
@@ -51,8 +51,8 @@ def _make_extraction_result(
 class TestContentTypeRouting:
 
     async def test_youtube_url_routes_to_transcript_api(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -76,8 +76,8 @@ class TestContentTypeRouting:
         assert result.status == ExtractionStatus.SUCCESS
 
     async def test_pdf_url_routes_to_pdf_handler(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -98,8 +98,8 @@ class TestContentTypeRouting:
                 mock_traf.assert_not_called()
 
     async def test_normal_url_routes_through_standard_pipeline(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -119,8 +119,8 @@ class TestContentTypeRouting:
 class TestTrafilaturaTier:
 
     async def test_trafilatura_success_returns_result(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -136,8 +136,8 @@ class TestTrafilaturaTier:
         assert result.content == good_content
 
     async def test_successful_trafilatura_stops_pipeline(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -153,8 +153,8 @@ class TestTrafilaturaTier:
                     mock_bd.assert_not_called()
 
     async def test_trafilatura_empty_content_triggers_jina(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="test_key")
@@ -175,8 +175,8 @@ class TestTrafilaturaTier:
         assert result.content == good_jina_content
 
     async def test_trafilatura_error_page_triggers_wayback(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="test_key")
@@ -196,8 +196,8 @@ class TestTrafilaturaTier:
                         mock_wb.assert_called_once()
 
     async def test_trafilatura_thin_content_triggers_jina(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="test_key")
@@ -219,8 +219,8 @@ class TestTrafilaturaTier:
 class TestJinaReaderTier:
 
     async def test_jina_success_returns_result(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="test_key")
@@ -240,8 +240,8 @@ class TestJinaReaderTier:
         assert result.content == good_content
 
     async def test_jina_error_page_triggers_wayback(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="test_key")
@@ -261,8 +261,8 @@ class TestJinaReaderTier:
                         mock_wb.assert_called_once()
 
     async def test_jina_timeout_triggers_brightdata(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="test_key", brightdata_api_key="bd_key")
@@ -283,8 +283,8 @@ class TestJinaReaderTier:
                         mock_bd.assert_called_once()
 
     async def test_jina_skipped_when_no_api_key(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key=None, brightdata_api_key="bd_key")
@@ -307,8 +307,8 @@ class TestJinaReaderTier:
 class TestBrightDataTier:
 
     async def test_brightdata_success_returns_result(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -331,8 +331,8 @@ class TestBrightDataTier:
         assert result.content == good_content
 
     async def test_brightdata_error_page_triggers_wayback(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -353,8 +353,8 @@ class TestBrightDataTier:
                             mock_wb.assert_called_once()
 
     async def test_brightdata_skipped_when_no_api_key(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key=None)
@@ -374,8 +374,8 @@ class TestBrightDataTier:
 class TestWaybackTier:
 
     async def test_wayback_is_always_final_fallback(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -397,8 +397,8 @@ class TestWaybackTier:
         assert result is not None
 
     async def test_wayback_failure_returns_none(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -420,8 +420,8 @@ class TestWaybackTier:
 class TestWaybackBeforeBrightData:
 
     async def test_tries_wayback_before_brightdata_when_jina_fails(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -444,8 +444,8 @@ class TestWaybackBeforeBrightData:
         assert result.content == good_wayback
 
     async def test_falls_through_to_brightdata_when_wayback_also_fails(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -471,8 +471,8 @@ class TestWaybackBeforeBrightData:
         assert result.content == good_bd_content
 
     async def test_wayback_middle_tier_recorded_in_metadata(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -495,8 +495,8 @@ class TestWaybackBeforeBrightData:
 class TestPipelineMetadata:
 
     async def test_metadata_tracks_all_methods_tried(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -521,8 +521,8 @@ class TestPipelineMetadata:
         assert "brightdata_markdown" in metadata["methods_tried"]
 
     async def test_metadata_records_final_method(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key")
@@ -541,8 +541,8 @@ class TestPipelineMetadata:
         assert metadata["final_method"] == "jina_reader"
 
     async def test_pipeline_returns_none_when_all_tiers_fail(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings(jina_api_key="key", brightdata_api_key="bd_key")
@@ -565,8 +565,8 @@ class TestPipelineMetadata:
 class TestYouTubeFallbackChain:
 
     async def test_tier1_succeeds_skips_remaining_tiers(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -590,8 +590,8 @@ class TestYouTubeFallbackChain:
         assert metadata["final_method"] == ExtractionMethod.YOUTUBE_TRANSCRIPT.value
 
     async def test_tier1_fails_tier2_succeeds(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -615,8 +615,8 @@ class TestYouTubeFallbackChain:
         assert metadata["final_method"] == ExtractionMethod.YTDLP_SUBTITLES.value
 
     async def test_tiers_1_2_fail_tier3_succeeds(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -640,8 +640,8 @@ class TestYouTubeFallbackChain:
         assert metadata["final_method"] == ExtractionMethod.YTDLP_METADATA.value
 
     async def test_tiers_1_2_3_fail_tier4_succeeds_bypasses_validation(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -667,8 +667,8 @@ class TestYouTubeFallbackChain:
         assert metadata["final_method"] == ExtractionMethod.OEMBED.value
 
     async def test_all_4_tiers_fail_returns_none(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()
@@ -688,8 +688,8 @@ class TestYouTubeFallbackChain:
         assert result is None
 
     async def test_methods_tried_records_all_attempted_tiers(self):
-        from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
-        from src.config import Settings
+        from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+        from web_extractor.config import Settings
 
         pipeline = ExtractionPipelineV2()
         settings = Settings()

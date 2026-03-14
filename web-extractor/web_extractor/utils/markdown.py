@@ -9,8 +9,8 @@ from urllib.parse import urlparse
 
 import yaml
 
-from src.models import ExtractionResult
-from src.logging import get_logger
+from web_extractor.models import ExtractionResult
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -28,7 +28,7 @@ class MarkdownGenerator:
             Complete markdown document with frontmatter
         """
         # Post-process content for better quality
-        from src.utils.markdown_cleaning import MarkdownPostProcessor
+        from web_extractor.utils.markdown_cleaning import MarkdownPostProcessor
         
         post_processor = MarkdownPostProcessor()
         processed_content = post_processor.process_content(result.content)

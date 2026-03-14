@@ -100,9 +100,12 @@ Additionally fixed (deferred items session):
 - **Test quality** (#33): Consolidated 5 diverging `InMemoryEntityRepository` fakes into single shared implementation in `tests/conftest.py`
 - **Test quality** (#34): Replaced `asyncio.sleep()` polling in 7 worker tests with `asyncio.Event`-based synchronization
 
+- **sys.modules hack** (#17-18): Renamed web-extractor package from `src` to `web_extractor` (48 files), eliminating namespace collision; removed entire sys.modules manipulation from `web_extractor_fetcher.py`
+- **Signal mutation pattern** (S1): All 5 pipeline services now persist to DB before updating in-memory signal state; card mutations use `model_copy()` for safe local copies
+
 E2E verification: `test_batch_reprocess` and `test_search_and_traversal_after_pipeline` pass; `test_url_through_full_pipeline` fails on missing `ANTHROPIC_API_KEY` (environment issue, not a regression).
 
-Remaining deferred: sys.modules hack (#17-18 — requires monorepo package renaming), signal mutation pattern (S1 — requires architectural decision on immutability).
+All deferred audit items resolved. Remaining systemic patterns (S3 N+1 queries) are acceptable at current scale.
 
 ## Roadmap
 

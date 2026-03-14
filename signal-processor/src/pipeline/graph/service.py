@@ -87,10 +87,10 @@ class GraphLinkingService:
             extracted = deduplicate_bidirectional(extracted)
             await self._store_relationships(extracted, entities, signal.id)
 
-        signal.processing_status = ProcessingStatus.GRAPH_LINKED
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.GRAPH_LINKED.value
         )
+        signal.processing_status = ProcessingStatus.GRAPH_LINKED
 
     async def _store_relationships(
         self,

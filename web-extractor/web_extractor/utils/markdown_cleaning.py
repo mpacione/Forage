@@ -5,8 +5,8 @@ import difflib
 from typing import List, Tuple, NamedTuple
 from dataclasses import dataclass
 
-from src.models import ContentAnalysis, QualityReport
-from src.logging import get_logger
+from web_extractor.models import ContentAnalysis, QualityReport
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 

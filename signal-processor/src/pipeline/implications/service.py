@@ -101,15 +101,19 @@ class ImplicationsEnrichmentService:
         response_data = extract_json(response.content)
         enriched_implications = response_data.get("implications") if response_data else None
 
+        updated_card = signal.card
         if signal.card is not None and enriched_implications:
-            signal.card.implications = enriched_implications
+            updated_card = signal.card.model_copy(
+                update={"implications": enriched_implications}
+            )
 
-        signal.completed_at = datetime.now(UTC)
-        signal.processing_status = ProcessingStatus.IMPLICATIONS_ENRICHED
-
-        if signal.card is not None:
-            await self._signal_repo.save_card(signal.id, signal.card)
+        if updated_card is not None:
+            await self._signal_repo.save_card(signal.id, updated_card)
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.IMPLICATIONS_ENRICHED.value
         )
+
+        signal.card = updated_card
+        signal.completed_at = datetime.now(UTC)
+        signal.processing_status = ProcessingStatus.IMPLICATIONS_ENRICHED
 

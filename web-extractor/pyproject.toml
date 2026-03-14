@@ -3,7 +3,7 @@ name = "web-content-extractor"
 version = "3.0.0"
 description = "Enhanced web content extractor with intelligent routing, JavaScript support, and multi-modal content extraction"
 authors = ["Web Extractor <extractor@example.com>"]
-packages = [{include = "src"}]
+packages = [{include = "web_extractor"}]
 readme = "README.md"
 keywords = ["web-scraping", "content-extraction", "javascript", "pdf", "youtube", "markdown"]
 classifiers = [
@@ -51,7 +51,7 @@ types-pyyaml = "^6.0.12"
 types-requests = "^2.31.0"
 
 [tool.poetry.scripts]
-extract-web = "src.main:main"
+extract-web = "web_extractor.main:main"
 
 [build-system]
 requires = ["poetry-core"]
@@ -108,7 +108,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src"]
+source = ["web_extractor"]
 omit = [
     "*/tests/*",
     "*/conftest.py",

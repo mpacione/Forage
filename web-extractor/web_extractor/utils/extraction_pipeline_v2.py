@@ -21,16 +21,16 @@ from typing import Any, Dict, Optional
 import httpx
 import trafilatura
 
-from src.config import Settings
-from src.fetchers.jina_reader import fetch_via_jina
-from src.models import (
+from web_extractor.config import Settings
+from web_extractor.fetchers.jina_reader import fetch_via_jina
+from web_extractor.models import (
     ContentMetadata,
     ContentType,
     ExtractionMethod,
     ExtractionResult,
     ExtractionStatus,
 )
-from src.utils.content_validator import validate_content
+from web_extractor.utils.content_validator import validate_content
 
 YOUTUBE_PATTERNS = [
     re.compile(r"(?:https?://)?(?:www\.)?youtube\.com/watch\?v="),
@@ -289,7 +289,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.extractors.brightdata import BrightDataExtractor
+            from web_extractor.extractors.brightdata import BrightDataExtractor
 
             extractor = BrightDataExtractor()
             result = await extractor.extract(url, settings)
@@ -303,7 +303,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.utils.archive_recovery import WaybackMachineRecovery
+            from web_extractor.utils.archive_recovery import WaybackMachineRecovery
 
             recovery = WaybackMachineRecovery(
                 timeout=settings.wayback_timeout_seconds
@@ -335,7 +335,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+            from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
 
             extractor = YouTubeTranscriptExtractor()
             result = await extractor.extract(url, settings)
@@ -349,7 +349,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.extractors.ytdlp_subtitles_extractor import YtDlpSubtitlesExtractor
+            from web_extractor.extractors.ytdlp_subtitles_extractor import YtDlpSubtitlesExtractor
 
             extractor = YtDlpSubtitlesExtractor()
             result = await extractor.extract(url, settings)
@@ -363,7 +363,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.extractors.ytdlp_metadata_extractor import YtDlpMetadataExtractor
+            from web_extractor.extractors.ytdlp_metadata_extractor import YtDlpMetadataExtractor
 
             extractor = YtDlpMetadataExtractor()
             result = await extractor.extract(url, settings)
@@ -377,7 +377,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.extractors.oembed_extractor import OEmbedExtractor
+            from web_extractor.extractors.oembed_extractor import OEmbedExtractor
 
             extractor = OEmbedExtractor()
             result = await extractor.extract(url, settings)
@@ -391,7 +391,7 @@ class ExtractionPipelineV2:
         self, url: str, settings: Settings
     ) -> Optional[ExtractionResult]:
         try:
-            from src.extractors.pdf_extractor import PDFExtractor
+            from web_extractor.extractors.pdf_extractor import PDFExtractor
 
             extractor = PDFExtractor()
             result = await extractor.extract(url, settings)

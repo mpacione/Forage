@@ -10,8 +10,8 @@ import sys
 
 import pytest
 
-from src.cli import app, interactive_extract
-from src.config import Settings
+from web_extractor.cli import app, interactive_extract
+from web_extractor.config import Settings
 
 
 class TestCLI:
@@ -32,14 +32,14 @@ class TestCLI:
 
     def test_version_command(self):
         """Should display version information."""
-        from src.version import __version__
+        from web_extractor.version import __version__
         result = self.runner.invoke(app, ["main", "--version"])
         assert result.exit_code == 0
         assert __version__ in result.output
 
     def test_extract_url_argument(self):
         """Should accept URL as positional argument."""
-        with patch('src.cli.extract_content') as mock_extract:
+        with patch('web_extractor.cli.extract_content') as mock_extract:
             mock_extract.return_value = None
             
             result = self.runner.invoke(app, ["main", "https://example.com"])
@@ -50,7 +50,7 @@ class TestCLI:
     def test_extract_with_options(self):
         """Should accept and process command line options."""
         with tempfile.TemporaryDirectory() as temp_dir:
-            with patch('src.cli.extract_content') as mock_extract:
+            with patch('web_extractor.cli.extract_content') as mock_extract:
                 mock_extract.return_value = None
                 
                 result = self.runner.invoke(app, [
@@ -68,7 +68,7 @@ class TestCLI:
 
     def test_interactive_mode(self):
         """Should support interactive mode."""
-        with patch('src.cli.interactive_extract') as mock_interactive:
+        with patch('web_extractor.cli.interactive_extract') as mock_interactive:
             mock_interactive.return_value = None
             
             result = self.runner.invoke(app, ["main", "--interactive"])
@@ -77,7 +77,7 @@ class TestCLI:
 
     def test_dry_run_mode(self):
         """Should support dry run mode."""
-        with patch('src.cli.extract_content') as mock_extract:
+        with patch('web_extractor.cli.extract_content') as mock_extract:
             mock_extract.return_value = None
             
             result = self.runner.invoke(app, ["main", "https://example.com", "--dry-run"])
@@ -91,7 +91,7 @@ class TestCLI:
             config_file = f.name
         
         try:
-            with patch('src.cli.extract_content') as mock_extract:
+            with patch('web_extractor.cli.extract_content') as mock_extract:
                 mock_extract.return_value = None
                 
                 result = self.runner.invoke(app, [
@@ -106,7 +106,7 @@ class TestCLI:
 
     def test_validates_url_format(self):
         """Should validate URL format."""
-        with patch('src.cli.extract_content') as mock_extract:
+        with patch('web_extractor.cli.extract_content') as mock_extract:
             result = self.runner.invoke(app, ["main", "not-a-url"])
             
             # Should fail with invalid URL
@@ -121,7 +121,7 @@ class TestCLI:
         # Should show help or error message
         assert result.exit_code != 0
 
-    @patch('src.cli.extract_content')
+    @patch('web_extractor.cli.extract_content')
     def test_extraction_error_handling(self, mock_extract):
         """Should handle extraction errors gracefully."""
         mock_extract.side_effect = Exception("Extraction failed")
@@ -143,7 +143,7 @@ class TestCLI:
 
     def test_progress_bar_control(self):
         """Should control progress bar display."""
-        with patch('src.cli.extract_content') as mock_extract:
+        with patch('web_extractor.cli.extract_content') as mock_extract:
             mock_extract.return_value = None
             
             # With progress (default)
@@ -171,7 +171,7 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = ['', 'exit']
             
-            with patch('src.cli.console') as mock_console:
+            with patch('web_extractor.cli.console') as mock_console:
                 await interactive_extract(self.settings, dry_run=True)
                 
                 # Should have prompted for URL twice (empty, then exit)
@@ -188,7 +188,7 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = ['   ', '\\t\\n  ', 'quit']
             
-            with patch('src.cli.console') as mock_console:
+            with patch('web_extractor.cli.console') as mock_console:
                 await interactive_extract(self.settings, dry_run=True)
                 
                 # Should have prompted three times (two whitespace, then quit)
@@ -206,7 +206,7 @@ class TestInteractiveMode:
             with patch('builtins.input') as mock_input:
                 mock_input.return_value = command
                 
-                with patch('src.cli.console') as mock_console:
+                with patch('web_extractor.cli.console') as mock_console:
                     await interactive_extract(self.settings, dry_run=True)
                     
                     # Should have prompted only once then exited
@@ -218,7 +218,7 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = EOFError()
             
-            with patch('src.cli.console') as mock_console:
+            with patch('web_extractor.cli.console') as mock_console:
                 # Should not raise exception
                 await interactive_extract(self.settings, dry_run=True)
                 
@@ -230,7 +230,7 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = KeyboardInterrupt()
             
-            with patch('src.cli.console') as mock_console:
+            with patch('web_extractor.cli.console') as mock_console:
                 # Should not raise exception
                 await interactive_extract(self.settings, dry_run=True)
                 
@@ -243,8 +243,8 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = ['not-a-url', 'still-not-valid', 'https://example.com', 'exit']
             
-            with patch('src.cli.console') as mock_console:
-                with patch('src.cli.extract_content') as mock_extract:
+            with patch('web_extractor.cli.console') as mock_console:
+                with patch('web_extractor.cli.extract_content') as mock_extract:
                     mock_extract.return_value = None
                     
                     await interactive_extract(self.settings, dry_run=True)
@@ -263,7 +263,7 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = ['https://example.com', 'exit']
             
-            with patch('src.cli.extract_content') as mock_extract:
+            with patch('web_extractor.cli.extract_content') as mock_extract:
                 mock_extract.return_value = None
                 
                 await interactive_extract(self.settings, dry_run=False)
@@ -279,10 +279,10 @@ class TestInteractiveMode:
         with patch('builtins.input') as mock_input:
             mock_input.side_effect = ['https://example.com', 'exit']
             
-            with patch('src.cli.extract_content') as mock_extract:
+            with patch('web_extractor.cli.extract_content') as mock_extract:
                 mock_extract.side_effect = Exception("Extraction failed")
                 
-                with patch('src.cli.console') as mock_console:
+                with patch('web_extractor.cli.console') as mock_console:
                     await interactive_extract(self.settings, dry_run=False)
                     
                     # Should show error message but continue
@@ -297,7 +297,7 @@ class TestCLIUsesExtractionService:
     @pytest.mark.asyncio
     async def test_extract_content_uses_extraction_service(self, make_extraction_result):
         """extract_content should call ExtractionService.extract_with_metadata()."""
-        from src.cli import extract_content
+        from web_extractor.cli import extract_content
 
         expected_result = make_extraction_result(content="Service result")
         mock_metadata = {
@@ -308,7 +308,7 @@ class TestCLIUsesExtractionService:
             "quality_analysis": {"word_count": 200, "level": "good", "score": 0.8},
         }
 
-        with patch("src.cli.ExtractionService") as MockService:
+        with patch("web_extractor.cli.ExtractionService") as MockService:
             mock_instance = MockService.return_value
             mock_instance.extract_with_metadata = AsyncMock(
                 return_value=(expected_result, mock_metadata)
@@ -316,13 +316,13 @@ class TestCLIUsesExtractionService:
             mock_instance.get_summary.return_value = "✅ Success"
             mock_instance.get_stats.return_value = {"message": "No extractions yet"}
 
-            with patch("src.utils.dns_validation.dns_validator") as mock_dns:
+            with patch("web_extractor.utils.dns_validation.dns_validator") as mock_dns:
                 mock_dns.validate_domain_sync.return_value = True
 
-                with patch("src.utils.markdown.save_markdown_file") as mock_save:
+                with patch("web_extractor.utils.markdown.save_markdown_file") as mock_save:
                     mock_save.return_value = Path("/tmp/test.md")
 
-                    with patch("src.cli.console"):
+                    with patch("web_extractor.cli.console"):
                         settings = Settings()
                         result = await extract_content("https://example.com", settings, dry_run=False)
 
@@ -331,7 +331,7 @@ class TestCLIUsesExtractionService:
     @pytest.mark.asyncio
     async def test_extract_content_uses_service_get_summary(self, make_extraction_result):
         """extract_content should call service.get_summary() for display."""
-        from src.cli import extract_content
+        from web_extractor.cli import extract_content
 
         expected_result = make_extraction_result(content="Summary test")
         mock_metadata = {
@@ -342,7 +342,7 @@ class TestCLIUsesExtractionService:
             "quality_analysis": {"word_count": 300, "level": "good", "score": 0.85},
         }
 
-        with patch("src.cli.ExtractionService") as MockService:
+        with patch("web_extractor.cli.ExtractionService") as MockService:
             mock_instance = MockService.return_value
             mock_instance.extract_with_metadata = AsyncMock(
                 return_value=(expected_result, mock_metadata)
@@ -350,13 +350,13 @@ class TestCLIUsesExtractionService:
             mock_instance.get_summary.return_value = "✅ Extraction successful"
             mock_instance.get_stats.return_value = {"message": "No extractions yet"}
 
-            with patch("src.utils.dns_validation.dns_validator") as mock_dns:
+            with patch("web_extractor.utils.dns_validation.dns_validator") as mock_dns:
                 mock_dns.validate_domain_sync.return_value = True
 
-                with patch("src.utils.markdown.save_markdown_file") as mock_save:
+                with patch("web_extractor.utils.markdown.save_markdown_file") as mock_save:
                     mock_save.return_value = Path("/tmp/test.md")
 
-                    with patch("src.cli.console"):
+                    with patch("web_extractor.cli.console"):
                         settings = Settings()
                         await extract_content("https://example.com", settings, dry_run=False)
 
@@ -366,11 +366,11 @@ class TestCLIUsesExtractionService:
         """show_stats command should call ExtractionService.get_stats()."""
         runner = CliRunner()
 
-        with patch("src.cli.ExtractionService") as MockService:
+        with patch("web_extractor.cli.ExtractionService") as MockService:
             mock_instance = MockService.return_value
             mock_instance.get_stats.return_value = {"message": "No extractions yet"}
 
-            with patch("src.cli.console"):
+            with patch("web_extractor.cli.console"):
                 result = runner.invoke(app, ["stats"])
 
             mock_instance.get_stats.assert_called_once()
@@ -379,7 +379,7 @@ class TestCLIUsesExtractionService:
     async def test_no_direct_smart_handler_import_in_extract_content(self):
         """extract_content should not import smart_handler directly."""
         import inspect
-        from src.cli import extract_content
+        from web_extractor.cli import extract_content
 
         source = inspect.getsource(extract_content)
         assert "smart_handler" not in source, (

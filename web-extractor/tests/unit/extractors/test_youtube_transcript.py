@@ -4,8 +4,8 @@ import pytest
 from datetime import datetime
 from unittest.mock import patch, Mock
 
-from src.models import ExtractionMethod, ExtractionStatus
-from src.config import Settings
+from web_extractor.models import ExtractionMethod, ExtractionStatus
+from web_extractor.config import Settings
 
 
 class TestYouTubeTranscriptExtractor:
@@ -13,14 +13,14 @@ class TestYouTubeTranscriptExtractor:
 
     def test_extraction_method(self):
         """Should return youtube_transcript extraction method."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         extractor = YouTubeTranscriptExtractor()
         assert extractor.extraction_method == ExtractionMethod.YOUTUBE_TRANSCRIPT
 
     def test_detects_youtube_urls(self):
         """Should detect various YouTube URL formats."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         extractor = YouTubeTranscriptExtractor()
         
@@ -41,7 +41,7 @@ class TestYouTubeTranscriptExtractor:
 
     def test_extracts_video_id(self):
         """Should extract video ID from various YouTube URL formats."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         extractor = YouTubeTranscriptExtractor()
         
@@ -61,7 +61,7 @@ class TestYouTubeTranscriptExtractor:
     @pytest.mark.asyncio
     async def test_extracts_manual_transcript_successfully(self):
         """Should extract manual transcript with high confidence."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         # Mock the correct API structure (2024-2025 format)
         mock_snippet1 = Mock()
@@ -85,7 +85,7 @@ class TestYouTubeTranscriptExtractor:
         mock_transcript.language = 'English'
         mock_transcript.video_id = 'dQw4w9WgXcQ'
         
-        with patch('src.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api_class:
+        with patch('web_extractor.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api_class:
             mock_api = Mock()
             mock_api.fetch.return_value = mock_transcript
             mock_api_class.return_value = mock_api
@@ -107,7 +107,7 @@ class TestYouTubeTranscriptExtractor:
     @pytest.mark.asyncio
     async def test_falls_back_to_auto_generated_transcript(self):
         """Should fall back to auto-generated transcript when manual not available."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         from youtube_transcript_api import NoTranscriptFound
         
         # Mock auto-generated transcript
@@ -125,7 +125,7 @@ class TestYouTubeTranscriptExtractor:
         ]
         mock_transcript.is_generated = True
         
-        with patch('src.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api:
+        with patch('web_extractor.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api:
             mock_api.return_value.fetch.return_value = mock_transcript
             
             extractor = YouTubeTranscriptExtractor()
@@ -140,14 +140,14 @@ class TestYouTubeTranscriptExtractor:
     @pytest.mark.asyncio
     async def test_handles_no_transcript_available(self):
         """Should handle videos with no transcript available."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         from youtube_transcript_api import NoTranscriptFound
         
         mock_transcript_list = Mock()
         mock_transcript_list.find_manually_created_transcript.side_effect = Exception("No manual transcript")
         mock_transcript_list.find_generated_transcript.side_effect = Exception("No auto transcript")
         
-        with patch('src.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api:
+        with patch('web_extractor.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api:
             mock_api.return_value.fetch.side_effect = Exception("No transcript available")
             
             extractor = YouTubeTranscriptExtractor()
@@ -159,7 +159,7 @@ class TestYouTubeTranscriptExtractor:
     @pytest.mark.asyncio
     async def test_rejects_non_youtube_urls(self):
         """Should reject non-YouTube URLs."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         extractor = YouTubeTranscriptExtractor()
         settings = Settings()
@@ -170,7 +170,7 @@ class TestYouTubeTranscriptExtractor:
     @pytest.mark.asyncio
     async def test_formats_transcript_as_readable_markdown(self):
         """Should format transcript as readable markdown with timestamps."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         mock_transcript_data = [
             {'text': 'Introduction to the topic', 'start': 0.0, 'duration': 3.5},
@@ -186,7 +186,7 @@ class TestYouTubeTranscriptExtractor:
         ]
         mock_transcript.is_generated = False  # Manual transcript
         
-        with patch('src.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api:
+        with patch('web_extractor.extractors.youtube_transcript.YouTubeTranscriptApi') as mock_api:
             mock_api.return_value.fetch.return_value = mock_transcript
             
             extractor = YouTubeTranscriptExtractor()
@@ -203,7 +203,7 @@ class TestYouTubeTranscriptExtractor:
 
     def test_calculates_transcript_confidence(self):
         """Should calculate confidence based on transcript characteristics."""
-        from src.extractors.youtube_transcript import YouTubeTranscriptExtractor
+        from web_extractor.extractors.youtube_transcript import YouTubeTranscriptExtractor
         
         extractor = YouTubeTranscriptExtractor()
         

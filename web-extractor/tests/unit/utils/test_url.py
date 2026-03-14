@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.utils.url import (
+from web_extractor.utils.url import (
     URLValidationError,
     validate_url,
     is_valid_domain,

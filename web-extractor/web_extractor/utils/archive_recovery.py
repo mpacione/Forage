@@ -13,8 +13,8 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
-from src.models import ArchiveRecoveryResult, ArchiveQualityMetrics
-from src.logging import get_logger
+from web_extractor.models import ArchiveRecoveryResult, ArchiveQualityMetrics
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 

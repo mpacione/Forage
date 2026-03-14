@@ -3,7 +3,7 @@
 import pytest
 from datetime import datetime
 from pydantic import ValidationError
-from src.models import (
+from web_extractor.models import (
     ExtractionMethod,
     ExtractionStatus,
     ContentMetadata,
@@ -65,7 +65,7 @@ class TestContentMetadata:
         assert metadata.word_count == 100
         assert metadata.character_count == 500
         assert metadata.extraction_confidence == 0.95
-        from src.version import __version__
+        from web_extractor.version import __version__
         assert metadata.scraper_version == __version__
 
     def test_validates_confidence_range(self):

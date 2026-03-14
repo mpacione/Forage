@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from src.logging import get_logger
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 

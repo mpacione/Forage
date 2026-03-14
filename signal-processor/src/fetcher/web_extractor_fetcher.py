@@ -40,7 +40,7 @@ async def _extract_og_image_fallback(url: str) -> str | None:
 class WebExtractorContentFetcher:
 
     def __init__(self, brightdata_api_key: str = "") -> None:
-        service, settings, self._we_modules = _create_web_extractor_deps(
+        service, settings, _ = _create_web_extractor_deps(
             brightdata_api_key=brightdata_api_key,
         )
         self._service = service
@@ -99,87 +99,19 @@ class WebExtractorContentFetcher:
 
 def _create_web_extractor_deps(
     brightdata_api_key: str = "",
-) -> tuple[Any, Any, dict[str, Any]]:
-    """Load web-extractor service and settings, handling src namespace collision.
+) -> tuple[Any, Any, None]:
+    """Load web-extractor service and settings.
 
-    Both signal-processor and web-content-extractor ship a top-level ``src``
-    package.  This helper:
-
-    1. Saves and removes signal-processor ``src.*`` from ``sys.modules``.
-    2. Temporarily adjusts ``sys.path`` so web-extractor modules resolve.
-    3. Imports ``ExtractionService``, ``Settings``, and **eagerly loads every**
-       web-extractor ``src.*`` submodule (extractors, utils, etc.) via
-       ``pkgutil.walk_packages`` so they are cached in ``sys.modules``.
-    4. Restores signal-processor modules to ``sys.modules``.
-    5. Merges non-conflicting web-extractor entries back into ``sys.modules``
-       so lazy runtime imports (``src.extractors``, ``src.utils.*``, etc.)
-       resolve correctly without traversing parent packages.
-
-    The returned *we_modules* dict keeps the web-extractor module objects alive
-    so they are not garbage-collected.
+    The web-content-extractor package uses the ``web_extractor`` top-level
+    module, so there is no namespace collision with signal-processor's ``src``.
     """
-    import importlib
-    import importlib.metadata
-    import pkgutil
-    import sys
-    from pathlib import Path
-
-    dist = importlib.metadata.distribution("web-content-extractor")
-    site_packages = Path(str(dist._path)).parent
-
-    saved_sp_modules: dict[str, Any] = {}
-    for key in list(sys.modules):
-        if key == "src" or key.startswith("src."):
-            saved_sp_modules[key] = sys.modules.pop(key)
-
-    saved_path = sys.path[:]
-    sys.path = [str(site_packages)] + [
-        p for p in sys.path if "signal-processor" not in p
-    ]
+    from web_extractor.config import Settings
+    from web_extractor.extraction_service import ExtractionService
 
     if brightdata_api_key:
         os.environ["BRIGHTDATA_API_KEY"] = brightdata_api_key
 
-    try:
-        from src.config import Settings  # type: ignore[import-not-found]
-        from src.extraction_service import (
-            ExtractionService,  # type: ignore[import-not-found]
-        )
+    service = ExtractionService()
+    settings = Settings()
 
-        service = ExtractionService()
-        settings = Settings()
-
-        src_pkg = sys.modules.get("src")
-        if src_pkg and hasattr(src_pkg, "__path__"):
-            for _importer, modname, _ispkg in pkgutil.walk_packages(
-                src_pkg.__path__, prefix="src."
-            ):
-                if modname not in sys.modules:
-                    try:
-                        importlib.import_module(modname)
-                    except Exception:
-                        pass
-
-        we_modules: dict[str, Any] = {
-            k: v
-            for k, v in sys.modules.items()
-            if k == "src" or k.startswith("src.")
-        }
-
-    finally:
-        for key in list(sys.modules):
-            if key == "src" or key.startswith("src."):
-                sys.modules.pop(key, None)
-        sys.modules.update(saved_sp_modules)
-        sys.path[:] = saved_path
-
-    # Overlay web-extractor modules on top of signal-processor's.
-    # WE modules overwrite conflicting parent keys (src, src.models,
-    # src.config) so that Pydantic forward-reference resolution
-    # (which looks up sys.modules[model.__module__]) finds the correct
-    # namespace.  SP-specific submodule entries (src.models.signal,
-    # src.config.settings, etc.) remain untouched because WE does not
-    # have those keys.
-    sys.modules.update(we_modules)
-
-    return service, settings, we_modules
+    return service, settings, None

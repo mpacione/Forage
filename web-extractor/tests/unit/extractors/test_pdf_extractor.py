@@ -5,8 +5,8 @@ from unittest.mock import patch, Mock, AsyncMock
 import tempfile
 import io
 
-from src.models import ExtractionMethod, ExtractionStatus
-from src.config import Settings
+from web_extractor.models import ExtractionMethod, ExtractionStatus
+from web_extractor.config import Settings
 
 
 class TestPDFExtractor:
@@ -14,14 +14,14 @@ class TestPDFExtractor:
 
     def test_extraction_method(self):
         """Should return pdf_extraction extraction method."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         extractor = PDFExtractor()
         assert extractor.extraction_method == ExtractionMethod.PDF_EXTRACTION
 
     def test_detects_pdf_urls(self):
         """Should detect PDF URLs correctly."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         extractor = PDFExtractor()
         
@@ -42,7 +42,7 @@ class TestPDFExtractor:
     @pytest.mark.asyncio
     async def test_extracts_pdf_content_successfully(self):
         """Should extract text content from PDF files."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         # Mock PDF content
         mock_pdf_text = "This is a sample PDF document. " * 50  # ~200 words
@@ -53,7 +53,7 @@ class TestPDFExtractor:
         mock_response.raise_for_status = Mock()
         
         with patch('httpx.AsyncClient.get', return_value=mock_response) as mock_get:
-            with patch('src.extractors.pdf_extractor.fitz') as mock_fitz:
+            with patch('web_extractor.extractors.pdf_extractor.fitz') as mock_fitz:
                 # Mock PyMuPDF document
                 mock_doc = Mock()
                 mock_page = Mock()
@@ -78,7 +78,7 @@ class TestPDFExtractor:
     @pytest.mark.asyncio
     async def test_handles_pdf_download_failure(self):
         """Should handle PDF download failures."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         import httpx
         
         with patch('httpx.AsyncClient.get') as mock_get:
@@ -93,7 +93,7 @@ class TestPDFExtractor:
     @pytest.mark.asyncio
     async def test_handles_corrupted_pdf(self):
         """Should handle corrupted or invalid PDF files."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         # Mock corrupted PDF response
         mock_response = Mock()
@@ -101,7 +101,7 @@ class TestPDFExtractor:
         mock_response.raise_for_status = Mock()
         
         with patch('httpx.AsyncClient.get', return_value=mock_response):
-            with patch('src.extractors.pdf_extractor.fitz') as mock_fitz:
+            with patch('web_extractor.extractors.pdf_extractor.fitz') as mock_fitz:
                 mock_fitz.open.side_effect = Exception("Cannot open PDF")
                 
                 extractor = PDFExtractor()
@@ -113,14 +113,14 @@ class TestPDFExtractor:
     @pytest.mark.asyncio
     async def test_handles_empty_pdf(self):
         """Should handle PDFs with no extractable text."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         mock_response = Mock()
         mock_response.content = b"valid_pdf_binary"
         mock_response.raise_for_status = Mock()
         
         with patch('httpx.AsyncClient.get', return_value=mock_response):
-            with patch('src.extractors.pdf_extractor.fitz') as mock_fitz:
+            with patch('web_extractor.extractors.pdf_extractor.fitz') as mock_fitz:
                 # Mock empty PDF
                 mock_doc = Mock()
                 mock_page = Mock()
@@ -138,7 +138,7 @@ class TestPDFExtractor:
     @pytest.mark.asyncio
     async def test_rejects_non_pdf_urls(self):
         """Should reject non-PDF URLs."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         extractor = PDFExtractor()
         settings = Settings()
@@ -149,7 +149,7 @@ class TestPDFExtractor:
     @pytest.mark.asyncio
     async def test_formats_pdf_content_as_markdown(self):
         """Should format extracted PDF text as readable markdown."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         # Mock multi-page PDF content
         page1_text = "Chapter 1: Introduction\n\nThis is the first chapter of the document."
@@ -160,7 +160,7 @@ class TestPDFExtractor:
         mock_response.raise_for_status = Mock()
         
         with patch('httpx.AsyncClient.get', return_value=mock_response):
-            with patch('src.extractors.pdf_extractor.fitz') as mock_fitz:
+            with patch('web_extractor.extractors.pdf_extractor.fitz') as mock_fitz:
                 # Mock multi-page PDF
                 mock_doc = Mock()
                 mock_page1 = Mock()
@@ -186,7 +186,7 @@ class TestPDFExtractor:
 
     def test_calculates_pdf_confidence(self):
         """Should calculate confidence based on PDF content characteristics."""
-        from src.extractors.pdf_extractor import PDFExtractor
+        from web_extractor.extractors.pdf_extractor import PDFExtractor
         
         extractor = PDFExtractor()
         

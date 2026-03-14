@@ -1,7 +1,7 @@
 """Tests for markdown post-processing and cleaning system."""
 
 import pytest
-from src.models import ContentAnalysis, QualityReport
+from web_extractor.models import ContentAnalysis, QualityReport
 
 
 class TestContentAnalysis:
@@ -9,7 +9,7 @@ class TestContentAnalysis:
 
     def test_detects_duplication_needs(self):
         """Should detect when content needs deduplication."""
-        from src.utils.markdown_cleaning import ContentAnalyzer
+        from web_extractor.utils.markdown_cleaning import ContentAnalyzer
         
         analyzer = ContentAnalyzer()
         
@@ -34,7 +34,7 @@ Same paragraph repeated multiple times."""
 
     def test_detects_navigation_removal_needs(self):
         """Should detect when content needs navigation removal."""
-        from src.utils.markdown_cleaning import ContentAnalyzer
+        from web_extractor.utils.markdown_cleaning import ContentAnalyzer
         
         analyzer = ContentAnalyzer()
         
@@ -68,7 +68,7 @@ Same paragraph repeated multiple times."""
 
     def test_detects_structure_enhancement_needs(self):
         """Should detect when content needs structure enhancement."""
-        from src.utils.markdown_cleaning import ContentAnalyzer
+        from web_extractor.utils.markdown_cleaning import ContentAnalyzer
         
         analyzer = ContentAnalyzer()
         
@@ -84,7 +84,7 @@ This is one massive paragraph with no breaks or structure containing hundreds of
 
     def test_identifies_clean_content(self):
         """Should identify already clean content that needs minimal processing."""
-        from src.utils.markdown_cleaning import ContentAnalyzer
+        from web_extractor.utils.markdown_cleaning import ContentAnalyzer
         
         analyzer = ContentAnalyzer()
         
@@ -114,7 +114,7 @@ class TestContentDeduplication:
 
     def test_removes_duplicate_paragraphs(self):
         """Should remove paragraphs that are highly similar."""
-        from src.utils.markdown_cleaning import ContentDeduplicator
+        from web_extractor.utils.markdown_cleaning import ContentDeduplicator
         
         deduplicator = ContentDeduplicator()
         
@@ -140,7 +140,7 @@ This is the first unique paragraph about genetic engineering."""
 
     def test_preserves_similar_but_different_content(self):
         """Should preserve content that is similar but meaningfully different."""
-        from src.utils.markdown_cleaning import ContentDeduplicator
+        from web_extractor.utils.markdown_cleaning import ContentDeduplicator
         
         deduplicator = ContentDeduplicator()
         
@@ -163,7 +163,7 @@ This is the first unique paragraph about genetic engineering."""
 
     def test_handles_content_without_duplicates(self):
         """Should handle content with no duplicates gracefully."""
-        from src.utils.markdown_cleaning import ContentDeduplicator
+        from web_extractor.utils.markdown_cleaning import ContentDeduplicator
         
         deduplicator = ContentDeduplicator()
         
@@ -186,7 +186,7 @@ class TestNavigationRemoval:
 
     def test_removes_social_media_elements(self):
         """Should remove social media sharing elements."""
-        from src.utils.markdown_cleaning import NavigationCleaner
+        from web_extractor.utils.markdown_cleaning import NavigationCleaner
         
         cleaner = NavigationCleaner()
         
@@ -224,7 +224,7 @@ class TestNavigationRemoval:
 
     def test_removes_academic_boilerplate(self):
         """Should remove academic website boilerplate elements."""
-        from src.utils.markdown_cleaning import NavigationCleaner
+        from web_extractor.utils.markdown_cleaning import NavigationCleaner
         
         cleaner = NavigationCleaner()
         
@@ -257,7 +257,7 @@ class TestNavigationRemoval:
 
     def test_preserves_legitimate_content(self):
         """Should not remove legitimate content that might contain similar words."""
-        from src.utils.markdown_cleaning import NavigationCleaner
+        from web_extractor.utils.markdown_cleaning import NavigationCleaner
         
         cleaner = NavigationCleaner()
         
@@ -284,7 +284,7 @@ class TestStructureEnhancement:
 
     def test_breaks_wall_of_text_into_paragraphs(self):
         """Should break wall of text into logical paragraphs."""
-        from src.utils.markdown_cleaning import StructureEnhancer
+        from web_extractor.utils.markdown_cleaning import StructureEnhancer
         
         enhancer = StructureEnhancer()
         
@@ -307,7 +307,7 @@ class TestStructureEnhancement:
 
     def test_preserves_existing_good_structure(self):
         """Should preserve already well-structured content."""
-        from src.utils.markdown_cleaning import StructureEnhancer
+        from web_extractor.utils.markdown_cleaning import StructureEnhancer
         
         enhancer = StructureEnhancer()
         
@@ -331,7 +331,7 @@ class TestStructureEnhancement:
 
     def test_formats_code_blocks_properly(self):
         """Should detect and format code examples properly."""
-        from src.utils.markdown_cleaning import StructureEnhancer
+        from web_extractor.utils.markdown_cleaning import StructureEnhancer
         
         enhancer = StructureEnhancer()
         
@@ -355,7 +355,7 @@ class TestWhitespaceNormalization:
 
     def test_removes_excessive_empty_lines(self):
         """Should remove excessive empty lines while preserving structure."""
-        from src.utils.markdown_cleaning import WhitespaceNormalizer
+        from web_extractor.utils.markdown_cleaning import WhitespaceNormalizer
         
         normalizer = WhitespaceNormalizer()
         
@@ -396,7 +396,7 @@ class TestWhitespaceNormalization:
 
     def test_standardizes_header_spacing(self):
         """Should ensure consistent spacing around headers."""
-        from src.utils.markdown_cleaning import WhitespaceNormalizer
+        from web_extractor.utils.markdown_cleaning import WhitespaceNormalizer
         
         normalizer = WhitespaceNormalizer()
         
@@ -426,7 +426,7 @@ class TestIntegratedPostProcessor:
 
     def test_processes_bright_data_content(self):
         """Should clean typical Bright Data content issues."""
-        from src.utils.markdown_cleaning import MarkdownPostProcessor
+        from web_extractor.utils.markdown_cleaning import MarkdownPostProcessor
         
         processor = MarkdownPostProcessor()
         
@@ -462,7 +462,7 @@ More legitimate content follows."""
 
     def test_processes_pdf_content(self):
         """Should enhance PDF content structure."""
-        from src.utils.markdown_cleaning import MarkdownPostProcessor
+        from web_extractor.utils.markdown_cleaning import MarkdownPostProcessor
         
         processor = MarkdownPostProcessor()
         
@@ -487,7 +487,7 @@ More legitimate content follows."""
 
     def test_preserves_good_content_unchanged(self):
         """Should leave already well-formatted content mostly unchanged."""
-        from src.utils.markdown_cleaning import MarkdownPostProcessor
+        from web_extractor.utils.markdown_cleaning import MarkdownPostProcessor
         
         processor = MarkdownPostProcessor()
         
@@ -518,7 +518,7 @@ More legitimate content follows."""
 
     def test_generates_quality_report(self):
         """Should generate quality report for post-processing results."""
-        from src.utils.markdown_cleaning import MarkdownPostProcessor
+        from web_extractor.utils.markdown_cleaning import MarkdownPostProcessor
         
         processor = MarkdownPostProcessor()
         

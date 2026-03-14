@@ -1,6 +1,6 @@
 """Tests for VTT/SRT subtitle parsing."""
 
-from src.utils.vtt_parser import parse_vtt_to_text
+from web_extractor.utils.vtt_parser import parse_vtt_to_text
 
 
 class TestParseVttToText:

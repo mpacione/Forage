@@ -6,8 +6,8 @@ from datetime import datetime
 
 import yt_dlp
 
-from src.config import Settings
-from src.models import (
+from web_extractor.config import Settings
+from web_extractor.models import (
     ContentMetadata,
     ExtractionMethod,
     ExtractionResult,

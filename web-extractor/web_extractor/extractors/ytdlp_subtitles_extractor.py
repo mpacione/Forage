@@ -7,14 +7,14 @@ from typing import Any
 
 import yt_dlp
 
-from src.config import Settings
-from src.models import (
+from web_extractor.config import Settings
+from web_extractor.models import (
     ContentMetadata,
     ExtractionMethod,
     ExtractionResult,
     ExtractionStatus,
 )
-from src.utils.vtt_parser import parse_vtt_to_text
+from web_extractor.utils.vtt_parser import parse_vtt_to_text
 
 BASE_CONFIDENCE = 0.6
 MAX_CONFIDENCE_BONUS = 0.25

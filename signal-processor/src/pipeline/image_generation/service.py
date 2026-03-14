@@ -75,21 +75,25 @@ class ImageGenerationService:
 
         image_path = await self._try_generate_image(signal_id, signal)
 
+        updated_card = signal.card
         if image_path is not None and signal.card is not None:
-            signal.card.hero_image = str(image_path)
+            updated_card = signal.card.model_copy(
+                update={"hero_image": str(image_path)}
+            )
             logger.info(
                 "hero_image_set",
                 signal_id=signal_id,
                 path=str(image_path),
             )
 
-        signal.processing_status = ProcessingStatus.COMPLETED
-
-        if signal.card is not None:
-            await self._signal_repo.save_card(signal_id, signal.card)
+        if updated_card is not None:
+            await self._signal_repo.save_card(signal_id, updated_card)
         await self._signal_repo.update_status(
             signal_id, ProcessingStatus.COMPLETED.value
         )
+
+        signal.card = updated_card
+        signal.processing_status = ProcessingStatus.COMPLETED
 
     async def _generate_image_prompt(self, signal: Signal) -> str:
         card = signal.card
@@ -148,8 +152,11 @@ class ImageGenerationService:
         prompt = await self._generate_image_prompt(signal)
 
         if signal.card is not None:
-            signal.card.hero_image_prompt = prompt
-            await self._signal_repo.save_card(signal_id, signal.card)
+            updated_card = signal.card.model_copy(
+                update={"hero_image_prompt": prompt}
+            )
+            await self._signal_repo.save_card(signal_id, updated_card)
+            signal.card = updated_card
 
         try:
             result = await self._image_generator.generate(prompt)

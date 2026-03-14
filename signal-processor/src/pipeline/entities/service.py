@@ -249,12 +249,12 @@ class EntityExtractionService:
                     f"Signal has no strength rating and no description "
                     f"for {signal.url}"
                 )
-            signal.entity_ids = []
-            signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
             await self._signal_repo.save_entity_ids(signal.id, [])
             await self._signal_repo.update_status(
                 signal.id, ProcessingStatus.ENTITIES_RESOLVED.value
             )
+            signal.entity_ids = []
+            signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
             return
 
         extracted = await self._entity_extractor.extract(
@@ -302,9 +302,6 @@ class EntityExtractionService:
             entity_id = await self._resolve_entity(extracted_entity)
             entity_ids.append(entity_id)
 
-        signal.entity_ids = entity_ids
-        signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
-
         entity_names = [e.name for e in final]
         await self._signal_repo.save_entity_ids(
             signal.id, entity_ids, entity_names=entity_names
@@ -312,6 +309,9 @@ class EntityExtractionService:
         await self._signal_repo.update_status(
             signal.id, ProcessingStatus.ENTITIES_RESOLVED.value
         )
+
+        signal.entity_ids = entity_ids
+        signal.processing_status = ProcessingStatus.ENTITIES_RESOLVED
 
     async def _resolve_entity(self, extracted_entity: ExtractedEntity) -> str:
         existing = await self._entity_repo.find_by_name(extracted_entity.name)

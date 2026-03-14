@@ -11,12 +11,12 @@ import typer
 from rich.console import Console
 from rich.panel import Panel
 
-from src.config import Settings
-from src.extraction_service import ExtractionService
-from src.logging import get_logger, setup_logging
-from src.models import ExtractionResult, ExtractionStatus, ContentMetadata, ExtractionMethod
+from web_extractor.config import Settings
+from web_extractor.extraction_service import ExtractionService
+from web_extractor.logging import get_logger, setup_logging
+from web_extractor.models import ExtractionResult, ExtractionStatus, ContentMetadata, ExtractionMethod
 
-from src.version import __version__
+from web_extractor.version import __version__
 
 console = Console()
 
@@ -323,8 +323,8 @@ async def extract_content(url: str, settings: Settings, dry_run: bool = False, t
 
     try:
         # Import here to avoid circular imports
-        from src.utils.markdown import save_markdown_file, format_extraction_summary
-        from src.utils.dns_validation import dns_validator
+        from web_extractor.utils.markdown import save_markdown_file, format_extraction_summary
+        from web_extractor.utils.dns_validation import dns_validator
 
         service = ExtractionService()
 

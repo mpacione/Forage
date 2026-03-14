@@ -3,7 +3,7 @@
 import pytest
 from pathlib import Path
 
-from src.config import Settings
+from web_extractor.config import Settings
 
 
 class TestRecoveryConfigSettings:

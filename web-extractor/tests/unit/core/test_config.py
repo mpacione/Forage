@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.config import Settings
+from web_extractor.config import Settings
 
 
 class TestSettings:

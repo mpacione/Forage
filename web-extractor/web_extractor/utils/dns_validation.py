@@ -6,7 +6,7 @@ import threading
 from typing import Optional
 from urllib.parse import urlparse
 
-from src.logging import get_logger
+from web_extractor.logging import get_logger
 
 logger = get_logger(__name__)
 

@@ -8,13 +8,13 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from src.utils.markdown import (
+from web_extractor.utils.markdown import (
     MarkdownGenerator,
     generate_frontmatter,
     generate_filename,
     save_markdown_file,
 )
-from src.models import (
+from web_extractor.models import (
     ExtractionResult,
     ExtractionStatus,
     ExtractionMethod,
@@ -43,7 +43,7 @@ class TestMarkdownGenerator:
         parsed = yaml.safe_load(frontmatter)
         assert parsed["url"] == "https://example.com/article"
         assert parsed["scraped_at"] == "2024-01-15T10:30:45"
-        from src.version import __version__
+        from web_extractor.version import __version__
         assert parsed["scraper_version"] == __version__
         assert parsed["extraction_method"] == "brightdata_markdown"
         assert parsed["methods_tried"] == ["brightdata_markdown"]
@@ -290,7 +290,7 @@ class TestMarkdownFileSaving:
             # Mock datetime to ensure same timestamp
             fixed_time = datetime(2024, 1, 15, 10, 30, 45)
             
-            with patch('src.utils.markdown.datetime') as mock_dt:
+            with patch('web_extractor.utils.markdown.datetime') as mock_dt:
                 mock_dt.now.return_value = fixed_time
                 mock_dt.side_effect = lambda *args, **kw: datetime(*args, **kw)
                 

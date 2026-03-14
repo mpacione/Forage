@@ -6,9 +6,9 @@ programmatic consumers.
 
 from typing import Optional, Dict, Any
 
-from src.config import Settings
-from src.models import ExtractionResult
-from src.utils.extraction_pipeline_v2 import ExtractionPipelineV2
+from web_extractor.config import Settings
+from web_extractor.models import ExtractionResult
+from web_extractor.utils.extraction_pipeline_v2 import ExtractionPipelineV2
 
 
 class ExtractionService:

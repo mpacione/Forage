@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 import pytest
 
-from src.fetchers.jina_reader import fetch_via_jina, JinaReaderResult
+from web_extractor.fetchers.jina_reader import fetch_via_jina, JinaReaderResult
 
 
 class TestJinaReaderSuccess:
@@ -20,7 +20,7 @@ class TestJinaReaderSuccess:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com/article")
 
         assert result.content == "# Article Title\n\nThis is article content."
@@ -35,7 +35,7 @@ class TestJinaReaderSuccess:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.word_count == 5
@@ -50,7 +50,7 @@ class TestJinaReaderSuccess:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.response_time_ms >= 0
@@ -65,7 +65,7 @@ class TestJinaReaderSuccess:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.failure_mode is None
@@ -83,7 +83,7 @@ class TestJinaReaderHeaders:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             await fetch_via_jina("https://example.com", api_key="jina_test_key")
 
         call_kwargs = mock_client.get.call_args
@@ -100,7 +100,7 @@ class TestJinaReaderHeaders:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             await fetch_via_jina("https://example.com")
 
         call_kwargs = mock_client.get.call_args
@@ -117,7 +117,7 @@ class TestJinaReaderHeaders:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             await fetch_via_jina("https://example.com")
 
         call_kwargs = mock_client.get.call_args
@@ -134,7 +134,7 @@ class TestJinaReaderHeaders:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             await fetch_via_jina("https://example.com", api_key=None)
 
         call_kwargs = mock_client.get.call_args
@@ -154,7 +154,7 @@ class TestJinaReaderUrlConstruction:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             await fetch_via_jina(
                 "https://example.com/article",
                 base_url="https://r.jina.ai/",
@@ -177,7 +177,7 @@ class TestJinaReaderFailures:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.content is None
@@ -189,7 +189,7 @@ class TestJinaReaderFailures:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.content is None
@@ -201,7 +201,7 @@ class TestJinaReaderFailures:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.content is None
@@ -216,7 +216,7 @@ class TestJinaReaderFailureModes:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.failure_mode == "timeout"
@@ -231,7 +231,7 @@ class TestJinaReaderFailureModes:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.failure_mode == "anti_bot_block"
@@ -246,7 +246,7 @@ class TestJinaReaderFailureModes:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.failure_mode == "http_error"
@@ -261,7 +261,7 @@ class TestJinaReaderFailureModes:
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
-        with patch("src.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
+        with patch("web_extractor.fetchers.jina_reader.httpx.AsyncClient", return_value=mock_client):
             result = await fetch_via_jina("https://example.com")
 
         assert result.status_code == 429

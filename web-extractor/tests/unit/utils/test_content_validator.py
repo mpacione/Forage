@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.utils.content_validator import validate_content, ValidationResult
+from web_extractor.utils.content_validator import validate_content, ValidationResult
 
 
 class TestErrorPageDetection:

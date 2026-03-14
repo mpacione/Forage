@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from httpx import HTTPError, ConnectTimeout, ReadTimeout
 
-from src.utils.retry import (
+from web_extractor.utils.retry import (
     RetryStrategy,
     RetryableError,
     NonRetryableError,
