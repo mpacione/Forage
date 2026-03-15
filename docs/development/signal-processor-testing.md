@@ -2,45 +2,54 @@
 
 > **Audience**: Anyone who needs to run, write, or understand the test suite.
 
-## Quick Reference
+## Monorepo Test Runner
+
+All tests across the monorepo are orchestrated via a `justfile` at the repo root. Install [just](https://github.com/casey/just) (`brew install just`) and run from `forage/`:
 
 ```bash
-# Run all unit tests (fast, no external dependencies)
-uv run pytest tests/unit/
+just test                     # All unit tests (signal-processor + web-extractor + frontend)
+just test-signal-processor    # Signal processor units (~5s, 1187 tests)
+just test-web-extractor       # Web extractor units (~4min, 366 tests)
+just test-frontend            # Frontend vitest (~12s, 299 tests)
+just test-integration         # Integration tests (requires Neo4j via testcontainers)
+just test-e2e                 # E2E tests (requires Neo4j + API keys)
+just test-all                 # Everything
+just lint                     # Ruff across all Python projects
+just typecheck                # Mypy across all Python projects
+just fmt                      # Auto-format all Python projects
+just check                    # Full quality gate: lint + typecheck + test
+just test-coverage            # Unit tests with coverage reporting
+```
 
-# Run with coverage
-uv run pytest tests/unit/ --cov=src --cov-report=term-missing
+### Per-project commands (from within each project directory)
 
-# Run a specific test file
-uv run pytest tests/unit/worker/test_dispatcher.py
-
-# Run a specific test by name
-uv run pytest tests/unit/ -k "test_dispatches_signal"
-
-# Run integration tests (requires Neo4j via testcontainers)
-uv run pytest tests/integration/ -m integration
-
-# Run e2e tests (requires full infrastructure)
-uv run pytest tests/e2e/ -m e2e
-
-# Run the 35-URL diverse suite
-uv run pytest tests/e2e/test_url_pipeline.py::test_diverse_url_types -m e2e
-
-# Run e2e tests and delete created data afterward
-uv run pytest tests/e2e/ -m e2e --e2e-cleanup
-
-# Run batch reprocess (creates/resumes signals, no DB wipe)
-uv run pytest tests/e2e/ -m reprocess
+```bash
+# Signal processor
+cd signal-processor
+uv run pytest tests/unit/                          # All unit tests
+uv run pytest tests/unit/ --cov=src --cov-report=term-missing  # With coverage
+uv run pytest tests/unit/worker/test_dispatcher.py # Specific file
+uv run pytest tests/unit/ -k "test_dispatches_signal"  # By name
+uv run pytest tests/integration/ -m integration    # Integration tests
+uv run pytest tests/e2e/ -m e2e                    # E2E tests
+uv run pytest tests/e2e/ -m e2e --e2e-cleanup      # E2E with cleanup
+uv run pytest tests/e2e/ -m reprocess              # Batch reprocess
 
 # Standalone DB wipe (interactive confirmation required)
 uv run python -m scripts.wipe_database
-
-# Lint
-uv run ruff check src/ tests/
-
-# Format
-uv run ruff format src/ tests/
 ```
+
+## E2E Test URL Configuration
+
+All URLs used by E2E tests are centralized in `tests/e2e/test_urls.yaml`. When a URL goes stale (404, paywall, etc.), update the YAML file — no Python code changes needed.
+
+The config has four collections:
+- `default_url` — single URL for the main pipeline test
+- `smoke_tests` — labeled URLs for the parametrized diverse-URL suite
+- `batch_reprocess` — URL list for the batch reprocessing test
+- `search_tests` — labeled URLs for the search & traversal test
+
+The loader module (`tests/e2e/url_config.py`) reads the YAML and returns typed data. The `E2E_TEST_URL` env var still overrides the default URL if set.
 
 ## Test Tiers
 
@@ -93,6 +102,9 @@ E2E tests submit real URLs and verify they pass through all 6 pipeline stages. `
 ```
 tests/e2e/
 ├── conftest.py                 # E2E infrastructure setup
+├── test_urls.yaml              # Centralized URL config (edit here when URLs go stale)
+├── url_config.py               # YAML loader module
+├── helpers.py                  # E2E helper functions
 ├── test_url_pipeline.py        # Single URL test + 35-URL diverse suite
 ├── test_search_e2e.py          # Search with real data
 └── test_batch_reprocess.py     # 35-URL parallel batch reprocess with HTML review cards

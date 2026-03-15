@@ -108,6 +108,13 @@ E2E verification: `test_batch_reprocess` and `test_search_and_traversal_after_pi
 
 All deferred audit items resolved. All systemic patterns fixed.
 
+## Monorepo housekeeping (2026-03-14)
+
+- **Removed `shared/` package**: Dead code — 3 utility modules (logging, URL handling, SourceType enum) that nothing in the monorepo imported. Each project has its own local implementations. Empty test directories deleted.
+- **Added `justfile`**: Root-level task runner for cross-project test orchestration. `just test` runs all 1852 unit tests across signal-processor (1187), web-extractor (366), and frontend (299). Also provides `just lint`, `just typecheck`, `just fmt`, `just check` (full quality gate), `just test-integration`, `just test-e2e`, and `just test-all`.
+- **Centralized E2E test URLs**: All hardcoded URLs across 3 e2e test files extracted to `signal-processor/tests/e2e/test_urls.yaml`. Loader module at `url_config.py` provides typed access. Update the YAML when URLs go stale — no Python changes needed.
+- **Decision: keep tests co-located**: Evaluated Nx, Pants, Bazel, Moon, Mise for monorepo test orchestration. At current scale (4 projects, 1852 tests, ~5min total runtime), a justfile is the right tool. Tests stay in each project; only orchestration is centralized.
+
 ## Roadmap
 
 | # | Item | Status | Description |

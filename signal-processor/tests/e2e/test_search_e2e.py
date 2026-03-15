@@ -27,17 +27,9 @@ from tests.e2e.helpers import (
     content_fingerprint,
     extract_domain,
 )
+from tests.e2e.url_config import load_test_urls
 
-SEARCH_TEST_URLS = [
-    (
-        "ai_agents",
-        "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
-    ),
-    (
-        "ai_robotics",
-        "https://www.physicalintelligence.company/blog/pi0",
-    ),
-]
+SEARCH_TEST_URLS = load_test_urls().search_tests
 
 
 async def _process_url_for_search(

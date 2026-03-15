@@ -29,48 +29,12 @@ from src.repositories.neo4j.signal_repo import Neo4jSignalRepository
 from src.worker.main import _build_entity_extractor, create_pipeline_dispatcher
 from tests.e2e.helpers import ensure_signal_for_url, extract_domain
 from tests.e2e.test_url_pipeline import _generate_card_html
+from tests.e2e.url_config import load_test_urls
 
 REVIEW_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "e2e-output" / "review"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-REPROCESS_URLS = [
-    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-    "https://a16z.com/ai-copilot-ai-agent-white-collar-roles",
-    "https://airandspaceforces.com/space-force-satellites-servicing-arkisys",
-    "https://arstechnica.com/science/2023/02/kombucha-electronics-sure-why-not",
-    "https://arstechnica.com/science/2024/03/astronomers-find-high-levels-of-metals-in-some-of-the-oldest-stars-in-universe/",
-    "https://medicalxpress.com/news/2023-11-immunotherapy-potential-healthy-lifespan-humans.html",
-    "https://news.mit.edu/2024/new-ai-method-captures-uncertainty-medical-images-0108",
-    "https://news.ucr.edu/articles/2024/04/15/vaccine-breakthrough-means-no-more-chasing-strains",
-    "https://phys.org/news/2024-01-nuclear-fusion-energy-gain-breakthrough.html",
-    "https://qazinform.com/news/chinese-scientists-discover-genetic-switch-for-organ-regeneration-in-mammals-5b94e9",
-    "https://sambanova.ai/launch2023",
-    "https://simonwillison.net/2024/Mar/8/gpt-4-barrier",
-    "https://spectrum.ieee.org/robotic-beehive-system",
-    "https://techcrunch.com/2025/01/15/openai-launches-operator-an-ai-agent-that-can-do-tasks-for-you/",
-    "https://www.abc.net.au/news/2023-04-15/plastic-eating-fungi-discovery-raises-hopes-for-recycling-crisis/102219310",
-    "https://www.bbc.com/future/article/20240103-the-ai-revolution-transforming-weather-forecasting",
-    "https://www.ccpbiothreats.com/initiatives/neurostrike-capabilities-and-the-strategic-role-of-infrasound-weapons",
-    "https://www.israelhayom.com/2024/04/20/us-has-deployed-microwave-missiles-that-can-disable-irans-nuclear-facilities",
-    "https://www.mbtmag.com/business-intelligence/news/22863959/study-targets-nuclear-fusion-propulsion-for-interstellar-space-travel",
-    "https://www.nature.com/articles/s41586-023-06600-9",
-    "https://www.physicalintelligence.company/blog/pi0",
-    "https://www.quantamagazine.org/a-new-generation-of-ai-powered-robots-is-taking-over-warehouses-20231219/",
-    "https://www.reuters.com/technology/spacex-launches-first-batch-direct-cell-satellites-2024-01-02/",
-    "https://www.roadandtrack.com/reviews/a45752401/toyotas-10000-future-pickup-truck-is-basic-transportation-perfection",
-    "https://www.sciencedaily.com/releases/2024/01/240103121928.htm",
-    "https://www.sequoiacap.com/article/llm-stack-perspective",
-    "https://www.sheffield.ac.uk/news/field-trials-reveal-crushed-rock-boosts-carbon-removal-and-improves-crop-yields",
-    "https://www.smithsonianmag.com/smart-news/new-high-resolution-image-captures-sun-in-incredible-detail-180983553/",
-    "https://www.space.com/airbus-unveils-space-station-concept",
-    "https://www.space.com/nasa-hypersonic-magnetohydrodynamic-control",
-    "https://www.technologyreview.com/2024/01/08/1086112/whats-next-for-ai-in-2024/",
-    "https://www.theguardian.com/technology/2024/jan/08/ai-tools-chatgpt-copyrighted-material-openai",
-    "https://www.theverge.com/2023/7/10/23790048/porsche-enhanced-carplay-app-climate-controls",
-    "https://www.theverge.com/2024/1/4/24025270/google-ai-deepmind-alphageometry-math-olympiad",
-    "https://www.vice.com/en/article/how-to-make-your-own-medicine-four-thieves-vinegar-collective",
-    "https://www.wired.com/story/fast-chatbot-responses-make-people-think-ai-is-smarter/",
-]
+REPROCESS_URLS = load_test_urls().batch_reprocess
 
 
 async def _create_all_signals(

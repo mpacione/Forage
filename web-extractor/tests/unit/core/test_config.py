@@ -71,14 +71,14 @@ BRIGHTDATA_API_URL=https://file.api.com
 MAX_RETRIES=7
 LOG_LEVEL=WARNING
 """
-        
+
         with tempfile.NamedTemporaryFile(mode='w', suffix='.env', delete=False) as f:
             f.write(env_content)
             env_file = f.name
-        
+
         try:
             settings = Settings(_env_file=env_file)
-            
+
             assert settings.brightdata_api_key == "file_api_key"
             assert settings.brightdata_api_url == "https://file.api.com"
             assert settings.max_retries == 7

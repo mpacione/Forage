@@ -167,7 +167,21 @@ The `web-extractor` library is included as a path dependency:
 web-extractor = { path = "../web-extractor" }
 ```
 
-Both packages share the monorepo at `forage/`. The `sys.modules` isolation in `src/__init__.py` handles the `src/` namespace collision between the two packages.
+Both packages share the monorepo at `forage/`. The web-extractor package was renamed from `src` to `web_extractor` to eliminate namespace collisions.
+
+### Monorepo Task Runner
+
+A `justfile` at the repo root orchestrates cross-project commands. Install [just](https://github.com/casey/just) (`brew install just`):
+
+```bash
+just test          # Run all unit tests (signal-processor + web-extractor + frontend)
+just lint          # Lint all Python projects
+just typecheck     # Type check all Python projects
+just fmt           # Format all Python projects
+just check         # Full quality gate: lint + typecheck + test
+```
+
+Run `just --list` for all available recipes.
 
 ## Linting and Formatting
 

@@ -6,18 +6,19 @@ Signal intelligence platform. Takes URLs, extracts web content, structures it wi
 
 ```
 forage/
+├── justfile                    # Monorepo task runner (just test, just lint, etc.)
 ├── docker-compose.yml          # Neo4j + API + Worker
 ├── .env / .env.example         # API keys and config
+├── frontend/                   # Next.js web UI
 ├── web-extractor/              # URL → clean markdown extraction
-├── signal-processor/           # LLM pipeline: structuring → entities → graph → implications
-└── shared/                     # Common utilities (logging, URL handling, types)
+└── signal-processor/           # LLM pipeline: structuring → entities → graph → implications
 ```
 
 | Package | What it does | Docs |
 |---------|-------------|------|
+| **signal-processor** | 6-stage pipeline: content fetching, LLM structuring, entity extraction, graph linking, implications, and image generation. | [signal-processor/README.md](signal-processor/README.md) |
 | **web-extractor** | Fetches URLs and extracts clean markdown. 15+ specialized extractors, Playwright for JS-heavy sites. | [web-extractor/README.md](web-extractor/README.md) |
-| **signal-processor** | 5-stage pipeline: content fetching, LLM structuring, entity extraction, graph linking, and strategic implications. | [signal-processor/README.md](signal-processor/README.md) |
-| **shared** | Pydantic models, structlog config, and utilities shared across packages. | — |
+| **frontend** | Next.js/React web UI for browsing signals, entities, communities, and projects. | [frontend/README.md](frontend/README.md) |
 
 ## Prerequisites
 
@@ -148,34 +149,39 @@ A completed signal carries:
 
 ## Testing
 
-### Signal processor
+All tests are run from the repo root via [just](https://github.com/casey/just):
 
 ```bash
-cd signal-processor
+# Install just (macOS)
+brew install just
 
-# Unit tests (no external deps, fast)
-uv run pytest tests/unit/ -v
+# Run all unit tests across the monorepo (signal-processor + web-extractor + frontend)
+just test
 
-# E2E tests (requires running Neo4j + LLM API keys)
-uv run pytest tests/e2e/ -v -s -m e2e
+# Run a single project's tests
+just test-signal-processor    # ~5s, 1187 tests
+just test-web-extractor       # ~4min, 366 tests
+just test-frontend            # ~12s, 299 tests
 
-# E2E with a custom URL
-E2E_TEST_URL="https://example.com/article" uv run pytest tests/e2e/ -v -s -m e2e
+# Integration & e2e (requires Neo4j + API keys)
+just test-integration
+just test-e2e
 
-# Lint
-uv run ruff check src/ tests/
+# Everything
+just test-all
 
-# Type check
-uv run mypy src/
+# Lint, typecheck, format
+just lint
+just typecheck
+just fmt
+
+# Full quality gate (lint + typecheck + test)
+just check
 ```
 
-### Web extractor
+E2E test URLs are configured in `signal-processor/tests/e2e/test_urls.yaml` — update that file when URLs go stale.
 
-```bash
-cd web-extractor
-make test        # or: pytest tests/
-make lint        # ruff check
-```
+See [Testing Guide](docs/development/signal-processor-testing.md) for details on test tiers, fixtures, and patterns.
 
 ## Neo4j browser
 
