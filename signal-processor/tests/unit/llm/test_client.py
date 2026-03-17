@@ -169,6 +169,24 @@ class TestLiteLLMClientComplete:
             assert "OPENAI_API_KEY" not in os.environ
             assert "GEMINI_API_KEY" not in os.environ
 
+    async def test_overwrites_empty_env_vars_with_settings_values(self) -> None:
+        settings = LLMSettings(
+            anthropic_api_key="sk-ant-real-key",
+            openai_api_key="sk-openai-real",
+            google_api_key="AIza-google-real",
+        )
+
+        with patch.dict("os.environ", {
+            "ANTHROPIC_API_KEY": "",
+            "OPENAI_API_KEY": "",
+            "GEMINI_API_KEY": "",
+        }, clear=False):
+            LiteLLMClient(settings)
+
+            assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-real-key"
+            assert os.environ["OPENAI_API_KEY"] == "sk-openai-real"
+            assert os.environ["GEMINI_API_KEY"] == "AIza-google-real"
+
 
 class TestLiteLLMClientBatch:
     @pytest.fixture

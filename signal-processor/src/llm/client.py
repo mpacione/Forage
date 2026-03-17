@@ -25,11 +25,14 @@ class LiteLLMClient:
     def __init__(self, settings: LLMSettings) -> None:
         self._settings = settings
         if settings.anthropic_api_key:
-            os.environ.setdefault("ANTHROPIC_API_KEY", settings.anthropic_api_key)
+            if not os.environ.get("ANTHROPIC_API_KEY"):
+                os.environ["ANTHROPIC_API_KEY"] = settings.anthropic_api_key
         if settings.openai_api_key:
-            os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key)
+            if not os.environ.get("OPENAI_API_KEY"):
+                os.environ["OPENAI_API_KEY"] = settings.openai_api_key
         if settings.google_api_key:
-            os.environ.setdefault("GEMINI_API_KEY", settings.google_api_key)
+            if not os.environ.get("GEMINI_API_KEY"):
+                os.environ["GEMINI_API_KEY"] = settings.google_api_key
 
     async def complete(
         self,
